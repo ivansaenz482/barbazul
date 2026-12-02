@@ -233,6 +233,12 @@ def importar_ejecutar():
                 ))
                 creados += 1
     else:  # productos
+        from app.utils import generar_ean13
+        # Códigos de barras ya usados (se cargan una sola vez para no consultar por fila).
+        usados_barcode = {
+            b for (b,) in db.session.query(Product.barcode).filter(Product.barcode.isnot(None)).all()
+        }
+        sin_precio = 0
         for fila in filas:
             nombre = _valor(fila, mapeo.get("name"))
             if not nombre:
@@ -249,16 +255,28 @@ def importar_ejecutar():
                     existente.sale_price = _num(_valor(fila, mapeo.get("sale_price")), float(existente.sale_price or 0))
                 actualizados += 1
             else:
+                precio_venta = _num(_valor(fila, mapeo.get("sale_price")), 0)
                 p = Product(
                     name=nombre[:150],
                     sku=sku,
                     cost_price=_num(_valor(fila, mapeo.get("cost_price")), 0),
-                    sale_price=_num(_valor(fila, mapeo.get("sale_price")), 0),
+                    sale_price=precio_venta,
                     current_stock=_ent(_valor(fila, mapeo.get("current_stock")), 0),
                     unit_measure="unidad",
                     active=True,
                 )
                 db.session.add(p)
+                db.session.flush()  # asigna product_id para el código de barras
+                if not p.barcode:
+                    base = p.product_id
+                    codigo = generar_ean13(base)
+                    while codigo in usados_barcode:
+                        base += 1
+                        codigo = generar_ean13(base)
+                    p.barcode = codigo
+                    usados_barcode.add(codigo)
+                if precio_venta <= 0:
+                    sin_precio += 1
                 creados += 1
 
     db.session.commit()
@@ -272,4 +290,7 @@ def importar_ejecutar():
     flash(f"Importación completada: {creados} nuevo(s), {actualizados} actualizado(s), {omitidos} omitido(s).", "success")
     if tipo == "clientes":
         return redirect(url_for("customers.customers_list"))
+    if sin_precio:
+        flash(f"{sin_precio} producto(s) se importaron SIN precio de venta. Asígnalo antes de venderlos.", "warning")
+        return redirect(url_for("products.products_list", pendientes=1))
     return redirect(url_for("products.products_list"))

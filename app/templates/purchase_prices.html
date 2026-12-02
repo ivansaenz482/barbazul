@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Precios de venta — Compra #{{ invoice.invoice_id }}{% endblock %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h2 class="mb-1">💰 Asignar precios de venta</h2>
+        <p class="text-muted mb-0">
+            Compra #{{ invoice.invoice_id }} · {{ invoice.supplier.name if invoice.supplier else "—" }}
+            {% if invoice.invoice_number %} · Factura {{ invoice.invoice_number }}{% endif %}
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('purchases.purchase_detail', invoice_id=invoice.invoice_id) }}" class="btn btn-secondary btn-sm">← Ver compra</a>
+    </div>
+</div>
+
+{% if pendientes %}
+<div class="alert alert-warning">
+    <i class="bi bi-exclamation-triangle-fill me-1"></i>
+    Hay <strong>{{ pendientes|length }} producto(s)</strong> sin precio de venta.
+    Completa el <strong>precio de contado</strong> y guarda. Se usará también para crédito y mayorista
+    si dejas esos campos vacíos.
+</div>
+{% else %}
+<div class="alert alert-success">
+    <i class="bi bi-check-circle-fill me-1"></i>
+    Todos los productos de esta compra ya tienen precio de venta. Puedes ajustarlos si lo necesitas.
+</div>
+{% endif %}
+
+<form method="POST">
+    <div class="card shadow-sm">
+        <div class="card-header bg-white fw-bold">Productos de la compra</div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Producto</th>
+                            <th>Código</th>
+                            <th class="text-end">Costo</th>
+                            <th class="text-end" style="width: 150px;">Precio contado *</th>
+                            <th class="text-end" style="width: 140px;">Crédito</th>
+                            <th class="text-end" style="width: 140px;">Mayorista</th>
+                            <th class="text-end" style="width: 110px;">Margen</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in productos %}
+                        <tr class="{% if (p.sale_price or 0) <= 0 %}table-warning{% endif %}">
+                            <td>
+                                <div class="fw-semibold">{{ p.name }}</div>
+                                {% if (p.sale_price or 0) <= 0 %}
+                                <span class="badge bg-warning text-dark">Precio pendiente</span>
+                                {% else %}
+                                <span class="badge bg-success">Con precio</span>
+                                {% endif %}
+                            </td>
+                            <td><code>{{ p.sku or "—" }}</code></td>
+                            <td class="text-end">${{ "%.2f"|format(p.cost_price or 0) }}</td>
+                            <td>
+                                <input type="number" step="0.01" min="0"
+                                       name="sale_price_{{ p.product_id }}"
+                                       id="precio_{{ p.product_id }}"
+                                       class="form-control form-control-sm text-end precio-contado"
+                                       data-costo="{{ '%.2f'|format(p.cost_price or 0) }}"
+                                       value="{{ '%.2f'|format(p.sale_price or 0) if (p.sale_price or 0) > 0 else '' }}"
+                                       placeholder="0.00" autocomplete="off">
+                            </td>
+                            <td>
+                                <input type="number" step="0.01" min="0"
+                                       name="price_credito_{{ p.product_id }}"
+                                       class="form-control form-control-sm text-end"
+                                       value="{{ '%.2f'|format(p.price_credito or 0) if (p.price_credito or 0) > 0 else '' }}"
+                                       placeholder="Opcional" autocomplete="off">
+                            </td>
+                            <td>
+                                <input type="number" step="0.01" min="0"
+                                       name="price_mayorista_{{ p.product_id }}"
+                                       class="form-control form-control-sm text-end"
+                                       value="{{ '%.2f'|format(p.price_mayorista or 0) if (p.price_mayorista or 0) > 0 else '' }}"
+                                       placeholder="Opcional" autocomplete="off">
+                            </td>
+                            <td class="text-end small margen" data-producto="{{ p.product_id }}">—</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" class="text-center text-muted py-4">Esta compra no tiene productos.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2 mt-3">
+        <button type="submit" class="btn btn-success">💾 Guardar precios</button>
+        <a href="{{ url_for('purchases.purchase_detail', invoice_id=invoice.invoice_id) }}" class="btn btn-outline-secondary">Omitir por ahora</a>
+        <a href="{{ url_for('products.products_list', pendientes='1') }}" class="btn btn-outline-warning">Ver todos los precios pendientes</a>
+    </div>
+</form>
+
+<script>
+function actualizarMargen(input) {
+    const fila = input.closest('tr');
+    const celda = fila ? fila.querySelector('.margen') : null;
+    if (!celda) return;
+    const costo = parseFloat(input.dataset.costo || '0') || 0;
+    const precio = parseFloat(input.value || '0') || 0;
+    if (precio <= 0) { celda.textContent = '—'; celda.className = 'text-end small margen'; return; }
+    const margen = precio - costo;
+    const pct = costo > 0 ? (margen / costo) * 100 : 0;
+    celda.textContent = `$${margen.toFixed(2)} (${pct.toFixed(0)}%)`;
+    celda.className = 'text-end small margen ' + (margen < 0 ? 'text-danger fw-bold' : 'text-success');
+}
+document.querySelectorAll('.precio-contado').forEach(input => {
+    actualizarMargen(input);
+    input.addEventListener('input', () => actualizarMargen(input));
+});
+</script>
+
+{% endblock %}

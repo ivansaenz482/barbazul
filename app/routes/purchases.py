@@ -1,4 +1,6 @@
 import os
+import re
+import unicodedata
 import uuid
 from datetime import datetime, date, timedelta
 
@@ -20,40 +22,111 @@ def _allowed_file(filename):
     return ext in current_app.config["ALLOWED_EXTENSIONS"]
 
 
+def _normalizar_texto(valor):
+    """Quita espacios repetidos y recorta (los OCR suelen traer ruido)."""
+    return " ".join((valor or "").split()).strip()
+
+
+def _clave_nombre(texto):
+    """Clave para comparar nombres ignorando mayusculas, tildes y signos."""
+    s = unicodedata.normalize("NFKD", _normalizar_texto(texto).lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def _normalizar_codigo(valor):
+    """Los OCR a veces meten espacios dentro del código: se eliminan."""
+    return re.sub(r"\s+", "", (valor or "").strip())[:50]
+
+
+def _buscar_producto_existente(descripcion, codigo):
+    """
+    Busca un producto por código (SKU/código de barras) o por nombre.
+    Devuelve el producto o None.
+    """
+    codigo = _normalizar_codigo(codigo)
+    desc = _normalizar_texto(descripcion)[:150]
+
+    if codigo:
+        product = Product.query.filter(
+            (Product.sku == codigo) | (Product.barcode == codigo)
+        ).first()
+        if product:
+            return product
+
+    if not desc:
+        return None
+
+    product = Product.query.filter(db.func.lower(Product.name) == desc.lower()).first()
+    if product:
+        return product
+
+    # Comparación tolerante: mismo nombre aunque cambien tildes, mayúsculas
+    # o signos (ej. "COCA-COLA 500 ML" vs "Coca Cola 500ml").
+    clave = _clave_nombre(desc)
+    if len(clave) >= 5:
+        for pid, nombre in (
+            Product.query.filter_by(active=True)
+            .with_entities(Product.product_id, Product.name)
+            .all()
+        ):
+            if _clave_nombre(nombre) == clave:
+                return Product.query.get(pid)
+    return None
+
+
 def _buscar_o_crear_producto(item, supplier):
     """
     Busca un producto por su código (SKU/código de barras) o por nombre.
-    Si no existe, lo crea automáticamente (con SKU y código de barras).
+    Si no existe, lo crea automáticamente con el costo de la factura y SIN
+    precio de venta (queda pendiente para que el usuario lo asigne).
     Devuelve (product, es_nuevo).
     """
     from app.routes.products import _barcode_unico
-    desc = (item.get("descripcion") or "").strip()
-    codigo = (item.get("codigo") or "").strip()
+
+    desc = _normalizar_texto(item.get("descripcion"))[:150]
+    codigo = _normalizar_codigo(item.get("codigo"))
     costo = float(item.get("costo") or 0)
 
-    product = None
-    if codigo:
-        product = Product.query.filter((Product.sku == codigo) | (Product.barcode == codigo)).first()
-    if not product and desc:
-        product = Product.query.filter(Product.name.ilike(desc)).first()
+    product = _buscar_producto_existente(desc, codigo)
     if product:
+        # Actualiza datos útiles sin tocar el precio de venta ya definido.
+        if costo > 0:
+            product.cost_price = costo
+        if supplier and not product.supplier_id:
+            product.supplier_id = supplier.supplier_id
         return product, False
 
     product = Product(
-        name=(desc[:150] or codigo or "Producto"),
+        name=desc or codigo or "Producto",
         supplier_id=supplier.supplier_id if supplier else None,
-        unit_measure="unidad", presentacion="unidad",
-        cost_price=costo, sale_price=round(costo * 1.30, 2) if costo > 0 else 0,
-        current_stock=0, stock_matriz=0, active=True,
+        unit_measure="unidad",
+        presentacion="unidad",
+        cost_price=costo,
+        # Precio de venta pendiente: no se inventa margen automáticamente.
+        sale_price=0,
+        price_credito=0,
+        price_mayorista=0,
+        current_stock=0,
+        stock_matriz=0,
+        active=True,
     )
     if codigo and not Product.query.filter_by(sku=codigo).first():
         product.sku = codigo
     db.session.add(product)
-    db.session.flush()
+    db.session.flush()  # asigna product_id
     if not product.sku:
         product.sku = f"PROD-{product.product_id}"
     if not product.barcode:
-        product.barcode = _barcode_unico(product.product_id)
+        # Si el código del proveedor no choca con otro código de barras, se usa
+        # para poder escanear el mismo producto tal como viene de fábrica.
+        if codigo and len(codigo) >= 4:
+            en_uso = Product.query.filter(
+                Product.barcode == codigo, Product.product_id != product.product_id
+            ).first()
+            product.barcode = codigo if not en_uso else _barcode_unico(product.product_id)
+        else:
+            product.barcode = _barcode_unico(product.product_id)
     return product, True
 
 
@@ -62,14 +135,52 @@ def _previsualizar_items(texto):
     from app.invoice_parser import parsear_items
     items = []
     for it in parsear_items(texto):
-        match = None
-        if it.get("codigo"):
-            match = Product.query.filter((Product.sku == it["codigo"]) | (Product.barcode == it["codigo"])).first()
-        if not match and it.get("descripcion"):
-            match = Product.query.filter(Product.name.ilike(it["descripcion"])).first()
+        match = _buscar_producto_existente(it.get("descripcion"), it.get("codigo"))
         it["match_nombre"] = match.name if match else None
         items.append(it)
     return items
+
+
+def _productos_de_factura(invoice):
+    """Productos únicos (sin repetir) incluidos en una factura de compra."""
+    vistos = set()
+    productos = []
+    for detalle in invoice.details:
+        product = detalle.product
+        if product and product.product_id not in vistos:
+            vistos.add(product.product_id)
+            productos.append(product)
+    return productos
+
+
+def _productos_precio_pendiente(invoice):
+    """Productos de la factura que todavía no tienen precio de venta asignado."""
+    return [p for p in _productos_de_factura(invoice) if float(p.sale_price or 0) <= 0]
+
+
+def _clave_numero_factura(numero):
+    """Normaliza el número de factura para comparar (ignora guiones y espacios)."""
+    return re.sub(r"[^0-9a-z]", "", (numero or "").lower())
+
+
+def _factura_duplicada(supplier, invoice_number, excluir_id=None):
+    """
+    Busca otra compra del mismo proveedor con el mismo número de factura.
+
+    Evita que al importar dos veces la misma factura se duplique el stock.
+    Devuelve la factura existente o None.
+    """
+    clave = _clave_numero_factura(invoice_number)
+    if not supplier or not clave:
+        return None
+
+    query = PurchaseInvoice.query.filter_by(supplier_id=supplier.supplier_id)
+    if excluir_id:
+        query = query.filter(PurchaseInvoice.invoice_id != excluir_id)
+    for existente in query.all():
+        if _clave_numero_factura(existente.invoice_number) == clave:
+            return existente
+    return None
 
 
 @purchases_bp.route("/")
@@ -178,16 +289,35 @@ def purchase_new():
                 return render_template("purchase_form.html", **context)
 
             product_ids = request.form.getlist("product_id[]")
+            nuevos_nombres = request.form.getlist("nuevo_nombre[]")
             quantities = request.form.getlist("quantity[]")
             costs = request.form.getlist("unit_cost[]")
 
             line_items = []
-            for pid, qty, cost in zip(product_ids, quantities, costs):
+            nuevos_creados = 0
+            for pid, nuevo_nombre, qty, cost in zip(product_ids, nuevos_nombres, quantities, costs):
                 if not pid or not qty or not cost:
                     continue
-                product = Product.query.get(int(pid))
-                quantity = int(qty)
-                unit_cost = float(cost)
+                try:
+                    quantity = int(qty)
+                    unit_cost = float(cost)
+                except (TypeError, ValueError):
+                    continue
+
+                if pid == "__nuevo__":
+                    nombre = _normalizar_texto(nuevo_nombre)[:150]
+                    if not nombre:
+                        continue
+                    product, es_nuevo = _buscar_o_crear_producto(
+                        {"descripcion": nombre, "codigo": "", "costo": unit_cost}, supplier
+                    )
+                    nuevos_creados += int(es_nuevo)
+                else:
+                    try:
+                        product = Product.query.get(int(pid))
+                    except (TypeError, ValueError):
+                        product = None
+
                 if not product or quantity <= 0 or unit_cost < 0:
                     continue
                 line_items.append((product, quantity, unit_cost))
@@ -231,9 +361,21 @@ def purchase_new():
                 else:
                     due_date = max_due
 
+            invoice_number = request.form.get("invoice_number", "").strip() or None
+            duplicada = _factura_duplicada(supplier, invoice_number)
+            if duplicada:
+                flash(
+                    f"La factura N° {invoice_number} del proveedor {supplier.name} ya está "
+                    f"registrada (compra #{duplicada.invoice_id} del "
+                    f"{duplicada.invoice_date.strftime('%d/%m/%Y')}). "
+                    "No se volvió a cargar para no duplicar el stock.",
+                    "danger",
+                )
+                return redirect(url_for("purchases.purchase_detail", invoice_id=duplicada.invoice_id))
+
             invoice = PurchaseInvoice(
                 supplier_id=supplier.supplier_id,
-                invoice_number=request.form.get("invoice_number", "").strip() or None,
+                invoice_number=invoice_number,
                 invoice_date=invoice_date,
                 source_type=source_type,
                 file_path=file_path,
@@ -321,6 +463,9 @@ def purchase_new():
             estado_txt = "Pendiente de pago" if invoice.status == "pendiente" else "Pagada"
             flash(f"Factura de compra #{invoice.invoice_id} registrada ({estado_txt}, {payment_type}, vencimiento {due_date.strftime('%d/%m/%Y') if due_date else '—'}). Stock actualizado (bodega {bodega_destino}).", "success")
             registrar("compra_creada", detalle=f"Compra #{invoice.invoice_id} por ${float(invoice.total_amount or 0):.2f}", entidad="compra", entidad_id=invoice.invoice_id)
+            if nuevos_creados:
+                flash(f"{nuevos_creados} producto(s) nuevo(s) se crearon SIN precio de venta. Asígnalo ahora.", "warning")
+                return redirect(url_for("purchases.purchase_prices", invoice_id=invoice.invoice_id))
             return redirect(url_for("purchases.purchase_detail", invoice_id=invoice.invoice_id))
 
         # -----------------------------------------------------------
@@ -328,7 +473,6 @@ def purchase_new():
         # -----------------------------------------------------------
         elif action == "importar":
             from app.invoice_parser import parsear_items
-            from app.routes.products import _barcode_unico
 
             supplier_id = request.form.get("supplier_id")
             supplier = Supplier.query.get(supplier_id) if supplier_id else None
@@ -355,6 +499,17 @@ def purchase_new():
             if not supplier:
                 flash("Debes seleccionar un proveedor.", "danger")
                 return render_template("purchase_form.html", **context)
+
+            duplicada = _factura_duplicada(supplier, invoice_number)
+            if duplicada:
+                flash(
+                    f"La factura N° {invoice_number} del proveedor {supplier.name} ya está "
+                    f"registrada (compra #{duplicada.invoice_id} del "
+                    f"{duplicada.invoice_date.strftime('%d/%m/%Y')}). "
+                    "No se volvió a importar para no duplicar el stock.",
+                    "danger",
+                )
+                return redirect(url_for("purchases.purchase_detail", invoice_id=duplicada.invoice_id))
 
             # Si el usuario revisó/editó las líneas, se usan esas; si no, se parsea el texto.
             descs = request.form.getlist("it_desc[]")
@@ -394,6 +549,7 @@ def purchase_new():
             invoice = PurchaseInvoice(
                 supplier_id=supplier.supplier_id, invoice_number=invoice_number,
                 invoice_date=invoice_date, source_type="pdf", file_path=file_path,
+                ocr_raw_text=ocr_text or None,
                 registered_by=current_user.user_id, payment_type=payment_type, status="pendiente",
                 bodega_destino=bodega_destino,
             )
@@ -401,11 +557,13 @@ def purchase_new():
             db.session.flush()
 
             nuevos = sumados = 0
+            nuevos_ids = []
             total_amount = 0
             for it in items:
                 product, es_nuevo = _buscar_o_crear_producto(it, supplier)
                 if es_nuevo:
                     nuevos += 1
+                    nuevos_ids.append(product.product_id)
                 else:
                     sumados += 1
 
@@ -431,6 +589,10 @@ def purchase_new():
             registrar("compra_importada",
                       detalle=f"Compra #{invoice.invoice_id}: {nuevos} nuevos, {sumados} sumados",
                       entidad="compra", entidad_id=invoice.invoice_id)
+            if nuevos:
+                flash(f"{len(set(nuevos_ids))} producto(s) nuevo(s) quedaron SIN precio de venta. "
+                      "Asigna ahora el precio al que se venderán.", "warning")
+                return redirect(url_for("purchases.purchase_prices", invoice_id=invoice.invoice_id))
             return redirect(url_for("purchases.purchase_detail", invoice_id=invoice.invoice_id))
 
     return render_template("purchase_form.html", **context)
@@ -492,6 +654,16 @@ def purchase_edit(invoice_id):
                     return render_template("purchase_edit.html", invoice=invoice, suppliers=suppliers, products=products, bodega_actual=bodega_destino)
             else:
                 due_date = max_due
+
+        duplicada = _factura_duplicada(supplier, invoice_number, excluir_id=invoice.invoice_id)
+        if duplicada:
+            flash(
+                f"Ya existe otra compra del proveedor {supplier.name} con la factura "
+                f"N° {invoice_number} (compra #{duplicada.invoice_id}). "
+                "Corrige el número para poder guardar.",
+                "danger",
+            )
+            return redirect(url_for("purchases.purchase_edit", invoice_id=invoice.invoice_id))
 
         product_ids = request.form.getlist("product_id[]")
         quantities = request.form.getlist("quantity[]")
@@ -580,7 +752,72 @@ def purchase_edit(invoice_id):
 def purchase_detail(invoice_id):
     invoice = PurchaseInvoice.query.get_or_404(invoice_id)
     origen_order = SupplierOrder.query.filter_by(purchase_invoice_id=invoice.invoice_id).first()
-    return render_template("purchase_detail.html", invoice=invoice, origen_order=origen_order)
+    return render_template(
+        "purchase_detail.html", invoice=invoice, origen_order=origen_order,
+        pendientes_precio=_productos_precio_pendiente(invoice),
+    )
+
+
+@purchases_bp.route("/<int:invoice_id>/precios", methods=["GET", "POST"])
+@login_required
+@role_required("administrador")
+def purchase_prices(invoice_id):
+    """
+    Asignar el precio de venta a los productos de una factura de compra.
+
+    Los productos nuevos que se crean al importar una factura quedan con
+    precio 0 (pendiente). Esta pantalla permite definir el precio de contado,
+    crédito y mayorista sin salir de la compra.
+    """
+    invoice = PurchaseInvoice.query.get_or_404(invoice_id)
+    productos = _productos_de_factura(invoice)
+
+    if request.method == "POST":
+        guardados = 0
+        bajo_costo = []
+        for product in productos:
+            bruto = request.form.get(f"sale_price_{product.product_id}", "").strip()
+            if bruto:
+                try:
+                    precio = float(bruto.replace(",", "."))
+                except ValueError:
+                    precio = None
+                if precio is not None and precio >= 0:
+                    product.sale_price = round(precio, 2)
+                    guardados += 1
+                    if precio > 0 and precio < float(product.cost_price or 0):
+                        bajo_costo.append(product.name)
+
+            for campo, etiqueta in (("price_credito", "crédito"), ("price_mayorista", "mayorista")):
+                valor = request.form.get(f"{campo}_{product.product_id}", "").strip()
+                if not valor:
+                    continue
+                try:
+                    numero = float(valor.replace(",", "."))
+                except ValueError:
+                    continue
+                if numero >= 0:
+                    setattr(product, campo, round(numero, 2))
+
+        db.session.commit()
+        registrar("precios_compra_asignados",
+                  detalle=f"Compra #{invoice.invoice_id}: {guardados} producto(s) con precio de venta",
+                  entidad="compra", entidad_id=invoice.invoice_id)
+
+        pendientes = _productos_precio_pendiente(invoice)
+        if pendientes:
+            flash(f"Se guardaron {guardados} precio(s). Quedan {len(pendientes)} producto(s) sin precio de venta.", "warning")
+            return redirect(url_for("purchases.purchase_prices", invoice_id=invoice.invoice_id))
+        if bajo_costo:
+            flash("Precio de venta guardado. Ojo: quedó por debajo del costo en: " + ", ".join(bajo_costo[:5]), "warning")
+        else:
+            flash(f"Precios de venta guardados para {guardados} producto(s).", "success")
+        return redirect(url_for("purchases.purchase_detail", invoice_id=invoice.invoice_id))
+
+    return render_template(
+        "purchase_prices.html", invoice=invoice, productos=productos,
+        pendientes=_productos_precio_pendiente(invoice),
+    )
 
 
 @purchases_bp.route("/<int:invoice_id>/archivo")

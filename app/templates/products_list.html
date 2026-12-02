@@ -4,10 +4,28 @@
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h2>📦 Productos</h2>
-    {% if current_user.can_edit_stock() %}
-    <a href="{{ url_for('products.product_new') }}" class="btn btn-primary">+ Nuevo Producto</a>
-    {% endif %}
+    <div class="d-flex gap-2">
+        {% if sin_precio %}
+        <a href="{{ url_for('products.products_list', pendientes=1) }}"
+           class="btn {% if solo_pendientes %}btn-warning{% else %}btn-outline-warning{% endif %}">
+            ⚠ Precios pendientes ({{ sin_precio }})
+        </a>
+        {% endif %}
+        {% if current_user.can_edit_stock() %}
+        <a href="{{ url_for('products.product_new') }}" class="btn btn-primary">+ Nuevo Producto</a>
+        {% endif %}
+    </div>
 </div>
+
+{% if solo_pendientes %}
+<div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div>
+        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+        Mostrando productos <strong>sin precio de venta</strong>. Asigna el precio para poder venderlos.
+    </div>
+    <a href="{{ url_for('products.products_list') }}" class="btn btn-sm btn-outline-secondary">Ver todos</a>
+</div>
+{% endif %}
 
 {% if not current_user.ve_todas_bodegas() %}
 <div class="alert alert-info py-2">
@@ -18,6 +36,7 @@
 <form method="GET" class="mb-3">
     <div class="input-group" style="max-width: 400px;">
         <input type="text" name="q" class="form-control" placeholder="Buscar producto..." value="{{ search }}">
+        {% if solo_pendientes %}<input type="hidden" name="pendientes" value="1">{% endif %}
         <button class="btn btn-outline-secondary" type="submit">Buscar</button>
     </div>
 </form>
@@ -71,7 +90,13 @@
                         <code class="small">{{ p.barcode or "—" }}</code>
                     </div>
                 </td>
-                <td>${{ "%.2f"|format(p.sale_price) }}</td>
+                <td>
+                    {% if (p.sale_price or 0) > 0 %}
+                        ${{ "%.2f"|format(p.sale_price) }}
+                    {% else %}
+                        <span class="badge bg-warning text-dark">Precio pendiente</span>
+                    {% endif %}
+                </td>
                 {% if current_user.ve_todas_bodegas() %}
                 <td>{{ p.current_stock }} {{ p.unit_measure }}</td>
                 <td>{{ p.stock_matriz or 0 }} {{ p.unit_measure }}</td>

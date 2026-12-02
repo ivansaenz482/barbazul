@@ -149,7 +149,7 @@
                             <option value="">-- Selecciona --</option>
                             {% for p in products %}
                             <option value="{{ p.product_id }}" {% for clave, etq in ubicaciones %}data-stock-{{ clave }}="{{ stock_en(p, clave) }}" {% endfor %}data-price="{{ p.sale_price }}" data-price-contado="{{ p.sale_price }}" data-price-credito="{{ p.price_credito or p.sale_price }}" data-price-mayorista="{{ p.price_mayorista or p.sale_price }}" data-codigo="{{ p.sku or p.barcode or '' }}" {% if d.product_id == p.product_id %}selected{% endif %}>
-                                {{ p.name }} (${{ "%.2f"|format(p.sale_price) }})
+                                {{ p.name }} {% if (p.sale_price or 0) > 0 %}(${{ "%.2f"|format(p.sale_price) }}){% else %}(⚠ sin precio){% endif %}
                             </option>
                             {% endfor %}
                         </select>
@@ -167,7 +167,7 @@
                         <option value="">-- Selecciona --</option>
                         {% for p in products %}
                         <option value="{{ p.product_id }}" {% for clave, etq in ubicaciones %}data-stock-{{ clave }}="{{ stock_en(p, clave) }}" {% endfor %}data-price="{{ p.sale_price }}" data-price-contado="{{ p.sale_price }}" data-price-credito="{{ p.price_credito or p.sale_price }}" data-price-mayorista="{{ p.price_mayorista or p.sale_price }}" data-codigo="{{ p.sku or p.barcode or '' }}">
-                            {{ p.name }} (${{ "%.2f"|format(p.sale_price) }})
+                            {{ p.name }} {% if (p.sale_price or 0) > 0 %}(${{ "%.2f"|format(p.sale_price) }}){% else %}(⚠ sin precio){% endif %}
                         </option>
                         {% endfor %}
                     </select>

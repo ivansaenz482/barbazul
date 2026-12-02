@@ -112,6 +112,9 @@ def _validar_line_items(product_ids, quantities, precios, bodega="local", valida
             unit_price = float(product.sale_price)
         if unit_price < 0:
             return None, f"El precio de '{product.name}' no puede ser negativo."
+        if unit_price == 0:
+            return None, (f"'{product.name}' todavía no tiene precio de venta. "
+                          "Asígnalo en Productos antes de venderlo.")
 
         line_items.append((product, quantity, unit_price))
 

@@ -275,6 +275,7 @@ def api_generar_barcode():
 @perm_required("can_view_inventario")
 def products_list():
     search = request.args.get("q", "").strip()
+    solo_pendientes = request.args.get("pendientes") == "1"
     query = Product.query
     if search:
         # Busqueda por nombre, SKU o codigo de barras (permite ingresar por codigo)
@@ -283,8 +284,21 @@ def products_list():
             | (Product.sku.ilike(f"%{search}%"))
             | (Product.barcode.ilike(f"%{search}%"))
         )
+    sin_precio_query = Product.query.filter(
+        Product.active == True,  # noqa: E712
+        (Product.sale_price.is_(None)) | (Product.sale_price <= 0),
+    )
+    if solo_pendientes:
+        query = query.filter(
+            Product.active == True,  # noqa: E712
+            (Product.sale_price.is_(None)) | (Product.sale_price <= 0),
+        )
     products = query.order_by(Product.name).all()
-    return render_template("products_list.html", products=products, search=search)
+    sin_precio = sin_precio_query.count()
+    return render_template(
+        "products_list.html", products=products, search=search,
+        solo_pendientes=solo_pendientes, sin_precio=sin_precio,
+    )
 
 
 @products_bp.route("/nuevo", methods=["GET", "POST"])

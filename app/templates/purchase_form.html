@@ -153,7 +153,9 @@
         <div class="alert alert-info py-2 small">
             Revisa y corrige lo que haga falta. Al pulsar <strong>Importar</strong>:
             los productos que <span class="badge bg-success">ya existen</span> solo <strong>suman stock</strong>,
-            y los <span class="badge bg-warning text-dark">nuevos</span> se <strong>crean automáticamente</strong> (con código) y se suma su stock.
+            y los <span class="badge bg-warning text-dark">nuevos</span> se <strong>crean automáticamente</strong>
+            (con su código) y se suma su stock. A los productos nuevos se les asigna el precio de venta
+            en el siguiente paso.
         </div>
         <table class="table">
             <thead>
@@ -183,6 +185,11 @@
         {% else %}
         <hr>
         <h5>Productos comprados</h5>
+        <div class="alert alert-info py-2 small">
+            Si el producto <strong>no está registrado</strong>, escribe su nombre en el buscador y elige
+            <strong>«➕ Crear producto nuevo»</strong>. Se creará con el costo de esta factura y luego podrás
+            asignarle el precio de venta.
+        </div>
 
         <table class="table" id="products-table">
             <thead>
@@ -198,10 +205,12 @@
                     <td>
                         <select name="product_id[]" class="form-select product-select" data-searchable data-placeholder="Busca producto por nombre o código...">
                             <option value="">-- Selecciona --</option>
+                            <option value="__nuevo__" hidden>➕ Producto nuevo (escribir nombre)</option>
                             {% for p in products %}
                             <option value="{{ p.product_id }}" data-codigo="{{ p.sku or p.barcode or '' }}" data-costo="{{ p.cost_price }}">{{ p.name }} {% if p.sku %}({{ p.sku }}){% endif %}</option>
                             {% endfor %}
                         </select>
+                        <input type="hidden" name="nuevo_nombre[]" class="nuevo-nombre" value="">
                     </td>
                     <td><input type="number" name="quantity[]" min="1" class="form-control"></td>
                     <td><input type="number" step="0.01" min="0" name="unit_cost[]" class="form-control"></td>
@@ -332,9 +341,11 @@ if (paymentSelect) {
 function buildSearchable(select) {
     if (select.dataset.transformed === '1') return;
     select.dataset.transformed = '1';
-    const store = Array.from(select.options).map(o => ({
-        value: o.value, text: o.textContent.trim(), codigo: o.getAttribute('data-codigo') || '',
-    }));
+    const store = Array.from(select.options)
+        .filter(o => o.value !== '__nuevo__')
+        .map(o => ({
+            value: o.value, text: o.textContent.trim(), codigo: o.getAttribute('data-codigo') || '',
+        }));
     select.style.display = 'none';
     const wrap = document.createElement('div'); wrap.className = 'searchable-select';
     const input = document.createElement('input');
@@ -342,8 +353,16 @@ function buildSearchable(select) {
     input.placeholder = select.dataset.placeholder || 'Busca...'; input.autocomplete = 'off';
     const list = document.createElement('div'); list.className = 'searchable-list'; list.style.display = 'none';
     wrap.appendChild(input); wrap.appendChild(list);
+    const fila = select.closest('tr');
+    const nuevoInput = fila ? fila.querySelector('.nuevo-nombre') : null;
     const sel0 = select.options[select.selectedIndex];
     if (sel0 && sel0.value !== '') input.value = sel0.textContent.trim();
+
+    function limpiarNuevo() {
+        if (nuevoInput) nuevoInput.value = '';
+        if (select.value === '__nuevo__') select.value = '';
+    }
+
     function render(term) {
         const t = term.trim().toLowerCase(); list.innerHTML = ''; let any = false;
         store.forEach(item => {
@@ -352,15 +371,39 @@ function buildSearchable(select) {
             any = true;
             const el = document.createElement('div'); el.className = 'searchable-item'; el.textContent = item.text;
             if (item.codigo) { const c = document.createElement('span'); c.className = 'ss-code'; c.textContent = 'Código: ' + item.codigo; el.appendChild(c); }
-            el.addEventListener('click', () => { select.value = item.value; input.value = item.text; list.style.display = 'none'; select.dispatchEvent(new Event('change')); });
+            el.addEventListener('click', () => {
+                select.value = item.value; input.value = item.text; list.style.display = 'none';
+                if (nuevoInput) nuevoInput.value = '';
+                select.dispatchEvent(new Event('change'));
+            });
             list.appendChild(el);
         });
-        if (!any) { const no = document.createElement('div'); no.className = 'searchable-item ss-empty'; no.textContent = 'Sin resultados'; list.appendChild(no); }
+        if (!any) {
+            const no = document.createElement('div'); no.className = 'searchable-item ss-empty';
+            no.textContent = term.trim() ? 'Sin resultados' : 'Escribe el nombre del producto';
+            list.appendChild(no);
+        }
+        // Permite dar de alta un producto que no existe escribiendo su nombre.
+        if (term.trim()) {
+            const crear = document.createElement('div');
+            crear.className = 'searchable-item text-success fw-semibold';
+            crear.textContent = '➕ Crear producto nuevo: «' + term.trim() + '»';
+            crear.addEventListener('click', () => {
+                select.value = '__nuevo__';
+                if (nuevoInput) nuevoInput.value = term.trim();
+                input.value = term.trim();
+                list.style.display = 'none';
+                select.dispatchEvent(new Event('change'));
+                const qty = fila ? fila.querySelector('input[name="quantity[]"]') : null;
+                if (qty) qty.focus();
+            });
+            list.appendChild(crear);
+        }
         list.style.display = 'block';
         const r = input.getBoundingClientRect();
         list.style.position = 'fixed'; list.style.top = r.bottom + 'px'; list.style.left = r.left + 'px'; list.style.width = r.width + 'px';
     }
-    input.addEventListener('input', () => render(input.value));
+    input.addEventListener('input', () => { limpiarNuevo(); render(input.value); });
     input.addEventListener('focus', () => render(input.value));
     input.addEventListener('keydown', (e) => { if (e.key === 'Escape') list.style.display = 'none'; });
     input.addEventListener('blur', () => setTimeout(() => list.style.display = 'none', 200));
