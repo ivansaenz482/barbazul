@@ -94,6 +94,35 @@ def create_app():
                 system_name = company.system_name
         except Exception:
             logo_url = None
+        # Datos de la empresa emisora. Prioridad: configuracion SRI; si no hay,
+        # los valores por defecto de Config (editables por variables de entorno).
+        empresa = {
+            "nombre": app.config.get("EMPRESA_NOMBRE", "SALINAS ESCOBAR IRMA LILIANA"),
+            "ruc": app.config.get("EMPRESA_RUC", "1803620234001"),
+            "direccion": app.config.get("EMPRESA_DIRECCION", ""),
+            "telefono": app.config.get("EMPRESA_TELEFONO", ""),
+            "email": app.config.get("EMPRESA_EMAIL", ""),
+            "ciudad": app.config.get("EMPRESA_CIUDAD", "Guayaquil, Ecuador"),
+            "nombre_comercial": "",
+            "establecimiento": "001",
+            "punto_emision": "001",
+        }
+        try:
+            from app.models.sri import SriConfig
+            cfg = SriConfig.actual()
+            if cfg:
+                empresa.update({
+                    "nombre": cfg.razon_social or empresa["nombre"],
+                    "ruc": cfg.ruc or empresa["ruc"],
+                    "direccion": cfg.direccion_matriz or empresa["direccion"],
+                    "telefono": cfg.telefono or empresa["telefono"],
+                    "email": cfg.email or empresa["email"],
+                    "nombre_comercial": cfg.nombre_comercial or "",
+                    "establecimiento": cfg.establecimiento or "001",
+                    "punto_emision": cfg.punto_emision or "001",
+                })
+        except Exception:
+            pass
         try:
             from app.stock import etiqueta_ubicacion, listar_ubicaciones, stock_en
             ubicaciones = listar_ubicaciones()
@@ -103,7 +132,7 @@ def create_app():
             ubicacion_label = lambda u: {"local": "Bodega Local", "matriz": "Bodega Matriz"}.get(u, u or "—")
             stock_en = lambda p, u: (p.current_stock or 0)
         return {"current_year": datetime.now().year, "company_logo_url": logo_url,
-                "system_name": system_name, "ubicaciones": ubicaciones,
+                "system_name": system_name, "empresa": empresa, "ubicaciones": ubicaciones,
                 "ubicacion_label": ubicacion_label, "stock_en": stock_en}
 
     # =================================================================

@@ -24,6 +24,30 @@
     </div>
 </div>
 
+<div class="card bg-white shadow-sm mb-4" style="max-width: 720px;">
+    <div class="card-body">
+        <h5 class="card-title">Datos de la empresa</h5>
+        <p class="text-muted small mb-2">
+            Son los datos que aparecen en <strong>facturas, notas de venta, recibos, guías y reportes</strong>.
+        </p>
+        <dl class="row mb-3 small">
+            <dt class="col-sm-4">Razón social</dt>
+            <dd class="col-sm-8 mb-1">{{ empresa.nombre }}</dd>
+            <dt class="col-sm-4">RUC</dt>
+            <dd class="col-sm-8 mb-1">{{ empresa.ruc }}</dd>
+            <dt class="col-sm-4">Dirección</dt>
+            <dd class="col-sm-8 mb-1">{{ empresa.direccion or "—" }}</dd>
+            <dt class="col-sm-4">Teléfono</dt>
+            <dd class="col-sm-8 mb-1">{{ empresa.telefono or "—" }}</dd>
+            <dt class="col-sm-4">Email</dt>
+            <dd class="col-sm-8 mb-1">{{ empresa.email or "—" }}</dd>
+        </dl>
+        <a href="{{ url_for('sri.sri_config') }}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-pencil-square me-1"></i>Editar datos de la empresa
+        </a>
+    </div>
+</div>
+
 <div class="card bg-white shadow-sm" style="max-width: 720px;">
     <div class="card-body">
         <h5 class="card-title">Logo del negocio</h5>

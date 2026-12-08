@@ -84,8 +84,8 @@
 
 <div id="printable-area">
     <div class="d-none d-print-block text-center mb-3">
-        <h3>REPUESTOS Y ACCESORIOS DE MOTO Y BICICLETAS HUANG</h3>
-        <p class="mb-0">RUC 0963863014001 — Calle 38 y Av. 0818 y Calle E — Guayaquil, Ecuador</p>
+        <h3>{{ empresa.nombre }}</h3>
+        <p class="mb-0">RUC {{ empresa.ruc }} — {{ empresa.direccion }} — {{ empresa.ciudad }}</p>
         <p><strong>Reporte de Pagos a Proveedores</strong> — Generado el {{ generated_at }}</p>
         {% if desde or hasta %}<p>Periodo: {{ desde or "inicio" }} a {{ hasta or "hoy" }}</p>{% endif %}
         <hr>

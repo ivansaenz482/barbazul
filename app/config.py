@@ -50,6 +50,15 @@ class Config:
     # Zona horaria del negocio (horas respecto a UTC). Ecuador = -5 (sin horario de verano).
     TIMEZONE_OFFSET = int(os.getenv("TIMEZONE_OFFSET", "-5"))
 
+    # Datos de la empresa emisora. Se usan como valores por defecto en los
+    # comprobantes y reportes; si existe configuracion SRI, esa tiene prioridad.
+    EMPRESA_NOMBRE = os.getenv("EMPRESA_NOMBRE", "SALINAS ESCOBAR IRMA LILIANA")
+    EMPRESA_RUC = os.getenv("EMPRESA_RUC", "1803620234001")
+    EMPRESA_DIRECCION = os.getenv("EMPRESA_DIRECCION", "Calle 38 y Av. 0818 y Calle E")
+    EMPRESA_TELEFONO = os.getenv("EMPRESA_TELEFONO", "0979698202")
+    EMPRESA_EMAIL = os.getenv("EMPRESA_EMAIL", "")
+    EMPRESA_CIUDAD = os.getenv("EMPRESA_CIUDAD", "Guayaquil, Ecuador")
+
     # Notificaciones push (Web Push / VAPID). Se pueden sobreescribir por .env.
     VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY",
                                  "BJdJrzsAp3V4gsj-gkgaGVtJdUqYrfE88IMDOvU8h1GM9UGkyzH9sI4oXv0BC8Fteu68Ed64kEWANA6B86RIZxY")

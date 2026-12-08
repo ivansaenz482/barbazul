@@ -70,11 +70,11 @@
             {% if company_logo_url %}
             <img src="{{ company_logo_url }}" alt="Logo">
             {% endif %}
-            <div class="negocio">REPUESTOS Y ACCESORIOS DE MOTO Y BICICLETAS HUANG</div>
-            <div class="lema">RUC: 0963863014001</div>
-            <div class="lema">Dirección: Calle 38 y Av. 0818 y Calle E</div>
-            <div class="lema">Cel: 0979698202 — almacenehuang88@gmail.com</div>
-            <div class="lema">Guayaquil — Ecuador</div>
+            <div class="negocio">{{ empresa.nombre }}</div>
+            <div class="lema">RUC: {{ empresa.ruc }}</div>
+            <div class="lema">Dirección: {{ empresa.direccion }}</div>
+            <div class="lema">Cel: {{ empresa.telefono }}{% if empresa.email %} — {{ empresa.email }}{% endif %}</div>
+            <div class="lema">{{ empresa.ciudad }}</div>
         </div>
 
         <div class="titulo-doc">{{ sale.document_type_label().upper() }}</div>

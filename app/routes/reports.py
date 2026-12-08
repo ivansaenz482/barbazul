@@ -2063,6 +2063,10 @@ def _mensaje_recordatorio(nombre, saldo, num, empresa):
 
 
 def _empresa_actual():
+    from app.models.sri import SriConfig
+    cfg = SriConfig.actual()
+    if cfg and cfg.razon_social:
+        return cfg.razon_social
     from app.models import CompanySetting
     company = CompanySetting.actual()
     return (company.system_name if company and company.system_name else "nuestro negocio")

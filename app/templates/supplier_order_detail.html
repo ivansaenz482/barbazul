@@ -54,9 +54,9 @@
 <div class="card">
     <div class="card-body">
         <div class="mb-3">
-            <h5 class="mb-0" style="color: #1a3c63;">REPUESTOS Y ACCESORIOS DE MOTO Y BICICLETAS HUANG</h5>
-            <p class="mb-0 small text-muted">RUC: 0963863014001 — Calle 38 y Av. 0818 y Calle E — Cel: 0979698202</p>
-            <p class="mb-0 small text-muted">almacenehuang88@gmail.com — Guayaquil, Ecuador</p>
+            <h5 class="mb-0" style="color: #1a3c63;">{{ empresa.nombre }}</h5>
+            <p class="mb-0 small text-muted">RUC: {{ empresa.ruc }} — {{ empresa.direccion }} — Cel: {{ empresa.telefono }}</p>
+            <p class="mb-0 small text-muted">{% if empresa.email %}{{ empresa.email }} — {% endif %}{{ empresa.ciudad }}</p>
         </div>
 
         <div class="text-center mb-3">
