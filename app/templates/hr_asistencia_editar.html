@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Editar asistencia{% endblock %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h2 class="mb-1"><i class="bi bi-pencil-square me-2 text-warning"></i>Editar asistencia</h2>
+        <p class="text-muted mb-0">{{ reg.employee.name }} — {{ reg.date.strftime("%d/%m/%Y") }}</p>
+    </div>
+    <a href="{{ url_for('hr.hr_asistencia') }}" class="btn btn-secondary">← Volver</a>
+</div>
+
+<div class="bg-white p-4 rounded shadow-sm" style="max-width: 720px;">
+    <form method="POST">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label">Empleado</label>
+                <input type="text" class="form-control" value="{{ reg.employee.name }}" disabled>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Fecha *</label>
+                <input type="date" name="date" class="form-control" value="{{ reg.date.isoformat() }}" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Entrada</label>
+                <input type="time" name="check_in" class="form-control" value="{{ reg.check_in.strftime('%H:%M') if reg.check_in else '' }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Salida</label>
+                <input type="time" name="check_out" class="form-control" value="{{ reg.check_out.strftime('%H:%M') if reg.check_out else '' }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Sale a almorzar</label>
+                <input type="time" name="lunch_out" class="form-control" value="{{ reg.lunch_out.strftime('%H:%M') if reg.lunch_out else '' }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Regresa de almuerzo</label>
+                <input type="time" name="lunch_in" class="form-control" value="{{ reg.lunch_in.strftime('%H:%M') if reg.lunch_in else '' }}">
+            </div>
+            <div class="col-12">
+                <label class="form-label">Nota</label>
+                <input type="text" name="notes" class="form-control" value="{{ reg.notes or '' }}">
+            </div>
+        </div>
+
+        <div class="alert alert-light border small mt-3 mb-0">
+            <div><strong>Origen:</strong> {{ "QR" if reg.source == "qr" else "Manual" }}</div>
+            {% if reg.edited_at %}
+            <div><strong>Última edición:</strong> {{ reg.edited_at.strftime("%d/%m/%Y %H:%M") }}</div>
+            {% endif %}
+        </div>
+
+        <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Guardar cambios</button>
+            <a href="{{ url_for('hr.hr_asistencia') }}" class="btn btn-secondary">Cancelar</a>
+        </div>
+    </form>
+</div>
+
+{% endblock %}

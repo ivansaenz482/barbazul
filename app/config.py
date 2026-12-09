@@ -50,6 +50,10 @@ class Config:
     # Zona horaria del negocio (horas respecto a UTC). Ecuador = -5 (sin horario de verano).
     TIMEZONE_OFFSET = int(os.getenv("TIMEZONE_OFFSET", "-5"))
 
+    # URL publica del sistema (para generar QR que funcionen desde el celular).
+    # Ej: https://novasyst-production.up.railway.app
+    PUBLIC_URL = os.getenv("PUBLIC_URL", "").strip()
+
     # Datos de la empresa emisora. Se usan como valores por defecto en los
     # comprobantes y reportes; si existe configuracion SRI, esa tiene prioridad.
     EMPRESA_NOMBRE = os.getenv("EMPRESA_NOMBRE", "SALINAS ESCOBAR IRMA LILIANA")

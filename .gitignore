@@ -7,6 +7,7 @@ uploads/facturas/*
 !uploads/facturas/.gitkeep
 instance/
 backups/*.sql
+backups/*.json
 datos_iniciales.sql
 server.log
 server.err.log

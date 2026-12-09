@@ -12,8 +12,18 @@
 
 <div class="alert alert-info no-print">
     <i class="bi bi-info-circle me-1"></i>
-    El QR abre la página <code>{{ checkin_url }}</code> (funciona sin iniciar sesión, solo desde tu red/servidor).
+    El QR abre la página <code>{{ checkin_url }}</code>.
+    Cada empleado debe tener su <strong>PIN</strong> configurado en <strong>Personal</strong>.
 </div>
+
+{% if base_es_local %}
+<div class="alert alert-warning no-print">
+    <i class="bi bi-exclamation-triangle me-1"></i>
+    La URL actual es local (<code>{{ checkin_url }}</code>). Si imprimes este QR, los celulares
+    no podrán abrirlo. Configura <code>PUBLIC_URL</code> con la dirección pública del sistema
+    (por ejemplo, <code>https://novasyst-production.up.railway.app</code>) y vuelve a generar el QR.
+</div>
+{% endif %}
 
 <div class="card mb-4">
     <div class="card-header bg-white"><h6 class="mb-0">QR general (recomendado para la entrada)</h6></div>

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from app.extensions import db
 
 
@@ -16,6 +16,15 @@ class Employee(db.Model):
     active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.now)
 
+    # --- Control de asistencia ---
+    pin_hash = db.Column(db.String(255))          # PIN para marcar por QR
+    work_start = db.Column(db.Time)               # hora de entrada esperada
+    work_end = db.Column(db.Time)                 # hora de salida esperada
+    lunch_minutes = db.Column(db.Integer, default=60)
+    tolerance_minutes = db.Column(db.Integer, default=10)
+    # Dias laborables ISO: 1=lunes ... 7=domingo. Ej: "1,2,3,4,5"
+    work_days = db.Column(db.String(20), default="1,2,3,4,5")
+
     expenses = db.relationship("Expense", backref="employee")
 
     def role_label(self):
@@ -27,6 +36,63 @@ class Employee(db.Model):
             "mecanico": "Mecánico",
             "otro": "Otro",
         }.get(self.role, self.role)
+
+    # ------------------------- PIN -------------------------
+    def set_pin(self, pin):
+        import bcrypt
+        pin = str(pin or "").strip()
+        if not pin:
+            self.pin_hash = None
+            return
+        self.pin_hash = bcrypt.hashpw(pin.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+    def check_pin(self, pin):
+        import bcrypt
+        if not self.pin_hash or not pin:
+            return False
+        try:
+            return bcrypt.checkpw(str(pin).encode("utf-8"), self.pin_hash.encode("utf-8"))
+        except (ValueError, TypeError):
+            return False
+
+    def has_pin(self):
+        return bool(self.pin_hash)
+
+    # ---------------------- HORARIO ------------------------
+    def work_day_numbers(self):
+        if not self.work_days:
+            return {1, 2, 3, 4, 5}
+        dias = set()
+        for parte in self.work_days.split(","):
+            try:
+                n = int(parte)
+                if 1 <= n <= 7:
+                    dias.add(n)
+            except ValueError:
+                pass
+        return dias or {1, 2, 3, 4, 5}
+
+    def works_on(self, dia):
+        return dia.isoweekday() in self.work_day_numbers()
+
+    def schedule_label(self):
+        if not self.work_start or not self.work_end:
+            return "Sin horario"
+        nombres = {1: "Lun", 2: "Mar", 3: "Mié", 4: "Jue", 5: "Vie", 6: "Sáb", 7: "Dom"}
+        dias = ", ".join(nombres[d] for d in sorted(self.work_day_numbers()))
+        return (f"{self.work_start.strftime('%H:%M')}–{self.work_end.strftime('%H:%M')}"
+                f" ({dias})")
+
+    def daily_expected_hours(self):
+        if not self.work_start or not self.work_end:
+            return None
+        base = datetime(2000, 1, 1)
+        inicio = datetime.combine(base.date(), self.work_start)
+        fin = datetime.combine(base.date(), self.work_end)
+        if fin <= inicio:
+            fin += timedelta(days=1)
+        minutos = (fin - inicio).total_seconds() / 60 - (self.lunch_minutes or 0)
+        return round(max(0, minutos) / 60, 2)
 
 
 class Expense(db.Model):
@@ -73,6 +139,9 @@ class Expense(db.Model):
 class Attendance(db.Model):
     """Asistencia del personal (entrada / salida por dia)."""
     __tablename__ = "attendance"
+    __table_args__ = (
+        db.UniqueConstraint("employee_id", "date", name="uq_attendance_employee_date"),
+    )
 
     attendance_id = db.Column(db.Integer, primary_key=True)
     employee_id = db.Column(db.Integer, db.ForeignKey("employees.employee_id"), nullable=False)
@@ -84,31 +153,102 @@ class Attendance(db.Model):
     notes = db.Column(db.String(255))
     created_by = db.Column(db.Integer, db.ForeignKey("users.user_id"))
     created_at = db.Column(db.DateTime, default=datetime.now)
+    source = db.Column(db.String(20), default="manual")   # manual | qr
+    edited_by = db.Column(db.Integer, db.ForeignKey("users.user_id"))
+    edited_at = db.Column(db.DateTime)
+    ip = db.Column(db.String(45))                         # IP de la marcacion por QR
 
     employee = db.relationship("Employee", backref="attendance")
 
+    # --------------------- utilidades ----------------------
+    def _combinar(self, hora):
+        if not hora:
+            return None
+        return datetime.combine(self.date, hora)
+
+    def _entrada_dt(self):
+        return self._combinar(self.check_in)
+
+    def _salida_dt(self):
+        salida = self._combinar(self.check_out)
+        entrada = self._entrada_dt()
+        if salida and entrada and salida < entrada:
+            salida += timedelta(days=1)
+        return salida
+
     def horas(self):
-        if self.check_in and self.check_out:
-            a = datetime.combine(self.date, self.check_in)
-            b = datetime.combine(self.date, self.check_out)
-            if b < a:
-                b = b.replace(day=b.day)  # mismo dia; si es menor, se asume error
-                return None
-            segundos = (b - a).total_seconds()
-            # Descontar el tiempo de almuerzo si se registro
-            if self.lunch_out and self.lunch_in:
-                lo = datetime.combine(self.date, self.lunch_out)
-                li = datetime.combine(self.date, self.lunch_in)
-                if li >= lo:
-                    segundos -= (li - lo).total_seconds()
-            return round(max(0, segundos) / 3600, 2)
-        return None
+        entrada = self._entrada_dt()
+        salida = self._salida_dt()
+        if not entrada or not salida:
+            return None
+        segundos = (salida - entrada).total_seconds()
+        if self.lunch_out and self.lunch_in:
+            lo = self._combinar(self.lunch_out)
+            li = self._combinar(self.lunch_in)
+            if li < lo:
+                li += timedelta(days=1)
+            segundos -= max(0, (li - lo).total_seconds())
+        return round(max(0, segundos) / 3600, 2)
 
     def horas_almuerzo(self):
-        if self.lunch_out and self.lunch_in and self.lunch_in >= self.lunch_out:
-            return round((datetime.combine(self.date, self.lunch_in)
-                          - datetime.combine(self.date, self.lunch_out)).total_seconds() / 60, 0)
-        return None
+        if not (self.lunch_out and self.lunch_in):
+            return None
+        lo = self._combinar(self.lunch_out)
+        li = self._combinar(self.lunch_in)
+        if li < lo:
+            li += timedelta(days=1)
+        return round((li - lo).total_seconds() / 60, 0)
+
+    def expected_hours(self):
+        emp = self.employee
+        if not emp or not emp.work_start or not emp.work_end:
+            return None
+        inicio = self._combinar(emp.work_start)
+        fin = self._combinar(emp.work_end)
+        if fin <= inicio:
+            fin += timedelta(days=1)
+        minutos = (fin - inicio).total_seconds() / 60 - (emp.lunch_minutes or 0)
+        return round(max(0, minutos) / 60, 2)
+
+    def late_minutes(self):
+        """Minutos de atraso, contados despues de la tolerancia configurada."""
+        emp = self.employee
+        if not self.check_in or not emp or not emp.work_start:
+            return None
+        programada = self._combinar(emp.work_start) + timedelta(minutes=emp.tolerance_minutes or 0)
+        real = self._combinar(self.check_in)
+        return max(0, int((real - programada).total_seconds() // 60))
+
+    def early_leave_minutes(self):
+        """Minutos que salio antes de la hora programada."""
+        emp = self.employee
+        if not self.check_out or not emp or not emp.work_end:
+            return None
+        programada = self._combinar(emp.work_end)
+        inicio = self._combinar(emp.work_start)
+        if inicio and programada <= inicio:
+            programada += timedelta(days=1)
+        real = self._salida_dt()
+        return max(0, int((programada - real).total_seconds() // 60))
+
+    def overtime_minutes(self):
+        """Minutos trabajados despues de la hora de salida programada."""
+        emp = self.employee
+        if not self.check_out or not emp or not emp.work_end:
+            return None
+        programada = self._combinar(emp.work_end)
+        inicio = self._combinar(emp.work_start)
+        if inicio and programada <= inicio:
+            programada += timedelta(days=1)
+        real = self._salida_dt()
+        return max(0, int((real - programada).total_seconds() // 60))
+
+    def estado_label(self):
+        if not self.check_in:
+            return "Sin entrada"
+        if not self.check_out:
+            return "Dentro"
+        return "Completada"
 
 
 class LeaveRequest(db.Model):

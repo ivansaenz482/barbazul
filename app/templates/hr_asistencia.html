@@ -2,10 +2,50 @@
 {% block title %}Asistencia{% endblock %}
 {% block content %}
 
-<h2 class="mb-3"><i class="bi bi-calendar-check me-2 text-success"></i>Control de Asistencia</h2>
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <h2 class="mb-1"><i class="bi bi-calendar-check me-2 text-success"></i>Control de Asistencia</h2>
+        <p class="text-muted mb-0">Registro manual, marcación por QR, atrasos y horas extra.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('hr.hr_asistencia_reporte') }}" class="btn btn-outline-primary">
+            <i class="bi bi-bar-chart me-1"></i>Reporte
+        </a>
+        <a href="{{ url_for('hr.hr_nomina') }}" class="btn btn-outline-success">
+            <i class="bi bi-cash-coin me-1"></i>Nómina
+        </a>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+            <div class="fs-4 fw-bold">{{ registros|length }}</div>
+            <div class="text-muted small">Registros mostrados</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+            <div class="fs-4 fw-bold text-primary">{{ total_horas }}</div>
+            <div class="text-muted small">Horas trabajadas</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+            <div class="fs-4 fw-bold text-warning">{{ tardanzas }}</div>
+            <div class="text-muted small">Tardanzas</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+            <div class="fs-4 fw-bold text-success">{{ horas_extra }}</div>
+            <div class="text-muted small">Horas extra</div>
+        </div></div>
+    </div>
+</div>
 
 <div class="card mb-4">
-    <div class="card-header bg-white"><h6 class="mb-0">Registrar asistencia</h6></div>
+    <div class="card-header bg-white"><h6 class="mb-0">Registrar asistencia manual</h6></div>
     <div class="card-body">
         <form method="POST" action="{{ url_for('hr.hr_asistencia_nueva') }}" class="row g-2 align-items-end">
             <div class="col-md-3">
@@ -35,12 +75,17 @@
                 <label class="form-label small">Regresa de almuerzo</label>
                 <input type="time" name="lunch_in" class="form-control">
             </div>
-            <div class="col-md-2">
+            <div class="col-md-5">
                 <label class="form-label small">Nota</label>
                 <input type="text" name="notes" class="form-control">
             </div>
-            <div class="col-md-1">
-                <button type="submit" class="btn btn-primary w-100">+</button>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary w-100">
+                    <i class="bi bi-plus-lg me-1"></i>Guardar
+                </button>
+            </div>
+            <div class="col-md-5 small text-muted">
+                Si ya existe un registro para ese empleado y fecha, se actualiza en lugar de duplicarse.
             </div>
         </form>
     </div>
@@ -62,28 +107,57 @@
 </form>
 
 <div class="table-responsive">
-    <table class="table table-hover bg-white align-middle">
+    <table class="table table-hover bg-white align-middle small">
         <thead class="table-dark">
-            <tr><th>Fecha</th><th>Empleado</th><th>Entrada</th><th>Salida</th><th>Almuerzo</th><th class="text-center">Horas</th><th>Nota</th><th></th></tr>
+            <tr>
+                <th>Fecha</th>
+                <th>Empleado</th>
+                <th>Entrada</th>
+                <th>Salida</th>
+                <th>Almuerzo</th>
+                <th class="text-center">Horas</th>
+                <th class="text-center">Atraso</th>
+                <th class="text-center">Extra</th>
+                <th>Origen</th>
+                <th>Nota</th>
+                <th></th>
+            </tr>
         </thead>
         <tbody>
             {% for r in registros %}
             <tr>
                 <td>{{ r.date.strftime("%d/%m/%Y") }}</td>
-                <td>{{ r.employee.name }}</td>
+                <td>
+                    {{ r.employee.name }}
+                    {% if r.edited_at %}<i class="bi bi-pencil-square text-muted ms-1" title="Editado"></i>{% endif %}
+                </td>
                 <td>{{ r.check_in.strftime("%H:%M") if r.check_in else "—" }}</td>
                 <td>{{ r.check_out.strftime("%H:%M") if r.check_out else "—" }}</td>
-                <td class="small">{{ (r.lunch_out.strftime("%H:%M") if r.lunch_out else "—") ~ " → " ~ (r.lunch_in.strftime("%H:%M") if r.lunch_in else "—") }}</td>
+                <td>{{ (r.lunch_out.strftime("%H:%M") if r.lunch_out else "—") ~ " → " ~ (r.lunch_in.strftime("%H:%M") if r.lunch_in else "—") }}</td>
                 <td class="text-center">{{ r.horas() if r.horas() is not none else "—" }}</td>
-                <td class="small text-muted">{{ r.notes or "" }}</td>
-                <td class="text-end">
+                <td class="text-center">
+                    {% set tarde = r.late_minutes() %}
+                    {% if tarde and tarde > 0 %}<span class="badge bg-warning text-dark">{{ tarde }} min</span>{% else %}—{% endif %}
+                </td>
+                <td class="text-center">
+                    {% set extra = r.overtime_minutes() %}
+                    {% if extra and extra > 0 %}<span class="badge bg-success">{{ extra }} min</span>{% else %}—{% endif %}
+                </td>
+                <td>
+                    {% if r.source == "qr" %}<span class="badge bg-info text-dark">QR</span>
+                    {% else %}<span class="badge bg-secondary">Manual</span>{% endif %}
+                </td>
+                <td class="text-muted">{{ r.notes or "" }}</td>
+                <td class="text-end text-nowrap">
+                    <a href="{{ url_for('hr.hr_asistencia_editar', reg_id=r.attendance_id) }}"
+                       class="btn btn-sm btn-outline-warning">Editar</a>
                     <form method="POST" action="{{ url_for('hr.hr_asistencia_eliminar', reg_id=r.attendance_id) }}" class="d-inline" onsubmit="return confirm('¿Eliminar este registro?');">
                         <button class="btn btn-sm btn-outline-danger">Eliminar</button>
                     </form>
                 </td>
             </tr>
             {% else %}
-            <tr><td colspan="8" class="text-center text-muted py-4">Sin registros de asistencia.</td></tr>
+            <tr><td colspan="11" class="text-center text-muted py-4">Sin registros de asistencia.</td></tr>
             {% endfor %}
         </tbody>
     </table>
