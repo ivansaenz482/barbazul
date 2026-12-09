@@ -15,7 +15,8 @@ from app.models.sri import SriConfig
 
 NOMBRE = "SALINAS ESCOBAR IRMA LILIANA"
 RUC = "1803620234001"
-DIRECCION = "Calle 38 y Av. 0818 y Calle E"
+NOMBRE_COMERCIAL = "E&S MOTOR PART'S"
+DIRECCION = "CCOP. FICOA DE MONTALVO SOLAR 3 Y SN, PASCUALES, GUAYAQUIL, GUAYAS"
 TELEFONO = "0979698202"
 SISTEMA = "NovaSysT"
 
@@ -37,9 +38,9 @@ if __name__ == "__main__":
 
         # El resto solo se completa si estaba vacio, para no borrar datos
         # ya configurados por el negocio.
-        if not cfg.nombre_comercial:
-            cfg.nombre_comercial = NOMBRE
-        if not cfg.direccion_matriz:
+        if not cfg.nombre_comercial or cfg.nombre_comercial in (NOMBRE, "REPUESTOS Y ACCESORIOS DE MOTO Y BICICLETAS HUANG"):
+            cfg.nombre_comercial = NOMBRE_COMERCIAL
+        if not cfg.direccion_matriz or cfg.direccion_matriz == "Calle 38 y Av. 0818 y Calle E":
             cfg.direccion_matriz = DIRECCION
         if not cfg.telefono:
             cfg.telefono = TELEFONO

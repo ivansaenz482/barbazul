@@ -30,9 +30,12 @@ Estos datos ya quedaron cargados en el sistema:
 | Campo | Valor |
 |---|---|
 | Razón social | SALINAS ESCOBAR IRMA LILIANA |
+| Nombre comercial | E&S MOTOR PART'S |
 | RUC | 1803620234001 |
-| Dirección | Calle 38 y Av. 0818 y Calle E |
+| Dirección | CCOP. FICOA DE MONTALVO SOLAR 3 Y SN, PASCUALES, GUAYAQUIL, GUAYAS |
 | Teléfono | 0979698202 |
+| Establecimiento | 001 |
+| Punto de emisión | 001 |
 | Ambiente | 1 — Pruebas |
 
 Puedes verificarlos en:
@@ -54,8 +57,8 @@ Reemplaza la dirección y el teléfono si la empresa tiene otros datos fiscales.
    |---|---|
    | RUC | `1803620234001` |
    | Razón social | `SALINAS ESCOBAR IRMA LILIANA` |
-   | Nombre comercial | El nombre que usa el local (si es distinto) |
-   | Dirección matriz | Dirección fiscal registrada en el SRI |
+   | Nombre comercial | `E&S MOTOR PART'S` |
+   | Dirección matriz | `CCOP. FICOA DE MONTALVO SOLAR 3 Y SN, PASCUALES, GUAYAQUIL, GUAYAS` |
    | Establecimiento | `001` |
    | Punto de emisión | `001` |
    | Teléfono / Email | Datos de contacto de la empresa |

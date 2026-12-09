@@ -103,7 +103,7 @@ def create_app():
             "telefono": app.config.get("EMPRESA_TELEFONO", ""),
             "email": app.config.get("EMPRESA_EMAIL", ""),
             "ciudad": app.config.get("EMPRESA_CIUDAD", "Guayaquil, Ecuador"),
-            "nombre_comercial": "",
+            "nombre_comercial": app.config.get("EMPRESA_NOMBRE_COMERCIAL", ""),
             "establecimiento": "001",
             "punto_emision": "001",
         }

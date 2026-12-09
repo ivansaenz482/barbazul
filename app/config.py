@@ -53,8 +53,9 @@ class Config:
     # Datos de la empresa emisora. Se usan como valores por defecto en los
     # comprobantes y reportes; si existe configuracion SRI, esa tiene prioridad.
     EMPRESA_NOMBRE = os.getenv("EMPRESA_NOMBRE", "SALINAS ESCOBAR IRMA LILIANA")
+    EMPRESA_NOMBRE_COMERCIAL = os.getenv("EMPRESA_NOMBRE_COMERCIAL", "E&S MOTOR PART'S")
     EMPRESA_RUC = os.getenv("EMPRESA_RUC", "1803620234001")
-    EMPRESA_DIRECCION = os.getenv("EMPRESA_DIRECCION", "Calle 38 y Av. 0818 y Calle E")
+    EMPRESA_DIRECCION = os.getenv("EMPRESA_DIRECCION", "CCOP. FICOA DE MONTALVO SOLAR 3 Y SN, PASCUALES, GUAYAQUIL, GUAYAS")
     EMPRESA_TELEFONO = os.getenv("EMPRESA_TELEFONO", "0979698202")
     EMPRESA_EMAIL = os.getenv("EMPRESA_EMAIL", "")
     EMPRESA_CIUDAD = os.getenv("EMPRESA_CIUDAD", "Guayaquil, Ecuador")
