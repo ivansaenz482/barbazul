@@ -1,6 +1,6 @@
 {
-  "name": "Sistema de Facturación Barbazul",
-  "short_name": "Barbazul",
+  "name": "NovaSysT",
+  "short_name": "NovaSysT",
   "description": "Facturación, ventas, inventario, gastos, RRHH y reportes.",
   "start_url": "/dashboard",
   "scope": "/",

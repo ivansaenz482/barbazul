@@ -1,4 +1,4 @@
-# Configuracion de Nixpacks (Railway) para el Sistema Barbazul.
+# Configuracion de Nixpacks (Railway) para NovaSysT.
 # Instala Tesseract OCR en el servidor para que funcione la lectura de
 # facturas por foto/PDF escaneado. Si no lo quieres, borra este archivo.
 

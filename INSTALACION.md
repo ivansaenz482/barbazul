@@ -1,4 +1,4 @@
-# Guía de Instalación — Sistema de Facturación Barbazul
+# Guía de Instalación — NovaSysT
 
 Pasos para instalar el sistema en una computadora nueva (desde cero).
 
@@ -17,8 +17,8 @@ Pasos para instalar el sistema en una computadora nueva (desde cero).
      (anótala). Al terminar, el asistente continúa solo.
    - **Usuario y contraseña del administrador** del sistema (solo si la base es nueva).
 6. Al final deja dos iconos en el Escritorio:
-   - `Sistema de Facturacion Barbazul` → abre el sistema (sin ventanas).
-   - `Detener Sistema Barbazul` → lo cierra.
+   - `NovaSysT` → abre el sistema (sin ventanas).
+   - `Detener NovaSysT` → lo cierra.
 
 > El instalador instala Python y MySQL automáticamente si faltan, crea la base de
 > datos `sistema_inventario_huang`, instala las dependencias, crea el usuario
@@ -83,7 +83,7 @@ CREATE DATABASE sistema_inventario_huang CHARACTER SET utf8mb4 COLLATE utf8mb4_u
 ### 1.3 Copiar el proyecto
 
 1. Copia la carpeta completa del proyecto a la computadora nueva
-   (por ejemplo a `C:\SistemaBarbazul`).
+   (por ejemplo a `C:\NovaSysT`).
 2. Abre la carpeta y entra a la subcarpeta `venv` → **bórrala** (se recrea en el paso 5).
 
 ### 1.4 Configurar la conexión a la base de datos
@@ -137,8 +137,8 @@ presiona `Ctrl + C` en la ventana negra).
 ### 1.8 Acceso directo en el Escritorio (opcional)
 
 1. Clic derecho en el Escritorio → **Nuevo → Acceso directo**.
-2. Ubicación: `C:\SistemaBarbazul\Iniciar_Sistema.vbs` (ajusta la ruta).
-3. Ponle nombre, por ejemplo "Sistema de Facturación BARBAZUL".
+2. Ubicación: `C:\NovaSysT\Iniciar_Sistema.vbs` (ajusta la ruta).
+3. Ponle nombre, por ejemplo "NovaSysT".
 
 Repite el mismo paso con `Detener_Sistema.vbs` si quieres un acceso para detener.
 

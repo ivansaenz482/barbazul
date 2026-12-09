@@ -110,5 +110,5 @@ If Not up Then
   MsgBox "El sistema no respondio al abrirse." & vbCrLf & vbCrLf & _
          "Revisa que MySQL este corriendo (Servicios -> MySQL80 -> Iniciar)." & vbCrLf & _
          "Detalles en el archivo server.log de la carpeta del proyecto.", _
-         48, "Sistema de Facturacion Barbazul"
+         48, "NovaSysT"
 End If

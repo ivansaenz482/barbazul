@@ -83,7 +83,7 @@ def create_app():
         from datetime import datetime
         from flask import url_for
         logo_url = None
-        system_name = "Sistema de Facturación"
+        system_name = "NovaSysT"
         try:
             from app.models import CompanySetting
             from app.utils import resolver_ruta_upload

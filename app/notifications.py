@@ -181,7 +181,7 @@ def build_reminders_body():
 
     if not hay:
         return None
-    lineas += ["", "-" * 48, "Mensaje automático del Sistema de Facturación."]
+    lineas += ["", "-" * 48, "Mensaje automático de NovaSysT."]
     return "\n".join(lineas)
 
 
@@ -203,4 +203,4 @@ def send_reminders_email():
     if not _smtp_configurado():
         return False, ("Notificaciones push enviadas. Para el correo, completa las variables SMTP_* en tu .env.")
     destino = current_app.config.get("ALERT_EMAIL_TO", "").strip()
-    return _enviar(destino, "Recordatorios — Sistema de Facturación", cuerpo)
+    return _enviar(destino, "Recordatorios — NovaSysT", cuerpo)

@@ -1,8 +1,8 @@
-/* Service Worker del Sistema Barbazul (PWA).
+/* Service Worker de NovaSysT (PWA).
    Estrategia SEGURA: solo se cachean los recursos estaticos propios
    (imagenes, css, js). Las PAGINAS (que contienen datos de clientes)
    NUNCA se guardan en cache, para no dejar informacion en el equipo. */
-const CACHE = "barbazul-v2";
+const CACHE = "novasyst-v1";
 const PRE = ["/static/img/icon-192.png", "/static/img/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -40,7 +40,7 @@ self.addEventListener("fetch", (event) => {
 
 /* --- Notificaciones push --- */
 self.addEventListener("push", (event) => {
-  let data = { title: "Sistema de Facturación", body: "Nuevo aviso", url: "/dashboard" };
+  let data = { title: "NovaSysT", body: "Nuevo aviso", url: "/dashboard" };
   try { data = event.data.json(); } catch (e) {}
   event.waitUntil(
     self.registration.showNotification(data.title || "Aviso", {

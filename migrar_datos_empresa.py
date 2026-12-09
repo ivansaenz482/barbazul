@@ -10,12 +10,14 @@ Nube (Railway):   set DATABASE_URL=... && python migrar_datos_empresa.py
 """
 from app import create_app
 from app.extensions import db
+from app.models import CompanySetting
 from app.models.sri import SriConfig
 
 NOMBRE = "SALINAS ESCOBAR IRMA LILIANA"
 RUC = "1803620234001"
 DIRECCION = "Calle 38 y Av. 0818 y Calle E"
 TELEFONO = "0979698202"
+SISTEMA = "NovaSysT"
 
 app = create_app()
 
@@ -53,4 +55,15 @@ if __name__ == "__main__":
         print(f"  Razon social: {cfg.razon_social}")
         print(f"  RUC:          {cfg.ruc}")
         print(f"  Ambiente SRI: {cfg.ambiente_label()}")
+
+        # Nombre comercial del sistema (marca). Solo se completa si esta vacio.
+        company = CompanySetting.actual()
+        if not company:
+            company = CompanySetting()
+            db.session.add(company)
+        if not company.system_name:
+            company.system_name = SISTEMA
+            db.session.commit()
+        print(f"  Sistema:      {company.system_name}")
+
         print("Listo.")

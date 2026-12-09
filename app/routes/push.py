@@ -35,6 +35,6 @@ def subscribe():
 @login_required
 def test_push():
     from app.push_utils import enviar_push_a_usuario
-    n = enviar_push_a_usuario(current_user.user_id, "Sistema de Facturación",
+    n = enviar_push_a_usuario(current_user.user_id, "NovaSysT",
                               "Notificación de prueba ✅")
     return jsonify({"ok": True, "enviados": n})

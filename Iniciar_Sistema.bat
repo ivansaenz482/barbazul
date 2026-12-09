@@ -1,9 +1,9 @@
 @echo off
-title Sistema de Facturacion - Barbazul
+title NovaSysT
 cd /d "%~dp0"
 
 echo ============================================================
-echo   Iniciando Sistema de Facturacion - Barbazul
+echo   Iniciando NovaSysT
 echo ============================================================
 echo.
 

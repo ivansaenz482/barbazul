@@ -1,4 +1,4 @@
-# Checklist de despliegue — Sistema Barbazul (Railway)
+# Checklist de despliegue — NovaSysT (Railway)
 
 Marca cada punto en orden. Si algo falla, mira la sección **Solución de problemas**.
 

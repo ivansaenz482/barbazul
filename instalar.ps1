@@ -1,5 +1,5 @@
 # ============================================================
-#  Instalador del Sistema de Facturacion - Barbazul
+#  Instalador de NovaSysT
 #  Un solo boton: instala Python y MySQL si faltan, crea la
 #  base de datos, el entorno virtual, el usuario administrador
 #  y los accesos directos del Escritorio.
@@ -24,7 +24,7 @@ function Wait-Press($m) { Read-Host $m | Out-Null }
 # Actualiza el PATH de esta sesion (por si se acabo de instalar Python)
 $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
 
-Print-Banner "Instalador del Sistema de Facturacion - Barbazul"
+Print-Banner "Instalador de NovaSysT"
 Write-Host "  Este asistente prepara la computadora para usar el sistema."
 Write-Host ""
 
@@ -342,12 +342,12 @@ Print-Step "8/8 - Accesos directos en el Escritorio"
 $desktop = [Environment]::GetFolderPath("Desktop")
 $ws = New-Object -ComObject WScript.Shell
 
-$lnk1 = $ws.CreateShortcut("$desktop\Sistema de Facturacion Barbazul.lnk")
+$lnk1 = $ws.CreateShortcut("$desktop\NovaSysT.lnk")
 $lnk1.TargetPath = "$projDir\Iniciar_Sistema.vbs"
 $lnk1.WorkingDirectory = $projDir
 $lnk1.Save()
 
-$lnk2 = $ws.CreateShortcut("$desktop\Detener Sistema Barbazul.lnk")
+$lnk2 = $ws.CreateShortcut("$desktop\Detener NovaSysT.lnk")
 $lnk2.TargetPath = "$projDir\Detener_Sistema.vbs"
 $lnk2.WorkingDirectory = $projDir
 $lnk2.Save()
@@ -384,8 +384,8 @@ $env:MYSQL_PWD = ""
 
 Print-Banner "Instalacion completada!"
 Write-Host "  Para ABRIR el sistema: doble clic en el icono"
-Write-Host "      'Sistema de Facturacion Barbazul' del Escritorio."
-Write-Host "  Para DETENERLO: doble clic en 'Detener Sistema Barbazul'."
+Write-Host "      'NovaSysT' del Escritorio."
+Write-Host "  Para DETENERLO: doble clic en 'Detener NovaSysT'."
 Write-Host ""
 Write-Host "  Usuario: $username"
 Write-Host ""

@@ -1,4 +1,4 @@
-# Despliegue en la nube — Sistema de Facturación Barbazul
+# Despliegue en la nube — NovaSysT
 
 Guía para que el sistema sea accesible **desde cualquier lado** (PC, celular) con
 usuarios y permisos. Hay dos caminos: **A) PaaS (fácil)** y **B) VPS (control total)**.
@@ -92,7 +92,7 @@ SECRET_KEY=una_clave_larga_y_aleatoria
 Crea `/etc/systemd/system/barbazul.service`:
 ```ini
 [Unit]
-Description=Sistema de Facturacion Barbazul
+Description=NovaSysT
 After=network.target mysql.service
 
 [Service]

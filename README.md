@@ -1,4 +1,4 @@
-# Sistema de Inventario — Backend
+# NovaSysT — Sistema de Facturación e Inventario
 
 Proyecto Flask conectado a MySQL local (`sistema_inventario_huang`). Corre 100% en tu computadora, sin nube.
 

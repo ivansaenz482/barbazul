@@ -1,9 +1,9 @@
 @echo off
-title Sistema de Facturacion - Barbazul (Servidor de Red)
+title NovaSysT (Servidor de Red)
 cd /d "%~dp0"
 
 echo ============================================================
-echo   Iniciando Sistema de Facturacion - Barbazul (Modo Red)
+echo   Iniciando NovaSysT (Modo Red)
 echo   Esta computadora actua como SERVIDOR para las demas.
 echo ============================================================
 echo.

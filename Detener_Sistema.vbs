@@ -17,4 +17,4 @@ fout.Close()
 
 WshShell.Run "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & psFile & """", 0, True
 
-WshShell.Popup "El Sistema de Facturación Barbazul se ha detenido.", 2, "Barbazul", 64
+WshShell.Popup "NovaSysT se ha detenido.", 2, "NovaSysT", 64
