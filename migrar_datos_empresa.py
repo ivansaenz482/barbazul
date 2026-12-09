@@ -17,7 +17,7 @@ NOMBRE = "SALINAS ESCOBAR IRMA LILIANA"
 RUC = "1803620234001"
 NOMBRE_COMERCIAL = "E&S MOTOR PART'S"
 DIRECCION = "CCOP. FICOA DE MONTALVO SOLAR 3 Y SN, PASCUALES, GUAYAQUIL, GUAYAS"
-TELEFONO = "0979698202"
+TELEFONO = "0999465162"
 SISTEMA = "NovaSysT"
 
 app = create_app()
@@ -42,7 +42,7 @@ if __name__ == "__main__":
             cfg.nombre_comercial = NOMBRE_COMERCIAL
         if not cfg.direccion_matriz or cfg.direccion_matriz == "Calle 38 y Av. 0818 y Calle E":
             cfg.direccion_matriz = DIRECCION
-        if not cfg.telefono:
+        if not cfg.telefono or cfg.telefono == "0979698202":
             cfg.telefono = TELEFONO
         if not cfg.establecimiento:
             cfg.establecimiento = "001"

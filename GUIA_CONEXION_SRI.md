@@ -33,7 +33,7 @@ Estos datos ya quedaron cargados en el sistema:
 | Nombre comercial | E&S MOTOR PART'S |
 | RUC | 1803620234001 |
 | Dirección | CCOP. FICOA DE MONTALVO SOLAR 3 Y SN, PASCUALES, GUAYAQUIL, GUAYAS |
-| Teléfono | 0979698202 |
+| Teléfono | 0999465162 |
 | Establecimiento | 001 |
 | Punto de emisión | 001 |
 | Ambiente | 1 — Pruebas |
