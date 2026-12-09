@@ -90,10 +90,21 @@ como gasto de categoría **Sueldos** y aparece en `RRHH → Historial de pagos` 
 
 ## 6. Migración aplicada
 
-`migrar_asistencia_avanzada.py` agrega las columnas nuevas y el índice único
-`(employee_id, date)`. Se ejecuta sola al iniciar en Railway (Procfile /
-`railway.json`). En local:
+`migrar_asistencia_avanzada.py` agrega las columnas nuevas, elimina duplicados
+antiguos y crea el índice único `(employee_id, date)`. En local:
 
 ```
 python migrar_asistencia_avanzada.py
 ```
+
+En producción, la app también revisa el esquema **al arrancar** (`app/esquema.py`) y
+agrega sola cualquier columna que falte, así que un despliegue no se rompe aunque el
+comando de inicio del panel de Railway esté desactualizado.
+
+Aun así, lo recomendado es que el **Start Command** del servicio en Railway sea:
+
+```
+python migrar_datos_empresa.py && python migrar_arqueo_caja.py && python migrar_asistencia_avanzada.py && gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 3 --threads 4 --timeout 120
+```
+
+Y que exista la variable `PUBLIC_URL` con la dirección pública del sistema.
