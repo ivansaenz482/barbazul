@@ -71,6 +71,11 @@ def create_app():
     app.register_blueprint(cajas_bp)
     app.register_blueprint(conteos_bp)
 
+    # Ajustes de esquema idempotentes (por si el comando de inicio de produccion
+    # no ejecuta las migraciones). Nunca impide que la app arranque.
+    from app.esquema import aplicar_ajustes_al_arrancar
+    aplicar_ajustes_al_arrancar(app)
+
     # Manejo simple de errores de permisos
     @app.errorhandler(403)
     def forbidden(e):
