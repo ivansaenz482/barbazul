@@ -11,6 +11,7 @@ from app.models import (Supplier, Product, SupplierOrder, SupplierOrderDetail,
                         InventoryMovement, PurchaseInvoice, PurchaseInvoiceDetail)
 from app.utils import role_required
 from app.audit import registrar
+from app.dinero import redondear, como_float, parsear_monto
 
 supplier_orders_bp = Blueprint("supplier_orders", __name__, url_prefix="/pedidos-proveedor")
 
@@ -27,10 +28,13 @@ def _line_items_desde_form():
             continue
         product = Product.query.get(int(pid))
         try:
-            quantity = int(qty)
-            unit_cost = float(cost)
+            quantity = int(float(qty))
         except (TypeError, ValueError):
             continue
+        monto = parsear_monto(cost)
+        if monto is None:
+            continue
+        unit_cost = como_float(monto)
         if not product or quantity <= 0 or unit_cost < 0:
             continue
         line_items.append((product, quantity, unit_cost))
@@ -192,15 +196,15 @@ def order_new():
         if not order.order_number:
             order.order_number = f"PED-{order.order_id:05d}"
 
-        total = 0
+        total = redondear(0)
         for product, quantity, unit_cost in line_items:
             db.session.add(SupplierOrderDetail(
                 order_id=order.order_id,
                 product_id=product.product_id,
                 quantity=quantity,
-                unit_cost=unit_cost,
+                unit_cost=redondear(unit_cost),
             ))
-            total += quantity * unit_cost
+            total += redondear(redondear(unit_cost) * quantity)
 
         order.total_amount = total
         _aplicar_stock(order, line_items, accion="creado")
@@ -285,15 +289,15 @@ def order_edit(order_id):
         if status in ("borrador", "enviado", "recibido", "anulado"):
             order.status = status
 
-        total = 0
+        total = redondear(0)
         for product, quantity, unit_cost in line_items:
             db.session.add(SupplierOrderDetail(
                 order_id=order.order_id,
                 product_id=product.product_id,
                 quantity=quantity,
-                unit_cost=unit_cost,
+                unit_cost=redondear(unit_cost),
             ))
-            total += quantity * unit_cost
+            total += redondear(redondear(unit_cost) * quantity)
 
         order.total_amount = total
         _aplicar_stock(order, line_items, accion="editado")
@@ -418,18 +422,18 @@ def order_convert(order_id):
                 invoice.file_path = save_path
                 invoice.source_type = "pdf" if ext == "pdf" else "imagen"
 
-        total = 0
+        total = redondear(0)
         for detalle in order.details:
             db.session.add(PurchaseInvoiceDetail(
                 invoice_id=invoice.invoice_id,
                 product_id=detalle.product_id,
                 quantity=detalle.quantity,
-                unit_cost=detalle.unit_cost,
+                unit_cost=redondear(detalle.unit_cost),
             ))
             product = detalle.product
             if product:
                 sumar_stock(product, bodega, detalle.quantity)
-                product.cost_price = detalle.unit_cost
+                product.cost_price = como_float(detalle.unit_cost)
                 db.session.add(InventoryMovement(
                     product_id=product.product_id,
                     movement_type="entrada",
@@ -439,8 +443,11 @@ def order_convert(order_id):
                     user_id=current_user.user_id,
                     notes=f"Compra #{invoice.invoice_id} desde pedido {order.codigo()} -> {etiqueta_ubicacion(bodega)}",
                 ))
-            total += detalle.quantity * float(detalle.unit_cost)
+            total += redondear(redondear(detalle.unit_cost) * detalle.quantity)
 
+        invoice.subtotal = total
+        invoice.iva_porcentaje = redondear(0)
+        invoice.iva_amount = redondear(0)
         invoice.total_amount = total
         order.purchase_invoice_id = invoice.invoice_id
         order.status = "recibido"

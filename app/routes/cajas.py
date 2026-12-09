@@ -16,6 +16,7 @@ from app.extensions import db
 from app.models import User, Payment, Sale, Expense, CajaDia, CompanySetting
 from app.utils import role_required
 from app.audit import registrar
+from app.dinero import parsear_monto, redondear, como_float, centavos
 
 cajas_bp = Blueprint("cajas", __name__, url_prefix="/cajas")
 
@@ -41,10 +42,9 @@ def _rango(fecha):
 
 
 def _num(valor):
-    try:
-        return round(float(str(valor).replace("$", "").replace(",", "").strip() or 0), 2)
-    except (TypeError, ValueError):
-        return 0.0
+    """Lee un monto escrito por el usuario (acepta 1.234,56 y 12,50)."""
+    monto = parsear_monto(valor, 0)
+    return como_float(monto) if monto is not None else 0.0
 
 
 def _fecha_arg(valor):
@@ -233,7 +233,16 @@ def caja_guardar():
         caja = CajaDia(user_id=user_id, fecha=fecha)
         db.session.add(caja)
 
-    apertura = _num(request.form.get("monto_apertura"))
+    apertura_txt = (request.form.get("monto_apertura") or "").strip()
+    if apertura_txt:
+        apertura = _num(apertura_txt)
+    elif caja.monto_apertura is not None:
+        # Si no se envia el campo, no se borra el fondo ya registrado.
+        apertura = _num(caja.monto_apertura)
+    else:
+        apertura = _num(_apertura_sugerida(user_id, fecha))
+    if apertura < 0:
+        apertura = 0.0
     punto = (request.form.get("punto") or "").strip()
     notas = (request.form.get("notas") or "").strip() or None
 
@@ -252,7 +261,7 @@ def caja_guardar():
     if monto_cierre is not None:
         _cobros, _gastos, _lista, esperado = _resumen_dia(user_id, fecha, apertura)
         diferencia = round(monto_cierre - esperado, 2)
-        if abs(diferencia) > 0.009 and not notas:
+        if centavos(diferencia) != 0 and not notas:
             flash(
                 f"El cierre de {User.query.get(user_id).full_name} tiene una diferencia de "
                 f"${diferencia:,.2f}. Escribe una nota justificando la diferencia para guardarlo.",

@@ -5,6 +5,7 @@ from app.extensions import db
 from app.models import Product, Customer, Sale, SaleDetail, Payment, InventoryMovement, Seller
 from app.audit import registrar
 from app.utils import role_required, perm_required
+from app.dinero import redondear, parsear_monto, como_float
 
 sales_bp = Blueprint("sales", __name__, url_prefix="/ventas")
 
@@ -107,9 +108,10 @@ def _validar_line_items(product_ids, quantities, precios, bodega="local", valida
             return None, f"No tienes permiso para vender '{product.name}' (categoría restringida)."
 
         try:
-            unit_price = float(precio_str) if precio_str else float(product.sale_price)
-        except ValueError:
+            unit_price = como_float(parsear_monto(precio_str)) if precio_str else float(product.sale_price)
+        except (ValueError, TypeError):
             unit_price = float(product.sale_price)
+        unit_price = como_float(unit_price)
         if unit_price < 0:
             return None, f"El precio de '{product.name}' no puede ser negativo."
         if unit_price == 0:
@@ -146,8 +148,9 @@ def _ejecutar_entrega(sale, descontar_stock=True, marcar_pagada=True, payment_me
             if detail.quantity > _stock_bodega(product, bodega):
                 return False, f"Stock insuficiente en {_bodega_label(bodega)} para '{product.name}'. Disponible: {_stock_bodega(product, bodega)}."
 
-        total_amount += float(detail.unit_price) * detail.quantity
-        total_cost += float(detail.unit_cost) * detail.quantity
+        # Redondear cada linea al centavo: asi el total coincide con el detalle.
+        total_amount += como_float(redondear(redondear(detail.unit_price) * detail.quantity))
+        total_cost += como_float(redondear(redondear(detail.unit_cost) * detail.quantity))
 
     if descontar_stock:
         for detail in sale.details:
@@ -290,8 +293,10 @@ def sale_new():
         if document_type == "proforma":
             # Es solo una cotizacion: se calculan totales de referencia,
             # pero NO se descuenta stock ni se registra pago todavia.
-            sale.total_amount = sum(unit_price * quantity for _, quantity, unit_price in line_items)
-            sale.total_cost = sum(float(product.cost_price) * quantity for product, quantity, _ in line_items)
+            sale.total_amount = como_float(sum((redondear(unit_price * quantity) for _, quantity, unit_price in line_items),
+                                               redondear(0)))
+            sale.total_cost = como_float(sum((redondear(redondear(product.cost_price) * quantity) for product, quantity, _ in line_items),
+                                             redondear(0)))
             sale.liquidada = False
             db.session.commit()
             flash(f"Proforma #{sale.sale_id} guardada. No afecta el inventario; al autorizarla se convertirá en venta real.", "info")
@@ -313,9 +318,9 @@ def sale_new():
                 from app.models import CompanySetting, Payment
                 comp = CompanySetting.actual()
                 valor = float(comp.valor_punto) if comp and comp.valor_punto else 0.01
-                descuento = min(round(puntos_canje * valor, 2), float(sale.total_amount))
+                descuento = min(como_float(redondear(puntos_canje * valor)), float(sale.total_amount))
                 if descuento > 0:
-                    sale.total_amount = float(sale.total_amount) - descuento
+                    sale.total_amount = como_float(redondear(float(sale.total_amount) - descuento))
                     customer.points = (customer.points or 0) - puntos_canje
                     if marcar_pagada and sale.payment_type != "credito":
                         pago = Payment.query.filter_by(sale_id=sale.sale_id).first()
@@ -418,10 +423,10 @@ def sale_edit(sale_id):
                 product_id=product.product_id,
                 quantity=quantity,
                 unit_price=unit_price,
-                unit_cost=float(product.cost_price),
+                unit_cost=como_float(product.cost_price),
             ))
-            total_amount += unit_price * quantity
-            total_cost += float(product.cost_price) * quantity
+            total_amount += como_float(redondear(redondear(unit_price) * quantity))
+            total_cost += como_float(redondear(redondear(product.cost_price) * quantity))
             if sale.liquidada:
                 _restar_stock_bodega(product, bodega, quantity)
                 db.session.add(InventoryMovement(
@@ -445,7 +450,7 @@ def sale_edit(sale_id):
                 sale.status = "pendiente"
             else:
                 sale.due_date = None
-                sale.status = "pagado" if sale.pagado_total() >= sale.total_amount - 0.009 else "pendiente"
+                sale.status = "pagado" if redondear(sale.pagado_total()) >= redondear(sale.total_amount) else "pendiente"
         else:
             sale.due_date = None
             sale.status = "pendiente"
@@ -594,14 +599,17 @@ def sale_add_payment(sale_id):
               f"Solo un administrador puede editar el pago a estas alturas.", "danger")
         return redirect(url_for("sales.sale_detail", sale_id=sale_id))
 
-    amount = float(request.form.get("amount") or 0)
-    saldo = sale.saldo_pendiente()
+    monto = parsear_monto(request.form.get("amount"))
+    if monto is None:
+        monto = 0
+    amount = como_float(monto)
+    saldo = redondear(sale.saldo_pendiente())
 
     if amount <= 0:
         flash("El monto del pago debe ser mayor a cero.", "danger")
         return redirect(url_for("sales.sale_detail", sale_id=sale_id))
 
-    if amount > saldo:
+    if redondear(amount) > saldo:
         flash(f"El pago (${amount:.2f}) es mayor al saldo pendiente (${saldo:.2f}).", "danger")
         return redirect(url_for("sales.sale_detail", sale_id=sale_id))
 
@@ -613,7 +621,7 @@ def sale_add_payment(sale_id):
         registered_by=current_user.user_id,
     ))
 
-    nuevo_saldo = saldo - amount
+    nuevo_saldo = redondear(saldo - redondear(amount))
     if nuevo_saldo <= 0:
         sale.status = "pagado"
 

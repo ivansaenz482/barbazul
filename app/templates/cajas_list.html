@@ -118,7 +118,9 @@
 
     <div class="card-body">
         <form method="POST" action="{{ url_for('cajas.caja_guardar') }}" class="caja-form"
-              data-esperado="{{ '%.2f'|format(f.esperado) }}">
+              data-esperado="{{ '%.2f'|format(f.esperado) }}"
+              data-cobros="{{ '%.2f'|format(f.cobros) }}"
+              data-gastos="{{ '%.2f'|format(f.gastos) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="user_id" value="{{ f.user.user_id }}">
             <input type="hidden" name="fecha" value="{{ fecha }}">
@@ -145,7 +147,7 @@
                 </div>
                 <div class="col-6 col-md-2">
                     <label class="form-label">Efectivo esperado</label>
-                    <input type="text" class="form-control form-control-sm readonly-box text-primary" value="${{ '%.2f'|format(f.esperado) }}" readonly>
+                    <input type="text" class="form-control form-control-sm readonly-box text-primary esperado-box" value="${{ '%.2f'|format(f.esperado) }}" readonly>
                 </div>
                 <div class="col-6 col-md-2">
                     <label class="form-label">Contado (cierre)</label>
@@ -229,7 +231,21 @@
         var totalEl = form.querySelector('.arqueo-total');
         var cierre = form.querySelector('input[name="monto_cierre"]');
         var difEl = form.querySelector('.arqueo-diferencia');
+        var aperturaInput = form.querySelector('input[name="monto_apertura"]');
+        var esperadoBox = form.querySelector('.esperado-box');
+        var cobros = parseFloat(form.dataset.cobros || '0') || 0;
+        var gastos = parseFloat(form.dataset.gastos || '0') || 0;
         var esperado = parseFloat(form.dataset.esperado || '0') || 0;
+
+        function recalcularEsperado() {
+            if (aperturaInput) {
+                var ap = parseFloat(aperturaInput.value);
+                if (isNaN(ap)) ap = 0;
+                esperado = Math.round((ap + cobros - gastos) * 100) / 100;
+            }
+            if (esperadoBox) { esperadoBox.value = '$' + fmt(esperado); }
+            if (typeof recalc === 'function' && inputs.length && inputs[0].value) { recalc(); }
+        }
 
         function recalc() {
             var total = 0;
@@ -264,6 +280,7 @@
         }
 
         inputs.forEach(function (inp) { inp.addEventListener('input', recalc); });
+        if (aperturaInput) { aperturaInput.addEventListener('input', recalcularEsperado); }
         var limpiar = form.querySelector('.limpiar-arqueo');
         if (limpiar) {
             limpiar.addEventListener('click', function () {

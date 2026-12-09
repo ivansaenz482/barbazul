@@ -81,14 +81,19 @@
                             {% endfor %}
                         </select>
                     </td>
-                    <td><input type="number" name="quantity[]" min="1" class="form-control" value="{{ d.quantity }}" required></td>
-                    <td><input type="number" step="0.01" min="0" name="unit_cost[]" class="form-control" value="{{ "%.2f"|format(d.unit_cost) }}" required></td>
+                    <td><input type="number" name="quantity[]" min="1" class="form-control tot-qty" value="{{ d.quantity }}" required></td>
+                    <td><input type="number" step="0.01" min="0" name="unit_cost[]" class="form-control tot-cost" value="{{ "%.2f"|format(d.unit_cost) }}" required></td>
                     <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)">✕</button></td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
         <button type="button" class="btn btn-outline-secondary btn-sm mb-3" onclick="addRow()">+ Agregar producto</button>
+
+        {% set subtotal_inicial = invoice.subtotal_lineas() %}
+        {% set iva_pct_inicial = invoice.iva_porcentaje or 0 %}
+        {% set total_inicial = "%.2f"|format(invoice.total_amount or 0) %}
+        {% include "_totales_compra.html" %}
 
         <div class="mt-4 d-flex gap-2">
             <button type="submit" class="btn btn-warning">💾 Guardar Cambios</button>

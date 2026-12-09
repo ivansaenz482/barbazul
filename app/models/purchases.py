@@ -12,6 +12,11 @@ class PurchaseInvoice(db.Model):
     source_type = db.Column(db.Enum("manual", "pdf", "imagen"), nullable=False, default="manual")
     file_path = db.Column(db.String(300))
     ocr_raw_text = db.Column(db.Text)
+    # Desglose de la factura del proveedor. `total_amount` es lo que se paga
+    # (con IVA). `subtotal` es la suma de las lineas y `iva_amount` el impuesto.
+    subtotal = db.Column(db.Numeric(12, 2))
+    iva_porcentaje = db.Column(db.Numeric(5, 2), default=0)
+    iva_amount = db.Column(db.Numeric(12, 2), default=0)
     total_amount = db.Column(db.Numeric(12, 2), default=0)
     payment_type = db.Column(db.Enum("efectivo", "credito"), default="efectivo")
     due_date = db.Column(db.Date)
@@ -26,10 +31,23 @@ class PurchaseInvoice(db.Model):
     payments = db.relationship("SupplierPayment", backref="invoice", cascade="all, delete-orphan")
 
     def pagado_total(self):
-        return sum(float(p.amount) for p in self.payments)
+        return round(sum(float(p.amount) for p in self.payments), 2)
 
     def saldo_pendiente(self):
-        return float(self.total_amount or 0) - self.pagado_total()
+        return round(float(self.total_amount or 0) - self.pagado_total(), 2)
+
+    def subtotal_lineas(self):
+        """Suma de las lineas, en centavos exactos."""
+        from app.dinero import redondear
+        if self.subtotal is not None:
+            return float(redondear(self.subtotal))
+        return float(sum((redondear(d.subtotal) for d in self.details), redondear(0)))
+
+    def iva_lineas(self):
+        from app.dinero import redondear
+        if self.iva_amount is not None:
+            return float(redondear(self.iva_amount))
+        return 0.0
 
     def estado_actual(self):
         """Estado considerando vencimiento: pagado, vencido o pendiente."""
@@ -60,7 +78,9 @@ class PurchaseInvoiceDetail(db.Model):
 
     @property
     def subtotal(self):
-        return float(self.quantity) * float(self.unit_cost)
+        """Importe de la linea redondeado al centavo (cantidad x costo)."""
+        from app.dinero import redondear
+        return float(redondear(redondear(self.unit_cost) * self.quantity))
 
 
 class SupplierPayment(db.Model):

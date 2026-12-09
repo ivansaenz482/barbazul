@@ -27,6 +27,15 @@ COLUMNAS_ASISTENCIA = {
     ],
 }
 
+# Desglose de IVA en las facturas de compra (para que cuadren al centavo).
+COLUMNAS_COMPRAS = {
+    "purchase_invoices": [
+        ("subtotal", "DECIMAL(12,2) NULL"),
+        ("iva_porcentaje", "DECIMAL(5,2) NULL DEFAULT 0"),
+        ("iva_amount", "DECIMAL(12,2) NULL DEFAULT 0"),
+    ],
+}
+
 
 def _columnas_existentes(tabla):
     try:
@@ -35,10 +44,9 @@ def _columnas_existentes(tabla):
         return None
 
 
-def asegurar_columnas_asistencia(log=print, crear_indice=True):
-    """Agrega las columnas de asistencia que falten. Devuelve cuantas agrego."""
+def _agregar_columnas(columnas_por_tabla, log=print):
     agregadas = 0
-    for tabla, columnas in COLUMNAS_ASISTENCIA.items():
+    for tabla, columnas in columnas_por_tabla.items():
         existentes = _columnas_existentes(tabla)
         if existentes is None:
             log(f"  ! tabla {tabla} no encontrada")
@@ -54,6 +62,12 @@ def asegurar_columnas_asistencia(log=print, crear_indice=True):
             except Exception as error:  # noqa: BLE001
                 db.session.rollback()
                 log(f"  ! {tabla}.{nombre}: {error}")
+    return agregadas
+
+
+def asegurar_columnas_asistencia(log=print, crear_indice=True):
+    """Agrega las columnas de asistencia que falten. Devuelve cuantas agrego."""
+    agregadas = _agregar_columnas(COLUMNAS_ASISTENCIA, log)
 
     # Valores por defecto para registros existentes
     try:
@@ -72,6 +86,29 @@ def asegurar_columnas_asistencia(log=print, crear_indice=True):
     if crear_indice:
         crear_indice_unico(log)
     return agregadas
+
+
+def asegurar_columnas_compras(log=print):
+    """Agrega subtotal/IVA a las facturas de compra y rellena las anteriores."""
+    agregadas = _agregar_columnas(COLUMNAS_COMPRAS, log)
+    try:
+        # Facturas antiguas: se asume que el total ya era el total con IVA.
+        db.session.execute(text(
+            "UPDATE purchase_invoices SET subtotal = total_amount "
+            "WHERE subtotal IS NULL"
+        ))
+        db.session.execute(text(
+            "UPDATE purchase_invoices SET iva_amount = 0 WHERE iva_amount IS NULL"
+        ))
+        db.session.execute(text(
+            "UPDATE purchase_invoices SET iva_porcentaje = 0 WHERE iva_porcentaje IS NULL"
+        ))
+        db.session.commit()
+    except Exception as error:  # noqa: BLE001
+        db.session.rollback()
+        log(f"  ! compras, valores por defecto: {error}")
+    return agregadas
+
 
 
 def crear_indice_unico(log=print):
@@ -97,11 +134,11 @@ def crear_indice_unico(log=print):
 def aplicar_ajustes_al_arrancar(app):
     """Se llama al construir la app. Nunca debe impedir que arranque."""
     with app.app_context():
+        log = lambda mensaje: app.logger.info("esquema%s", mensaje)  # noqa: E731
         try:
-            agregadas = asegurar_columnas_asistencia(
-                log=lambda mensaje: app.logger.info("esquema%s", mensaje)
-            )
+            agregadas = asegurar_columnas_asistencia(log=log)
+            agregadas += asegurar_columnas_compras(log=log)
             if agregadas:
-                app.logger.warning("Esquema: %s columna(s) de asistencia agregadas", agregadas)
+                app.logger.warning("Esquema: %s columna(s) agregadas", agregadas)
         except Exception as error:  # noqa: BLE001
-            app.logger.warning("No se pudo verificar el esquema de asistencia: %s", error)
+            app.logger.warning("No se pudo verificar el esquema: %s", error)

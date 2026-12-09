@@ -42,10 +42,10 @@ class Sale(db.Model):
         return float(self.total_amount) - float(self.total_cost)
 
     def pagado_total(self):
-        return sum(float(p.amount) for p in self.payments)
+        return round(sum(float(p.amount) for p in self.payments), 2)
 
     def saldo_pendiente(self):
-        return float(self.total_amount) - self.pagado_total()
+        return round(float(self.total_amount) - self.pagado_total(), 2)
 
     def document_type_label(self):
         return {
@@ -77,7 +77,9 @@ class SaleDetail(db.Model):
 
     @property
     def subtotal(self):
-        return float(self.quantity) * float(self.unit_price)
+        """Cantidad x precio redondeado al centavo."""
+        from app.dinero import redondear
+        return float(redondear(redondear(self.unit_price) * self.quantity))
 
 
 class Payment(db.Model):

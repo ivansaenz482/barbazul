@@ -13,8 +13,46 @@ from app.models import Supplier, Product, PurchaseInvoice, PurchaseInvoiceDetail
 from app.ocr_utils import extract_text, configure_tesseract, OCRNotAvailableError
 from app.utils import role_required
 from app.audit import registrar
+from app.dinero import redondear, parsear_monto, como_float, iguales, a_decimal
 
 purchases_bp = Blueprint("purchases", __name__, url_prefix="/compras")
+
+
+def _totales_factura(subtotal, form):
+    """
+    Calcula IVA y total de una factura de compra.
+
+    - Si el usuario escribe el total impreso en la factura del proveedor, manda
+      ese total y el IVA se obtiene por diferencia (asi siempre cuadra).
+    - Si no lo escribe, el IVA sale del porcentaje indicado.
+
+    Devuelve (iva_porcentaje, iva, total, ajustado).
+    """
+    subtotal = redondear(subtotal)
+    pct = redondear(parsear_monto(form.get("iva_porcentaje"), 0), 2)
+    pct = min(max(pct, redondear(0)), redondear(50))
+
+    total_txt = (form.get("total_factura") or "").strip()
+    total_escrito = parsear_monto(total_txt) if total_txt else None
+
+    if total_escrito is not None:
+        total = redondear(total_escrito)
+        iva = redondear(total - subtotal)
+        esperado = redondear(subtotal * pct / 100)
+        return pct, iva, total, not iguales(iva, esperado)
+    iva = redondear(subtotal * pct / 100)
+    return pct, iva, redondear(subtotal + iva), False
+
+
+def _validar_totales(subtotal, iva, total):
+    """Devuelve un mensaje de error o None."""
+    if total < subtotal:
+        return (f"El total (${total:.2f}) es menor que la suma de las líneas "
+                f"(${subtotal:.2f}). Revisa cantidades y costos.")
+    if subtotal > 0 and iva > redondear(subtotal):
+        return "El IVA no puede ser mayor que el subtotal. Revisa el total de la factura."
+    return None
+
 
 
 def _allowed_file(filename):
@@ -86,7 +124,7 @@ def _buscar_o_crear_producto(item, supplier):
 
     desc = _normalizar_texto(item.get("descripcion"))[:150]
     codigo = _normalizar_codigo(item.get("codigo"))
-    costo = float(item.get("costo") or 0)
+    costo = float(redondear(parsear_monto(item.get("costo"), 0)))
 
     product = _buscar_producto_existente(desc, codigo)
     if product:
@@ -299,10 +337,13 @@ def purchase_new():
                 if not pid or not qty or not cost:
                     continue
                 try:
-                    quantity = int(qty)
-                    unit_cost = float(cost)
+                    quantity = int(float(qty))
                 except (TypeError, ValueError):
                     continue
+                costo = parsear_monto(cost)
+                if costo is None:
+                    continue
+                unit_cost = redondear(costo)
 
                 if pid == "__nuevo__":
                     nombre = _normalizar_texto(nuevo_nombre)[:150]
@@ -324,6 +365,16 @@ def purchase_new():
 
             if not line_items:
                 flash("Debes agregar al menos un producto con cantidad y costo válidos.", "danger")
+                return render_template("purchase_form.html", **context)
+
+            # Totales al centavo: cada linea se redondea y el total es la suma
+            # exacta de las lineas + IVA (o el total impreso en la factura).
+            subtotal = redondear(sum((redondear(unit_cost * quantity) for _, quantity, unit_cost in line_items),
+                                     redondear(0)))
+            iva_pct, iva, total, ajustado = _totales_factura(subtotal, request.form)
+            error_totales = _validar_totales(subtotal, iva, total)
+            if error_totales:
+                flash(error_totales, "danger")
                 return render_template("purchase_form.html", **context)
 
             try:
@@ -384,6 +435,10 @@ def purchase_new():
                 payment_type=payment_type,
                 due_date=due_date,
                 status="pendiente",
+                subtotal=subtotal,
+                iva_porcentaje=iva_pct,
+                iva_amount=iva,
+                total_amount=total,
             )
             db.session.add(invoice)
             db.session.flush()
@@ -395,7 +450,7 @@ def purchase_new():
                 bodega_destino = "local"
             invoice.bodega_destino = bodega_destino
 
-            total_amount = 0
+            total_amount = total
             for product, quantity, unit_cost in line_items:
                 db.session.add(PurchaseInvoiceDetail(
                     invoice_id=invoice.invoice_id,
@@ -406,7 +461,7 @@ def purchase_new():
 
                 # Actualizar stock (ubicacion elegida) y costo del producto (entrada de mercaderia)
                 sumar_stock(product, bodega_destino, quantity)
-                product.cost_price = unit_cost  # actualiza al costo mas reciente
+                product.cost_price = como_float(unit_cost)  # actualiza al costo mas reciente
 
                 db.session.add(InventoryMovement(
                     product_id=product.product_id,
@@ -418,10 +473,6 @@ def purchase_new():
                     notes=f"Compra #{invoice.invoice_id} -> {etiqueta_ubicacion(bodega_destino)}",
                 ))
 
-                total_amount += quantity * unit_cost
-
-            invoice.total_amount = total_amount
-
             # Registrar pago inicial si se indicó (permite dejar como Pendiente de pago o marcar como Pagada)
             registrar_pago = request.form.get("registrar_pago") == "on"
             initial_amount_str = request.form.get("initial_payment_amount", "").strip()
@@ -430,17 +481,14 @@ def purchase_new():
 
             if registrar_pago:
                 if initial_amount_str:
-                    try:
-                        initial_amount = float(initial_amount_str)
-                    except ValueError:
-                        flash("Monto de pago inicial inválido.", "danger")
+                    initial_amount = parsear_monto(initial_amount_str)
+                    if initial_amount is None or initial_amount <= 0 or initial_amount > total:
+                        flash(f"El monto del pago inicial debe estar entre 0.01 y {total:.2f}.", "danger")
                         return render_template("purchase_form.html", **context)
-                    if initial_amount <= 0 or initial_amount > total_amount:
-                        flash(f"El monto del pago inicial debe estar entre 0.01 y {total_amount:.2f}.", "danger")
-                        return render_template("purchase_form.html", **context)
+                    initial_amount = redondear(initial_amount)
                 else:
                     # Si no se indica monto, se asume pago total (útil para contado pagado)
-                    initial_amount = total_amount
+                    initial_amount = total
 
                 db.session.add(SupplierPayment(
                     invoice_id=invoice.invoice_id,
@@ -450,10 +498,7 @@ def purchase_new():
                     registered_by=current_user.user_id,
                 ))
                 # Estado según si cubre el total: Pendiente si queda saldo, Pagado si cubre todo
-                if total_amount - initial_amount <= 0.009:
-                    invoice.status = "pagado"
-                else:
-                    invoice.status = "pendiente"
+                invoice.status = "pagado" if iguales(total, initial_amount) else "pendiente"
             else:
                 # Sin pago inicial → queda Pendiente de pago (ideal para plazos 30/60/90 días / 3 meses)
                 invoice.status = "pendiente"
@@ -526,19 +571,24 @@ def purchase_new():
                         q = int(float(q or 0))
                     except (TypeError, ValueError):
                         q = 0
-                    try:
-                        co = float(co or 0)
-                    except (TypeError, ValueError):
-                        co = 0
+                    costo = parsear_monto(co, 0)
                     if q <= 0:
                         continue
                     items.append({"descripcion": d[:150], "codigo": (c or "").strip()[:50],
-                                  "cantidad": q, "costo": round(co, 2)})
+                                  "cantidad": q, "costo": redondear(costo)})
             else:
                 items = parsear_items(ocr_text)
 
             if not items:
                 flash("No se detectaron productos. Revisa el texto de la factura o ingrésalos manualmente.", "danger")
+                return render_template("purchase_form.html", **context)
+
+            subtotal = redondear(sum((redondear(parsear_monto(it.get("costo"), 0) * it["cantidad"])
+                                      for it in items), redondear(0)))
+            iva_pct, iva, total, _ajustado = _totales_factura(subtotal, request.form)
+            error_totales = _validar_totales(subtotal, iva, total)
+            if error_totales:
+                flash(error_totales, "danger")
                 return render_template("purchase_form.html", **context)
 
             try:
@@ -552,13 +602,13 @@ def purchase_new():
                 ocr_raw_text=ocr_text or None,
                 registered_by=current_user.user_id, payment_type=payment_type, status="pendiente",
                 bodega_destino=bodega_destino,
+                subtotal=subtotal, iva_porcentaje=iva_pct, iva_amount=iva, total_amount=total,
             )
             db.session.add(invoice)
             db.session.flush()
 
             nuevos = sumados = 0
             nuevos_ids = []
-            total_amount = 0
             for it in items:
                 product, es_nuevo = _buscar_o_crear_producto(it, supplier)
                 if es_nuevo:
@@ -567,25 +617,24 @@ def purchase_new():
                 else:
                     sumados += 1
 
+                costo = redondear(parsear_monto(it.get("costo"), 0))
                 db.session.add(PurchaseInvoiceDetail(
                     invoice_id=invoice.invoice_id, product_id=product.product_id,
-                    quantity=it["cantidad"], unit_cost=it["costo"],
+                    quantity=it["cantidad"], unit_cost=costo,
                 ))
                 sumar_stock(product, bodega_destino, it["cantidad"])
-                if it["costo"] > 0:
-                    product.cost_price = it["costo"]
+                if costo > 0:
+                    product.cost_price = como_float(costo)
                 db.session.add(InventoryMovement(
                     product_id=product.product_id, movement_type="entrada",
                     quantity=it["cantidad"], reference_type="compra",
                     reference_id=invoice.invoice_id, user_id=current_user.user_id,
                     notes=f"Compra #{invoice.invoice_id} (importada) -> {etiqueta_ubicacion(bodega_destino)}",
                 ))
-                total_amount += it["cantidad"] * it["costo"]
 
-            invoice.total_amount = total_amount
             db.session.commit()
             flash(f"Compra #{invoice.invoice_id} importada: {nuevos} producto(s) NUEVO(S) creado(s) "
-                  f"y {sumados} sumado(s) al stock. Total ${total_amount:.2f}.", "success")
+                  f"y {sumados} sumado(s) al stock. Total ${total:.2f}.", "success")
             registrar("compra_importada",
                       detalle=f"Compra #{invoice.invoice_id}: {nuevos} nuevos, {sumados} sumados",
                       entidad="compra", entidad_id=invoice.invoice_id)
@@ -674,9 +723,13 @@ def purchase_edit(invoice_id):
             if not pid or not qty or not cost:
                 continue
             product = Product.query.get(int(pid))
-            quantity = int(qty)
-            unit_cost = float(cost)
-            if not product or quantity <= 0 or unit_cost < 0:
+            try:
+                quantity = int(float(qty))
+            except (TypeError, ValueError):
+                continue
+            costo = parsear_monto(cost)
+            unit_cost = redondear(costo) if costo is not None else None
+            if not product or quantity <= 0 or unit_cost is None or unit_cost < 0:
                 continue
             line_items.append((product, quantity, unit_cost))
 
@@ -713,7 +766,7 @@ def purchase_edit(invoice_id):
                 unit_cost=unit_cost,
             ))
             sumar_stock(product, bodega_destino, quantity)
-            product.cost_price = unit_cost
+            product.cost_price = como_float(unit_cost)
             db.session.add(InventoryMovement(
                 product_id=product.product_id,
                 movement_type="entrada",
@@ -723,20 +776,31 @@ def purchase_edit(invoice_id):
                 user_id=current_user.user_id,
                 notes=f"Compra #{invoice.invoice_id} -> {etiqueta_ubicacion(bodega_destino)} (editada)",
             ))
-            total_amount += quantity * unit_cost
 
-        invoice.total_amount = total_amount
-        # Actualizar estado según pagos existentes
-        if invoice.saldo_pendiente() <= 0.009 and invoice.total_amount > 0:
-            # Si ya estaba pagada o los pagos cubren el nuevo total, mantener pagado
-            if invoice.payments:
-                invoice.status = "pagado"
-            else:
-                invoice.status = "pendiente"
+        subtotal = redondear(sum((redondear(unit_cost * quantity) for _, quantity, unit_cost in line_items),
+                                 redondear(0)))
+        if request.form.get("total_factura") or request.form.get("iva_porcentaje"):
+            iva_pct, iva, total, _ajustado = _totales_factura(subtotal, request.form)
         else:
-            invoice.status = "pendiente"
-        # Si ya está pagada y ahora tiene saldo, volver a pendiente
-        if invoice.payments and invoice.saldo_pendiente() > 0.009:
+            # Sin campos de IVA en el formulario: se conserva el IVA ya registrado.
+            iva_pct = redondear(invoice.iva_porcentaje or 0)
+            iva = redondear(invoice.iva_amount or 0)
+            total = redondear(subtotal + iva)
+        error_totales = _validar_totales(subtotal, iva, total)
+        if error_totales:
+            flash(error_totales, "danger")
+            return redirect(url_for("purchases.purchase_edit", invoice_id=invoice.invoice_id))
+
+        invoice.subtotal = subtotal
+        invoice.iva_porcentaje = iva_pct
+        invoice.iva_amount = iva
+        invoice.total_amount = total
+        # Actualizar estado según pagos existentes
+        saldo = invoice.saldo_pendiente()
+        if saldo <= 0 and invoice.total_amount > 0:
+            # Si ya estaba pagada o los pagos cubren el nuevo total, mantener pagado
+            invoice.status = "pagado" if invoice.payments else "pendiente"
+        else:
             invoice.status = "pendiente"
 
         db.session.commit()
@@ -778,26 +842,20 @@ def purchase_prices(invoice_id):
         for product in productos:
             bruto = request.form.get(f"sale_price_{product.product_id}", "").strip()
             if bruto:
-                try:
-                    precio = float(bruto.replace(",", "."))
-                except ValueError:
-                    precio = None
+                precio = parsear_monto(bruto)
                 if precio is not None and precio >= 0:
-                    product.sale_price = round(precio, 2)
+                    product.sale_price = como_float(precio)
                     guardados += 1
-                    if precio > 0 and precio < float(product.cost_price or 0):
+                    if precio > 0 and precio < a_decimal(product.cost_price or 0):
                         bajo_costo.append(product.name)
 
             for campo, etiqueta in (("price_credito", "crédito"), ("price_mayorista", "mayorista")):
                 valor = request.form.get(f"{campo}_{product.product_id}", "").strip()
                 if not valor:
                     continue
-                try:
-                    numero = float(valor.replace(",", "."))
-                except ValueError:
-                    continue
-                if numero >= 0:
-                    setattr(product, campo, round(numero, 2))
+                numero = parsear_monto(valor)
+                if numero is not None and numero >= 0:
+                    setattr(product, campo, como_float(numero))
 
         db.session.commit()
         registrar("precios_compra_asignados",
@@ -841,16 +899,13 @@ def purchase_add_payment(invoice_id):
     receipt = request.form.get("receipt_number", "").strip() or None
     notes = request.form.get("notes", "").strip() or None
 
-    try:
-        amount = float(amount)
-    except (TypeError, ValueError):
-        amount = 0
-
-    if amount <= 0:
+    monto = parsear_monto(amount)
+    if monto is None or monto <= 0:
         flash("El monto del pago debe ser mayor a cero.", "danger")
         return redirect(url_for("purchases.purchase_detail", invoice_id=invoice.invoice_id))
 
-    saldo = invoice.saldo_pendiente()
+    amount = redondear(monto)
+    saldo = redondear(invoice.saldo_pendiente())
     if amount > saldo:
         flash(f"El pago supera el saldo pendiente (${saldo:.2f}).", "danger")
         return redirect(url_for("purchases.purchase_detail", invoice_id=invoice.invoice_id))
@@ -864,7 +919,7 @@ def purchase_add_payment(invoice_id):
         registered_by=current_user.user_id,
     ))
 
-    if invoice.saldo_pendiente() - amount <= 0.009:
+    if iguales(saldo - amount, 0):
         invoice.status = "pagado"
     db.session.commit()
 
@@ -885,7 +940,7 @@ def purchase_delete_payment(invoice_id, payment_id):
     db.session.delete(payment)
     db.session.flush()
     # Recalcular estado: pendiente si queda saldo, pagado si se cubre y aún hay pagos
-    if invoice.saldo_pendiente() <= 0.009 and invoice.payments:
+    if redondear(invoice.saldo_pendiente()) <= 0 and invoice.payments:
         invoice.status = "pagado"
     else:
         invoice.status = "pendiente"

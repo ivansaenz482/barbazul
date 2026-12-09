@@ -132,6 +132,16 @@
                         {% endfor %}
                     </tbody>
                     <tfoot>
+                        <tr class="table-light">
+                            <td colspan="3" class="text-end">Subtotal</td>
+                            <td class="text-end">${{ "%.2f"|format(invoice.subtotal_lineas()) }}</td>
+                        </tr>
+                        <tr class="table-light">
+                            <td colspan="3" class="text-end">
+                                IVA{% if invoice.iva_porcentaje %} ({{ "%.2f"|format(invoice.iva_porcentaje) }} %){% endif %}
+                            </td>
+                            <td class="text-end">${{ "%.2f"|format(invoice.iva_lineas()) }}</td>
+                        </tr>
                         <tr class="table-light fw-bold">
                             <td colspan="3" class="text-end">TOTAL</td>
                             <td class="text-end">${{ "%.2f"|format(invoice.total_amount) }}</td>

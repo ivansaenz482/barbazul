@@ -7,6 +7,7 @@ from app.extensions import db
 from app.models import Expense, Employee, User
 from app.utils import role_required
 from app.audit import registrar
+from app.dinero import parsear_monto, como_float
 
 expenses_bp = Blueprint("expenses", __name__, url_prefix="/gastos")
 
@@ -34,10 +35,8 @@ def _datos_form():
     if category not in CATEGORIA_KEYS:
         category = "otros"
 
-    try:
-        amount = float(request.form.get("amount") or 0)
-    except (TypeError, ValueError):
-        amount = 0
+    monto = parsear_monto(request.form.get("amount"))
+    amount = como_float(monto) if monto is not None else 0
     if amount <= 0:
         return None, "El monto del gasto debe ser mayor a cero."
 

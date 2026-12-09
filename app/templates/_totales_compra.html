@@ -1,0 +1,125 @@
+{% set sub_ini = subtotal_inicial if subtotal_inicial is defined else 0 %}
+{% set pct_ini = iva_pct_inicial if iva_pct_inicial is defined else 0 %}
+{% set tot_ini = total_inicial if total_inicial is defined else '' %}
+<div class="card border-0 bg-light p-3 mt-3" id="panel-totales">
+    <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-3">
+            <label class="form-label small mb-1">Subtotal (suma de líneas)</label>
+            <div class="input-group input-group-sm">
+                <span class="input-group-text">$</span>
+                <input type="text" id="tot_subtotal" class="form-control" value="{{ '%.2f'|format(sub_ini) }}" readonly>
+            </div>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label small mb-1">IVA %</label>
+            <input type="number" step="0.01" min="0" max="50" name="iva_porcentaje" id="tot_iva_pct"
+                   class="form-control form-control-sm" value="{{ '%.2f'|format(pct_ini) }}">
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label small mb-1">IVA $</label>
+            <div class="input-group input-group-sm">
+                <span class="input-group-text">$</span>
+                <input type="text" id="tot_iva" class="form-control" value="0.00" readonly>
+            </div>
+        </div>
+        <div class="col-6 col-md-4">
+            <label class="form-label small mb-1">Total de la factura</label>
+            <div class="input-group input-group-sm">
+                <span class="input-group-text">$</span>
+                <input type="text" inputmode="decimal" name="total_factura" id="tot_total"
+                       class="form-control fw-bold" placeholder="0.00" value="{{ tot_ini }}">
+            </div>
+        </div>
+    </div>
+    <div class="small mt-2 text-muted" id="tot_aviso">
+        Escribe el <strong>total impreso en la factura del proveedor</strong> y el IVA se calcula solo.
+        Si tus costos ya incluyen IVA, deja el IVA en 0 %.
+    </div>
+</div>
+
+<script>
+(function () {
+    var panel = document.getElementById('panel-totales');
+    if (!panel) return;
+    var form = panel.closest('form');
+    var subEl = document.getElementById('tot_subtotal');
+    var pctEl = document.getElementById('tot_iva_pct');
+    var ivaEl = document.getElementById('tot_iva');
+    var totEl = document.getElementById('tot_total');
+    var aviso = document.getElementById('tot_aviso');
+    var totalManual = !!(totEl.value || '').trim();
+
+    function fmt(cents) {
+        return (cents / 100).toFixed(2);
+    }
+
+    function centavosDe(texto) {
+        texto = (texto || '').toString().trim().replace(/\s|\$/g, '');
+        if (!texto) return 0;
+        if (texto.indexOf(',') !== -1 && texto.indexOf('.') !== -1) {
+            if (texto.lastIndexOf(',') > texto.lastIndexOf('.')) {
+                texto = texto.replace(/\./g, '').replace(',', '.');
+            } else {
+                texto = texto.replace(/,/g, '');
+            }
+        } else if (texto.indexOf(',') !== -1) {
+            var partes = texto.split(',');
+            if (partes.length === 2 && partes[1].length !== 3) {
+                texto = texto.replace(',', '.');
+            } else {
+                texto = texto.replace(/,/g, '');
+            }
+        }
+        var n = parseFloat(texto);
+        return isNaN(n) ? 0 : Math.round(n * 100);
+    }
+
+    function recalcular() {
+        var filas = form.querySelectorAll('.tot-qty');
+        var costos = form.querySelectorAll('.tot-cost');
+        var cents = 0;
+        for (var i = 0; i < filas.length; i++) {
+            var q = parseInt(filas[i].value || '0', 10);
+            var c = centavosDe(costos[i] ? costos[i].value : '0');
+            if (q > 0 && c > 0) cents += q * c;
+        }
+        subEl.value = fmt(cents);
+
+        var pct = parseFloat(pctEl.value || '0');
+        if (isNaN(pct) || pct < 0) pct = 0;
+        var ivaCents, totalCents;
+        if (totalManual) {
+            totalCents = centavosDe(totEl.value);
+            ivaCents = totalCents - cents;
+        } else {
+            ivaCents = Math.round(cents * pct / 100);
+            totalCents = cents + ivaCents;
+            totEl.value = fmt(totalCents);
+        }
+        ivaEl.value = fmt(ivaCents);
+
+        if (ivaCents < 0) {
+            aviso.className = 'small mt-2 text-danger';
+            aviso.innerHTML = '⚠ El total es menor que el subtotal. Revisa cantidades, costos o el total escrito.';
+        } else if (totalManual && cents > 0) {
+            var implicito = Math.round((ivaCents / cents) * 10000) / 100;
+            aviso.className = 'small mt-2 text-muted';
+            aviso.innerHTML = 'Total tomado de la factura. IVA resultante: <strong>$' + fmt(ivaCents) +
+                '</strong> (' + implicito.toFixed(2) + ' % del subtotal).';
+        } else {
+            aviso.className = 'small mt-2 text-muted';
+            aviso.innerHTML = 'IVA calculado al ' + pct.toFixed(2) + ' %. Escribe el total de la factura si no coincide.';
+        }
+    }
+
+    form.addEventListener('input', function (e) {
+        var t = e.target;
+        if (t && (t.classList.contains('tot-qty') || t.classList.contains('tot-cost'))) {
+            recalcular();
+        }
+    });
+    pctEl.addEventListener('input', function () { totalManual = false; recalcular(); });
+    totEl.addEventListener('input', function () { totalManual = true; recalcular(); });
+    recalcular();
+})();
+</script>
