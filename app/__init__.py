@@ -82,7 +82,7 @@ def create_app():
     def inject_globals():
         from datetime import datetime
         from flask import url_for
-        logo_url = None
+        logo_url = url_for("static", filename="img/logo_novasyst_square.png")
         system_name = "NovaSysT"
         try:
             from app.models import CompanySetting
@@ -93,7 +93,7 @@ def create_app():
             if company and company.system_name:
                 system_name = company.system_name
         except Exception:
-            logo_url = None
+            pass
         # Datos de la empresa emisora. Prioridad: configuracion SRI; si no hay,
         # los valores por defecto de Config (editables por variables de entorno).
         empresa = {
