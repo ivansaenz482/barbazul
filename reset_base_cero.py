@@ -1,12 +1,13 @@
 """
-Deja la base de datos EN CERO para empezar a facturar en produccion con el SRI.
+Deja la base de datos EN CERO para empezar a facturar en produccion con el SRI
+o para migrar la informacion desde otro sistema.
 
 QUE CONSERVA
 ------------
-  - users          (usuarios y contrasenas)
-  - roles          (perfiles)
+  - users            (usuarios y contrasenas)
+  - roles            (perfiles)
   - company_settings (empresa, logo, marca)
-  - sri_config     (RUC, certificado, ambiente, punto de emision)
+  - sri_config       (RUC, certificado, ambiente, punto de emision)
 
 QUE BORRA
 ---------
@@ -24,77 +25,25 @@ SEGURIDAD
 ---------
   - Genera un respaldo ANTES de borrar (mysqldump; si no existe, un JSON).
   - Exige escribir BORRAR para confirmar.
-  - Se niega a reiniciar la numeracion si ya hay facturas AUTORIZADAS por el SRI,
-    porque el SRI no permite repetir ni saltar secuenciales. Usa --forzar solo
-    si sabes exactamente lo que haces.
+  - Se niega a reiniciar la numeracion si ya hay facturas AUTORIZADAS por el SRI.
+    Usa --forzar solo si sabes exactamente lo que haces.
 
 USO
 ---
     python reset_base_cero.py
 
-En Railway (SSH):
-    /opt/venv/bin/python reset_base_cero.py
+Tambien se puede hacer desde el sistema:
+    Administracion -> Respaldos -> "Dejar el sistema en cero"
 """
 import argparse
-import json
-import os
 import sys
-from datetime import date, datetime, time
-from decimal import Decimal
 
-from sqlalchemy import inspect, text
+from sqlalchemy import text
 
 from app import create_app
 from app.extensions import db
-from app.models import Sale
-
-# Tablas que NO se tocan.
-CONSERVAR = {"users", "roles", "company_settings", "sri_config"}
-
-# Tablas cuyo contador se reinicia para que la numeracion del SRI empiece en 1.
-REINICIAR_NUMERACION = ("sales", "purchase_invoices", "retenciones", "notas_credito")
-
-
-def _serializar(valor):
-    if isinstance(valor, (datetime, date, time)):
-        return valor.isoformat()
-    if isinstance(valor, Decimal):
-        return str(valor)
-    if isinstance(valor, bytes):
-        return valor.decode("utf-8", errors="replace")
-    return valor
-
-
-def _tablas_a_borrar(inspector):
-    return [t for t in inspector.get_table_names() if t not in CONSERVAR]
-
-
-def _conteos(inspector):
-    conteos = {}
-    for tabla in inspector.get_table_names():
-        try:
-            total = db.session.execute(text(f"SELECT COUNT(*) FROM `{tabla}`")).scalar()
-        except Exception:
-            db.session.rollback()
-            total = "?"
-        conteos[tabla] = total
-    return conteos
-
-
-def _respaldo_json(inspector, carpeta):
-    os.makedirs(carpeta, exist_ok=True)
-    nombre = f"reset_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
-    ruta = os.path.join(carpeta, nombre)
-    datos = {}
-    for tabla in inspector.get_table_names():
-        filas = db.session.execute(text(f"SELECT * FROM `{tabla}`")).fetchall()
-        datos[tabla] = [
-            {clave: _serializar(valor) for clave, valor in fila._mapping.items()}
-            for fila in filas
-        ]
-    with open(ruta, "w", encoding="utf-8") as archivo:
-        json.dump(datos, archivo, ensure_ascii=False, indent=2, default=str)
-    return ruta
+from app.reset_utils import (CONSERVAR, conteos, crear_respaldo_json,
+                             facturas_autorizadas, tablas_a_borrar, vaciar)
 
 
 def _respaldo(app):
@@ -109,55 +58,14 @@ def _respaldo(app):
     except Exception as error:  # noqa: BLE001
         print(f"Aviso: no se pudo usar mysqldump ({error}).")
 
-    inspector = inspect(db.engine)
     carpeta = app.config.get("BACKUP_FOLDER") or "backups"
     try:
-        ruta = _respaldo_json(inspector, carpeta)
+        ruta = crear_respaldo_json(carpeta)
         print(f"Respaldo JSON: {ruta}")
         return ruta
     except Exception as error:  # noqa: BLE001
         print(f"ERROR: tampoco se pudo crear el respaldo JSON: {error}")
         return None
-
-
-def _facturas_autorizadas():
-    return Sale.query.filter(Sale.sri_status == "autorizada").count()
-
-
-def _vaciar(inspector):
-    tablas = _tablas_a_borrar(inspector)
-    dialecto = db.engine.dialect.name
-
-    with db.engine.begin() as conexion:
-        if dialecto == "mysql":
-            conexion.execute(text("SET FOREIGN_KEY_CHECKS = 0"))
-        elif dialecto == "sqlite":
-            conexion.execute(text("PRAGMA foreign_keys = OFF"))
-
-        for tabla in tablas:
-            conexion.execute(text(f"DELETE FROM `{tabla}`"))
-
-        if dialecto == "mysql":
-            for tabla in tablas:
-                conexion.execute(text(f"ALTER TABLE `{tabla}` AUTO_INCREMENT = 1"))
-        elif dialecto == "sqlite":
-            existe = conexion.execute(text(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name='sqlite_sequence'"
-            )).first()
-            if existe:
-                for tabla in tablas:
-                    conexion.execute(
-                        text("DELETE FROM sqlite_sequence WHERE name = :tabla"),
-                        {"tabla": tabla},
-                    )
-
-        if dialecto == "mysql":
-            conexion.execute(text("SET FOREIGN_KEY_CHECKS = 1"))
-        elif dialecto == "sqlite":
-            conexion.execute(text("PRAGMA foreign_keys = ON"))
-
-    db.session.remove()
-    return tablas
 
 
 def main():
@@ -169,21 +77,20 @@ def main():
     app = create_app()
 
     with app.app_context():
-        inspector = inspect(db.engine)
         print(f"Base de datos: {app.config['DB_NAME']}")
         print(f"Servidor: {app.config['DB_HOST']}:{app.config['DB_PORT']}")
         print()
 
-        conteos = _conteos(inspector)
-        tablas = _tablas_a_borrar(inspector)
+        todos = conteos()
+        tablas = tablas_a_borrar()
         print("Se borraran estas tablas:")
         for tabla in tablas:
-            print(f"  - {tabla:<28} {conteos.get(tabla, '?')} registro(s)")
+            print(f"  - {tabla:<30} {todos.get(tabla, '?')} registro(s)")
         print()
         print("Se conservan: " + ", ".join(sorted(CONSERVAR)))
         print()
 
-        autorizadas = _facturas_autorizadas()
+        autorizadas = facturas_autorizadas()
         if autorizadas and not args.forzar:
             print(f"BLOQUEADO: hay {autorizadas} factura(s) AUTORIZADA(S) por el SRI.")
             print("Reiniciar la numeracion haria que el SRI rechace las siguientes facturas")
@@ -206,18 +113,20 @@ def main():
 
         print()
         print("Borrando datos...")
-        borradas = _vaciar(inspector)
+        borradas = vaciar()
         print(f"Listo: {len(borradas)} tabla(s) vaciadas.")
 
-        inspector = inspect(db.engine)
         print()
         print("Verificacion final:")
         for tabla in ("users", "roles", "company_settings", "sri_config",
                       "sales", "purchase_invoices", "products", "customers",
                       "suppliers", "employees"):
-            if tabla in inspector.get_table_names():
+            try:
                 total = db.session.execute(text(f"SELECT COUNT(*) FROM `{tabla}`")).scalar()
                 print(f"  {tabla:<20} {total}")
+            except Exception:  # noqa: BLE001
+                db.session.rollback()
+                print(f"  {tabla:<20} (no existe)")
 
         print()
         print("La base quedo en cero. La proxima factura sera 001-001-000000001.")
