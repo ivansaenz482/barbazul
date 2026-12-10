@@ -42,6 +42,16 @@ saldrían con secuenciales 4, 5, 6.
 
 ## Cómo ejecutarlo
 
+### Desde el sistema (recomendado, también sirve en Railway)
+
+**Administración → Respaldos → "Dejar el sistema en cero"**
+
+1. Revisa la lista de datos que se van a borrar y lo que se conserva.
+2. Pulsa **Descargar respaldo completo** (archivo JSON con todas las tablas).
+3. Marca la casilla, escribe `BORRAR` y confirma.
+
+La pantalla se bloquea sola si detecta facturas autorizadas por el SRI.
+
 ### En producción (Railway, por SSH)
 
 ```bash

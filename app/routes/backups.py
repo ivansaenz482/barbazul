@@ -111,13 +111,12 @@ def base_cero_ejecutar():
         flash("Hay facturas autorizadas por el SRI: no se puede reiniciar la numeración.", "danger")
         return redirect(url_for("backups.base_cero"))
 
-    # Respaldo adicional del lado del servidor (SQL si hay mysqldump; JSON si no).
+    # Respaldo del lado del servidor antes de borrar (JSON, siempre disponible).
     try:
-        ok, _mensaje, _ruta = create_backup()
-    except Exception:  # noqa: BLE001
-        ok = False
-    if not ok:
         crear_respaldo_json(_backup_folder())
+    except Exception:  # noqa: BLE001
+        flash("No se pudo crear el respaldo del servidor. No se borró nada.", "danger")
+        return redirect(url_for("backups.base_cero"))
 
     borradas = vaciar()
     flash(f"Base de datos en cero: {len(borradas)} tabla(s) vaciadas. "
