@@ -349,29 +349,6 @@ body {
     font-size: 0.78rem;
     color: var(--color-muted);
 }
-.app-footer-credit-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.75rem;
-    color: var(--color-muted);
-    background: linear-gradient(180deg, #f7f9fb, var(--color-bg));
-    border: 1px solid #e3e8ec;
-    border-radius: 20px;
-    padding: 0.35rem 0.9rem;
-}
-.app-footer-credit-pill i {
-    color: var(--color-primary);
-}
-.app-footer-credit-pill .badge-tnt {
-    background: var(--color-accent);
-    color: #fff;
-    font-weight: 600;
-    font-size: 0.68rem;
-    border-radius: 12px;
-    padding: 0.2rem 0.55rem;
-}
-
 /* ============================================================
    Dropdowns
    ============================================================ */
