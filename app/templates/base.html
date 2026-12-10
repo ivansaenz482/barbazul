@@ -6,7 +6,7 @@
     <title>{% block title %}{{ system_name }}{% endblock %}</title>
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='img/favicon.ico') }}">
     <link rel="manifest" href="{{ url_for('main.manifest') }}">
-    <meta name="theme-color" content="#0d2540">
+    <meta name="theme-color" content="#072438">
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icon-192.png') }}">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -24,12 +24,14 @@
         <aside class="sidebar" id="sidebar">
             <a class="sidebar-brand" href="{{ url_for('main.dashboard') }}">
                 {% if company_logo_url %}
-                <img src="{{ company_logo_url }}" alt="Logo del negocio" class="sidebar-logo-img">
+                <span class="brand-logo">
+                    <img src="{{ company_logo_url }}" alt="Logo del negocio" class="sidebar-logo-img">
+                </span>
                 {% else %}
                 <span class="sidebar-logo-placeholder"><i class="bi bi-shop"></i></span>
                 {% endif %}
                 <span class="sidebar-brand-text">
-                    {{ system_name }}
+                    <span class="brand-name">{{ system_name }}</span>
                     <small>Gestión e Inventario</small>
                 </span>
             </a>

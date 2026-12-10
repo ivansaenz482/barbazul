@@ -1,6 +1,7 @@
 /* ============================================================
    Paleta de colores — NovaSysT
-   Azul marino corporativo, profesional (paleta conservada)
+   Azul/teal profundo + acentos cian, verde y ambar (a juego con el
+   emblema NST, que es cian/turquesa con llamas naranjas).
    ============================================================ */
 :root {
     --color-primary: #1a3c63;        /* azul marino corporativo */
@@ -16,12 +17,25 @@
     --color-text: #202b38;
     --color-muted: #6b7c8c;
 
+    /* Acentos de marca NovaSysT (tomados del emblema NST) */
+    --brand-cyan: #22d3ee;
+    --brand-teal: #14b8a6;
+    --brand-amber: #f59e0b;
+    --brand-orange: #fb923c;
+    --brand-deep: #04121f;
+    --brand-deep-2: #072438;
+    --brand-deep-3: #0b3a4f;
+    --gradient-brand: linear-gradient(160deg, #04121f 0%, #072438 48%, #0b3a4f 100%);
+    --gradient-accent: linear-gradient(120deg, #22d3ee 0%, #14b8a6 55%, #f59e0b 100%);
+    --gradient-ring: conic-gradient(from 210deg,
+        #22d3ee, #14b8a6, #f59e0b, #fb7185, #8b5cf6, #22d3ee);
+
     --radius-sm: 8px;
     --radius-md: 12px;
     --radius-lg: 16px;
-    --shadow-soft: 0 2px 10px rgba(13, 37, 64, 0.07);
-    --shadow-hover: 0 14px 32px rgba(13, 37, 64, 0.14);
-    --shadow-nav: 0 3px 16px rgba(13, 37, 64, 0.28);
+    --shadow-soft: 0 2px 10px rgba(7, 36, 56, 0.07);
+    --shadow-hover: 0 14px 32px rgba(7, 36, 56, 0.14);
+    --shadow-nav: 0 3px 16px rgba(4, 18, 31, 0.38);
 }
 
 /* ============================================================
@@ -42,9 +56,10 @@ body {
     flex-direction: row;
     min-height: 100vh;
     background:
-        radial-gradient(1200px 500px at 85% -10%, rgba(44, 90, 143, 0.08) 0%, rgba(44, 90, 143, 0) 60%),
-        radial-gradient(1000px 500px at -10% 110%, rgba(46, 163, 108, 0.06) 0%, rgba(46, 163, 108, 0) 60%),
-        linear-gradient(160deg, #eef2f6 0%, #eef1f5 50%, #f3f1ec 100%) fixed;
+        radial-gradient(920px 480px at 92% -12%, rgba(34, 211, 238, 0.12) 0%, rgba(34, 211, 238, 0) 62%),
+        radial-gradient(760px 460px at -8% 108%, rgba(20, 184, 166, 0.12) 0%, rgba(20, 184, 166, 0) 62%),
+        radial-gradient(620px 380px at 50% 0%, rgba(245, 158, 11, 0.06) 0%, rgba(245, 158, 11, 0) 60%),
+        linear-gradient(160deg, #f2f7fa 0%, #eef3f7 45%, #f7f4ee 100%) fixed;
     color: var(--color-text);
     font-family: "Segoe UI", "Inter", -apple-system, sans-serif;
 }
@@ -109,7 +124,11 @@ body {
 .sidebar {
     width: 258px;
     flex-shrink: 0;
-    background: linear-gradient(180deg, var(--color-primary-dark) 0%, var(--color-primary) 55%, var(--color-primary-light) 130%);
+    background:
+        radial-gradient(360px 260px at 118% -6%, rgba(34, 211, 238, 0.24) 0%, rgba(34, 211, 238, 0) 70%),
+        radial-gradient(320px 260px at -26% 104%, rgba(139, 92, 246, 0.22) 0%, rgba(139, 92, 246, 0) 70%),
+        radial-gradient(280px 220px at 60% 112%, rgba(245, 158, 11, 0.12) 0%, rgba(245, 158, 11, 0) 70%),
+        var(--gradient-brand);
     color: #fff;
     display: flex;
     flex-direction: column;
@@ -118,7 +137,7 @@ body {
     top: 0;
     height: 100vh;
     overflow-y: auto;
-    box-shadow: 4px 0 20px rgba(13, 37, 64, 0.22);
+    box-shadow: 4px 0 26px rgba(4, 18, 31, 0.35);
     z-index: 1040;
 }
 .sidebar::-webkit-scrollbar {
@@ -131,11 +150,22 @@ body {
 .sidebar-brand {
     display: flex;
     align-items: center;
-    gap: 0.7rem;
+    gap: 0.8rem;
     padding: 1.15rem 1.2rem;
     text-decoration: none;
     color: #fff;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+    position: relative;
+}
+.sidebar-brand::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: linear-gradient(90deg, var(--brand-cyan), var(--brand-teal), var(--brand-amber), transparent 92%);
+    opacity: 0.75;
 }
 .sidebar-brand:hover {
     color: #fff;
@@ -144,27 +174,47 @@ body {
     width: 44px;
     height: 44px;
     flex-shrink: 0;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.12);
-    border: 2px dashed rgba(255, 255, 255, 0.35);
+    border-radius: 12px;
+    background: linear-gradient(135deg, rgba(34, 211, 238, 0.35), rgba(20, 184, 166, 0.28));
+    border: 2px solid rgba(34, 211, 238, 0.55);
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 1.35rem;
 }
-.sidebar-logo-img {
-    width: 46px;
-    height: 46px;
+
+/* Aro de color alrededor del logo (en todo el sistema) */
+.brand-logo {
+    position: relative;
     flex-shrink: 0;
-    object-fit: contain;
-    border-radius: 10px;
-    background: #fff;
-    padding: 3px;
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 14px;
+    background: var(--gradient-ring);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16),
+                0 8px 22px rgba(4, 18, 31, 0.55),
+                0 0 20px rgba(34, 211, 238, 0.38);
+}
+.sidebar-logo-img {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    object-fit: cover;
+    border-radius: 12px;
+    background: var(--brand-deep);
+    display: block;
 }
 .sidebar-brand-text {
     font-weight: 700;
     font-size: 1.02rem;
     line-height: 1.2;
+}
+.brand-name {
+    background: linear-gradient(90deg, #ffffff 0%, #a5f3fc 62%, #fde68a 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
 }
 .sidebar-brand-text small {
     display: block;
@@ -172,7 +222,7 @@ body {
     font-weight: 500;
     letter-spacing: 1.3px;
     text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(148, 240, 255, 0.75);
 }
 .sidebar-nav {
     padding: 0.8rem 0.75rem 2rem;
@@ -205,14 +255,15 @@ body {
     text-align: center;
 }
 .sidebar-link:hover, .sidebar-link:focus {
-    background-color: rgba(255, 255, 255, 0.14);
-    color: #fff;
+    background-color: rgba(34, 211, 238, 0.16);
+    color: #eafdff;
     transform: translateX(2px);
 }
 .sidebar-link.active {
-    background: linear-gradient(90deg, var(--color-accent), var(--color-accent-dark));
+    background: linear-gradient(90deg, #0891b2, #0f766e);
     color: #fff;
-    box-shadow: 0 3px 10px rgba(46, 163, 108, 0.35);
+    font-weight: 600;
+    box-shadow: 0 4px 14px rgba(20, 184, 166, 0.42);
 }
 
 /* Secciones del menu colapsables */
@@ -245,10 +296,13 @@ body {
     align-items: center;
     gap: 0.75rem;
     padding: 0.65rem 1.5rem;
-    background: linear-gradient(95deg, var(--color-primary-dark) 0%, var(--color-primary) 60%, var(--color-primary-light) 100%);
+    background:
+        radial-gradient(620px 150px at 10% -40%, rgba(34, 211, 238, 0.28) 0%, rgba(34, 211, 238, 0) 70%),
+        radial-gradient(520px 140px at 88% -30%, rgba(245, 158, 11, 0.16) 0%, rgba(245, 158, 11, 0) 70%),
+        linear-gradient(95deg, #04121f 0%, #0a2c42 55%, #0f4a63 100%);
     box-shadow: var(--shadow-nav);
     border-bottom: 3px solid transparent;
-    border-image: linear-gradient(90deg, var(--color-accent), var(--color-info), var(--color-primary-light)) 1;
+    border-image: linear-gradient(90deg, var(--brand-cyan), var(--brand-teal), var(--brand-amber), #fb7185) 1;
     position: sticky;
     top: 0;
     z-index: 1030;
@@ -288,8 +342,8 @@ body {
     left: 0;
     right: 0;
     height: 3px;
-    background: linear-gradient(90deg, var(--color-primary), var(--color-accent), var(--color-primary));
-    opacity: 0.35;
+    background: linear-gradient(90deg, var(--brand-cyan), var(--brand-teal), var(--brand-amber));
+    opacity: 0.55;
 }
 .app-footer-copy {
     font-size: 0.78rem;
@@ -371,24 +425,24 @@ body {
     transform: translateY(1px);
 }
 .btn-primary {
-    background-color: var(--color-primary);
-    border-color: var(--color-primary);
-    box-shadow: 0 2px 6px rgba(26, 60, 99, 0.25);
+    background: linear-gradient(135deg, #0e3a5c 0%, #11708f 100%);
+    border-color: #0e3a5c;
+    box-shadow: 0 2px 8px rgba(14, 58, 92, 0.28);
 }
 .btn-primary:hover, .btn-primary:focus {
-    background-color: var(--color-primary-dark);
-    border-color: var(--color-primary-dark);
-    box-shadow: 0 4px 12px rgba(26, 60, 99, 0.35);
+    background: linear-gradient(135deg, #11708f 0%, #14a3b8 100%);
+    border-color: #11708f;
+    box-shadow: 0 4px 14px rgba(20, 163, 184, 0.38);
 }
 .btn-success {
-    background-color: var(--color-accent);
-    border-color: var(--color-accent);
-    box-shadow: 0 2px 6px rgba(46, 163, 108, 0.25);
+    background: linear-gradient(135deg, #1fa463 0%, #0f9e8a 100%);
+    border-color: #1a9a6b;
+    box-shadow: 0 2px 8px rgba(26, 154, 107, 0.28);
 }
 .btn-success:hover {
-    background-color: var(--color-accent-dark);
-    border-color: var(--color-accent-dark);
-    box-shadow: 0 4px 12px rgba(46, 163, 108, 0.35);
+    background: linear-gradient(135deg, #0f9e8a 0%, #0e8f7d 100%);
+    border-color: #0f9e8a;
+    box-shadow: 0 4px 14px rgba(15, 158, 138, 0.38);
 }
 .btn-outline-primary {
     color: var(--color-primary);
@@ -428,8 +482,10 @@ body {
     border-color: #d5dde4;
 }
 .card-header {
-    background: linear-gradient(180deg, #ffffff, #f6f8fa);
-    border-bottom: 2px solid var(--color-bg);
+    background:
+        linear-gradient(90deg, rgba(34, 211, 238, 0.10), rgba(255, 255, 255, 0) 45%),
+        linear-gradient(180deg, #ffffff, #f6f9fb);
+    border-bottom: 2px solid rgba(20, 184, 166, 0.18);
     font-weight: 600;
     border-radius: var(--radius-md) var(--radius-md) 0 0 !important;
 }
@@ -504,7 +560,7 @@ body {
     overflow: hidden;
 }
 .table-dark, thead.table-dark {
-    background: linear-gradient(90deg, var(--color-primary-dark), var(--color-primary)) !important;
+    background: linear-gradient(90deg, #072438, #0e4a63) !important;
 }
 .table-dark th, thead.table-dark th {
     --bs-table-bg: transparent;
@@ -537,6 +593,20 @@ body {
 .table-responsive {
     border-radius: 12px;
     overflow: hidden;
+}
+
+/* ============================================================
+   Panel de totales de compra (subtotal / IVA / total)
+   ============================================================ */
+#panel-totales {
+    background:
+        linear-gradient(135deg, rgba(34, 211, 238, 0.10), rgba(20, 184, 166, 0.07) 45%, rgba(245, 158, 11, 0.09)) !important;
+    border: 1px solid rgba(20, 184, 166, 0.28) !important;
+    border-left: 4px solid var(--brand-teal);
+    border-radius: 10px;
+}
+#panel-totales .form-control[readonly] {
+    background: rgba(255, 255, 255, 0.75);
 }
 
 /* ============================================================
@@ -583,7 +653,7 @@ h2::before {
     bottom: 4px;
     width: 5px;
     border-radius: 3px;
-    background: linear-gradient(180deg, var(--color-accent), var(--color-primary));
+    background: linear-gradient(180deg, var(--brand-cyan), var(--brand-teal) 50%, var(--brand-amber));
 }
 h4, h5, h6 {
     color: var(--color-primary-dark);
@@ -618,16 +688,20 @@ h4, h5, h6 {
    Login
    ============================================================ */
 body.login-bg {
-    background: linear-gradient(135deg, var(--color-primary-dark), var(--color-primary), var(--color-primary-light)) !important;
+    background:
+        radial-gradient(900px 600px at 12% 8%, rgba(34, 211, 238, 0.22) 0%, rgba(34, 211, 238, 0) 60%),
+        radial-gradient(800px 520px at 88% 12%, rgba(139, 92, 246, 0.20) 0%, rgba(139, 92, 246, 0) 60%),
+        radial-gradient(900px 600px at 50% 105%, rgba(20, 184, 166, 0.22) 0%, rgba(20, 184, 166, 0) 60%),
+        linear-gradient(135deg, #04121f 0%, #072238 45%, #0c3a52 100%) !important;
 }
 .login-card {
     border-radius: var(--radius-lg) !important;
-    box-shadow: 0 22px 60px rgba(6, 18, 32, 0.45) !important;
+    box-shadow: 0 22px 60px rgba(3, 15, 25, 0.55) !important;
     overflow: hidden;
 }
 .login-card .login-brand-bar {
     height: 6px;
-    background: linear-gradient(90deg, var(--color-accent), var(--color-info), var(--color-primary-light));
+    background: linear-gradient(90deg, var(--brand-cyan), var(--brand-teal), var(--brand-amber), #fb7185);
 }
 
 /* ============================================================

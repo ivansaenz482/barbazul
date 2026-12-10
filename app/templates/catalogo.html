@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ system_name }} — Catálogo</title>
-    <meta name="theme-color" content="#0d2540">
+    <meta name="theme-color" content="#072438">
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='img/favicon.ico') }}">
     <link rel="manifest" href="{{ url_for('main.manifest') }}">
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icon-192.png') }}">
@@ -12,8 +12,30 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
     <style>
         body { background: #f4f6f9; padding-bottom: 90px; }
-        .cat-header { background: linear-gradient(95deg, #0d2540, #1a3c63, #2c5a8f); color: #fff; padding: 1.2rem 0; }
-        .cat-header img { height: 54px; background: #fff; border-radius: 10px; padding: 3px; }
+        .cat-header {
+            background:
+                radial-gradient(600px 180px at 12% -20%, rgba(34, 211, 238, 0.28) 0%, rgba(34, 211, 238, 0) 70%),
+                radial-gradient(520px 170px at 88% -10%, rgba(245, 158, 11, 0.16) 0%, rgba(245, 158, 11, 0) 70%),
+                linear-gradient(95deg, #04121f, #0a2c42 55%, #0f4a63);
+            color: #fff; padding: 1.2rem 0;
+            border-bottom: 3px solid transparent;
+            border-image: linear-gradient(90deg, #22d3ee, #14b8a6, #f59e0b, #fb7185) 1;
+        }
+        .cat-header img {
+            height: 54px; border-radius: 12px; padding: 2px;
+            border: 2px solid transparent;
+            background: linear-gradient(#04121f, #04121f) padding-box,
+                        conic-gradient(from 210deg, #22d3ee, #14b8a6, #f59e0b, #fb7185, #8b5cf6, #22d3ee) border-box;
+            box-shadow: 0 0 16px rgba(34, 211, 238, 0.35);
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #0e3a5c, #11708f);
+            border-color: #0e3a5c;
+        }
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #11708f, #14a3b8);
+            border-color: #11708f;
+        }
         .product-card img { height: 170px; width: 100%; object-fit: cover; cursor: zoom-in; }
         .price { font-size: 1.2rem; font-weight: 700; color: #198754; }
         .cart-float {

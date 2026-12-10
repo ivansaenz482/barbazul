@@ -6,15 +6,27 @@
     <title>Iniciar sesión — {{ system_name }}</title>
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='img/favicon.ico') }}">
     <link rel="manifest" href="{{ url_for('main.manifest') }}">
-    <meta name="theme-color" content="#0d2540">
+    <meta name="theme-color" content="#072438">
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icon-192.png') }}">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
     <style>
-        body { background: linear-gradient(135deg, #0d2540, #1a3c63, #2c5a8f) !important; }
-        .btn-primary { background-color: #1a3c63; border-color: #1a3c63; }
-        .btn-primary:hover { background-color: #0d2540; border-color: #0d2540; }
+        body {
+            background:
+                radial-gradient(900px 600px at 12% 8%, rgba(34, 211, 238, 0.22) 0%, rgba(34, 211, 238, 0) 60%),
+                radial-gradient(800px 520px at 88% 12%, rgba(139, 92, 246, 0.20) 0%, rgba(139, 92, 246, 0) 60%),
+                radial-gradient(900px 600px at 50% 105%, rgba(20, 184, 166, 0.22) 0%, rgba(20, 184, 166, 0) 60%),
+                linear-gradient(135deg, #04121f 0%, #072238 45%, #0c3a52 100%) !important;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #0e3a5c, #11708f);
+            border-color: #0e3a5c;
+        }
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #11708f, #14a3b8);
+            border-color: #11708f;
+        }
         .card { border-radius: 16px; border: none; }
         .form-control {
             border-radius: 9px;
@@ -23,15 +35,41 @@
             transition: border-color 0.15s ease, box-shadow 0.15s ease;
         }
         .form-control:focus {
-            border-color: #2c5a8f;
-            box-shadow: 0 0 0 0.22rem rgba(44, 90, 143, 0.16);
+            border-color: #14a3b8;
+            box-shadow: 0 0 0 0.22rem rgba(34, 211, 238, 0.22);
+        }
+        .login-brand-bar {
+            height: 6px;
+            background: linear-gradient(90deg, #22d3ee, #14b8a6, #f59e0b, #fb7185);
+        }
+        .login-logo-wrap {
+            width: 112px;
+            height: 112px;
+            margin: 0 auto;
+            padding: 3px;
+            border-radius: 26px;
+            background: conic-gradient(from 210deg, #22d3ee, #14b8a6, #f59e0b, #fb7185, #8b5cf6, #22d3ee);
+            box-shadow: 0 0 34px rgba(34, 211, 238, 0.42), 0 16px 42px rgba(0, 0, 0, 0.5);
         }
         .login-logo-img {
-            width: 96px;
-            height: 96px;
-            border-radius: 22px;
+            width: 106px;
+            height: 106px;
+            border-radius: 23px;
             object-fit: cover;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 3px rgba(64, 224, 208, 0.35);
+            background: #04121f;
+            display: block;
+        }
+        .login-card {
+            border-radius: 18px !important;
+            box-shadow: 0 24px 64px rgba(3, 15, 25, 0.55) !important;
+        }
+        .login-title {
+            font-weight: 800;
+            background: linear-gradient(90deg, #0e7490 0%, #0891b2 45%, #f59e0b 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            color: transparent;
         }
         .demo-banner-login {
             width: 400px;
@@ -60,10 +98,12 @@
         <div class="login-brand-bar"></div>
         <div class="card-body p-4">
             <div class="text-center mb-3">
-                <img src="{{ url_for('static', filename='img/logo_novasyst_square.png') }}"
-                     alt="{{ system_name }}" class="login-logo-img mx-auto d-block">
+                <div class="login-logo-wrap">
+                    <img src="{{ url_for('static', filename='img/logo_novasyst_square.png') }}"
+                         alt="{{ system_name }}" class="login-logo-img">
+                </div>
             </div>
-            <h3 class="text-center mb-1">{{ system_name }}</h3>
+            <h3 class="text-center mb-1 login-title">{{ system_name }}</h3>
             <p class="text-center text-muted mb-4">Inicia sesión para continuar</p>
 
             {% with messages = get_flashed_messages(with_categories=true) %}
