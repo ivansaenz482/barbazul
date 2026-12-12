@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}MEGAN · Aprendizaje{% endblock %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <h2 class="mb-1"><i class="bi bi-person-badge me-2 text-primary"></i>MEGAN · Aprendizaje</h2>
+        <p class="text-muted mb-0">Enseña respuestas y revisa lo que preguntan para que responda cada vez mejor.</p>
+    </div>
+    <div class="d-flex gap-2 align-items-center">
+        <span class="badge {{ 'bg-success' if modo == 'ia' else 'bg-warning text-dark' }}">
+            {{ 'IA conectada' if modo == 'ia' else 'Modo local' }}
+        </span>
+        <a href="{{ url_for('main.dashboard') }}#megan" class="btn btn-primary">
+            <i class="bi bi-chat-dots me-1"></i>Abrir MEGAN
+        </a>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+            <div class="fs-4 fw-bold">{{ estadisticas.conversaciones }}</div>
+            <div class="text-muted small">Preguntas recibidas</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+            <div class="fs-4 fw-bold text-success">{{ estadisticas.utiles }}</div>
+            <div class="text-muted small">Marcadas útiles</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+            <div class="fs-4 fw-bold text-danger">{{ estadisticas.negativas }}</div>
+            <div class="text-muted small">Marcadas no útiles</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+            <div class="fs-4 fw-bold text-primary">{{ estadisticas.conocimiento }}</div>
+            <div class="text-muted small">Respuestas enseñadas</div>
+        </div></div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card mb-3">
+            <div class="card-header bg-white fw-bold">
+                {{ "Editar respuesta" if entrada_editar else "Enseñarle una respuesta" }}
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('asistente.conocimiento_guardar') }}">
+                    {% if entrada_editar %}<input type="hidden" name="id" value="{{ entrada_editar.id }}">{% endif %}
+                    <div class="mb-2">
+                        <label class="form-label small">Pregunta *</label>
+                        <input type="text" name="pregunta" class="form-control" maxlength="300"
+                               value="{{ entrada_editar.pregunta if entrada_editar else prefill_pregunta }}" required>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small">Respuesta de MEGAN *</label>
+                        <textarea name="respuesta" class="form-control" rows="4" required>{{ entrada_editar.respuesta if entrada_editar else prefill_respuesta }}</textarea>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-success">
+                            <i class="bi bi-check2 me-1"></i>{{ "Guardar cambios" if entrada_editar else "Enseñar" }}
+                        </button>
+                        {% if entrada_editar %}
+                        <a href="{{ url_for('asistente.aprendizaje') }}" class="btn btn-secondary">Cancelar</a>
+                        {% endif %}
+                    </div>
+                </form>
+                <div class="form-text mt-2">
+                    Cuando la pregunta coincida, MEGAN responde exactamente esto (sin gastar IA).
+                    También se usa como contexto cuando la IA está conectada.
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header bg-white fw-bold">Preguntas frecuentes</div>
+            <div class="list-group list-group-flush">
+                {% for g in frecuentes %}
+                <div class="list-group-item">
+                    <div class="d-flex justify-content-between gap-2">
+                        <div class="small fw-semibold">{{ g.pregunta }}</div>
+                        <span class="badge bg-secondary">{{ g.conteo }}</span>
+                    </div>
+                    <div class="small text-muted text-truncate">{{ g.ultima.respuesta }}</div>
+                    <div class="mt-1 d-flex gap-2 align-items-center">
+                        {% if g.aprendida %}
+                        <span class="badge bg-success">Aprendida</span>
+                        {% else %}
+                        <a class="btn btn-sm btn-outline-primary py-0"
+                           href="{{ url_for('asistente.aprendizaje', pregunta=g.pregunta, respuesta=g.ultima.respuesta) }}">
+                            Enseñar
+                        </a>
+                        {% endif %}
+                        <span class="small text-muted">{{ g.ultima.created_at.strftime("%d/%m %H:%M") if g.ultima.created_at }}</span>
+                    </div>
+                </div>
+                {% else %}
+                <div class="list-group-item text-center text-muted small py-4">
+                    Todavía no hay preguntas registradas.
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card mb-3">
+            <div class="card-header bg-white fw-bold">Respuestas que ya sabe</div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Pregunta</th>
+                            <th>Respuesta</th>
+                            <th class="text-center">Usos</th>
+                            <th class="text-center">Estado</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in conocimiento %}
+                        <tr>
+                            <td class="small">{{ c.pregunta }}</td>
+                            <td class="small text-muted">{{ c.respuesta|truncate(70) }}</td>
+                            <td class="text-center">{{ c.usos or 0 }}</td>
+                            <td class="text-center">
+                                {% if c.activo %}<span class="badge bg-success">Activa</span>
+                                {% else %}<span class="badge bg-secondary">Inactiva</span>{% endif %}
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <a href="{{ url_for('asistente.aprendizaje', editar=c.id) }}"
+                                   class="btn btn-sm btn-outline-warning py-0">Editar</a>
+                                <form method="POST" action="{{ url_for('asistente.conocimiento_estado', entrada_id=c.id) }}" class="d-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary py-0">
+                                        {{ "Desactivar" if c.activo else "Activar" }}
+                                    </button>
+                                </form>
+                                <form method="POST" action="{{ url_for('asistente.conocimiento_eliminar', entrada_id=c.id) }}"
+                                      class="d-inline" onsubmit="return confirm('¿Eliminar esta respuesta?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0">Eliminar</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="5" class="text-center text-muted py-4">
+                            Aún no le has enseñado respuestas. Usa el formulario de la izquierda.
+                        </td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {% if negativas %}
+        <div class="card border-danger">
+            <div class="card-header bg-white fw-bold text-danger">Respuestas marcadas como no útiles</div>
+            <div class="list-group list-group-flush">
+                {% for c in negativas %}
+                <div class="list-group-item">
+                    <div class="small fw-semibold">{{ c.pregunta }}</div>
+                    <div class="small text-muted text-truncate">{{ c.respuesta }}</div>
+                    <a class="btn btn-sm btn-outline-primary py-0 mt-1"
+                       href="{{ url_for('asistente.aprendizaje', pregunta=c.pregunta, respuesta='') }}">
+                        Corregir respuesta
+                    </a>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="alert alert-light border mt-3 small">
+    <i class="bi bi-info-circle me-1"></i>
+    <strong>Cómo aprende MEGAN:</strong> primero busca una respuesta enseñada que coincida;
+    si no existe, responde con la IA o con las reglas locales. Cuando marcas una respuesta como
+    útil en el chat, se usa como ejemplo para las próximas consultas.
+</div>
+
+{% endblock %}

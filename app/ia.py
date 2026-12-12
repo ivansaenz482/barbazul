@@ -309,10 +309,10 @@ def _ejecutar(nombre, argumentos):
 # IA real (compatible OpenAI)
 # --------------------------------------------------------------------------
 
-def _instrucciones():
+def _instrucciones(conocimiento=None, ejemplos=None):
     hoy = fecha_local()
-    return (
-        "Eres el asistente de NovaSysT, un sistema de facturación e inventario de Ecuador. "
+    base = (
+        "Eres MEGAN, la asistente de NovaSysT, un sistema de facturación e inventario de Ecuador. "
         "Respondes en español, claro y breve, con montos en dólares (USD). "
         "SIEMPRE usa las herramientas para obtener datos reales; nunca inventes cifras. "
         "Si una consulta no se puede responder con las herramientas, dilo y sugiere qué sí puedes hacer. "
@@ -322,20 +322,27 @@ def _instrucciones():
         "Si el usuario no indica período, asume el mes en curso. "
         "Presenta los resultados con viñetas cortas y el total al final."
     )
+    if conocimiento:
+        base += ("\n\nRespuestas aprobadas por el negocio (úsalas si la pregunta se relaciona):\n"
+                 + "\n".join(f"- P: {c.pregunta}\n  R: {c.respuesta}" for c in conocimiento))
+    if ejemplos:
+        base += ("\n\nEjemplos de respuestas que el usuario marcó como útiles:\n"
+                 + "\n".join(f"- P: {p}\n  R: {r}" for p, r in ejemplos))
+    return base
 
 
 def _ia_disponible():
     return bool(current_app.config.get("AI_API_KEY"))
 
 
-def _consultar_ia(pregunta):
+def _consultar_ia(pregunta, conocimiento=None, ejemplos=None):
     base = current_app.config["AI_BASE_URL"].rstrip("/")
     modelo = current_app.config["AI_MODEL"]
     clave = current_app.config["AI_API_KEY"]
     max_tokens = int(current_app.config.get("AI_MAX_TOKENS", 700))
 
     mensajes = [
-        {"role": "system", "content": _instrucciones()},
+        {"role": "system", "content": _instrucciones(conocimiento, ejemplos)},
         {"role": "user", "content": pregunta},
     ]
     usadas = []
@@ -410,6 +417,13 @@ def _demo(pregunta):
     texto = _sin_tildes(pregunta)
     hoy = fecha_local()
 
+    if any(k in texto for k in ["como te llamas", "quien eres", "tu nombre"]):
+        return ("Soy MEGAN, la asistente de NovaSysT. Te ayudo a revisar ventas, stock, "
+                "clientes, compras y caja. Puedes preguntarme con texto o con el micrófono.")
+
+    if any(k in texto for k in ["gracias", "muchas gracias"]):
+        return "¡Con gusto! Si necesitas otra cosa, aquí estoy."
+
     if any(k in texto for k in ["mas vendido", "rotacion", "top", "se vende"]):
         desde, hasta, etiqueta = _periodo(texto)
         datos = productos_mas_vendidos(desde.isoformat(), hasta.isoformat(), 5)
@@ -480,7 +494,7 @@ def _demo(pregunta):
                 f"• Por cobrar: {_dinero(datos['por_cobrar'])}")
 
     return (
-        "Puedo responder con tus datos reales, por ejemplo:\n"
+        "Soy MEGAN. Puedo responder con tus datos reales, por ejemplo:\n"
         "• ¿Cuánto vendí hoy?\n"
         "• ¿Cuánto vendí este mes?\n"
         "• ¿Qué productos están por agotarse?\n"
@@ -492,19 +506,93 @@ def _demo(pregunta):
 
 
 # --------------------------------------------------------------------------
+# Aprendizaje: respuestas aprobadas por el negocio
+# --------------------------------------------------------------------------
+
+_STOPWORDS = {
+    "de", "la", "que", "el", "en", "y", "a", "los", "se", "del", "las", "un", "por",
+    "con", "no", "una", "su", "para", "es", "al", "lo", "como", "mas", "pero", "sus",
+    "le", "ya", "o", "este", "si", "porque", "esta", "entre", "cuando", "muy", "sin",
+    "sobre", "tambien", "me", "hasta", "hay", "donde", "quien", "desde", "todo", "nos",
+    "durante", "todos", "uno", "les", "ni", "contra", "otros", "ese", "eso", "ante",
+    "ellos", "esto", "mi", "mis", "tu", "tus", "te", "ti", "yo", "otro", "otra", "esa",
+    "estos", "mucho", "quienes", "cual", "poco", "ella", "estar", "estas", "algo",
+    "nosotros", "vosotros", "les", "cuales", "cuanto", "cuanta", "cuantos", "cuantas",
+}
+
+
+def normalizar_pregunta(texto):
+    s = _sin_tildes(texto or "")
+    s = re.sub(r"[^a-z0-9ñ]+", " ", s)
+    return " ".join(s.split())
+
+
+def _tokens(texto):
+    return {p for p in normalizar_pregunta(texto).split() if len(p) > 2 and p not in _STOPWORDS}
+
+
+def buscar_conocimiento(pregunta, limite=3):
+    """Devuelve [(puntaje, conocimiento)] de lo que el negocio ya enseñó."""
+    from app.models import AsistenteConocimiento
+
+    entradas = AsistenteConocimiento.query.filter_by(activo=True).all()
+    if not entradas:
+        return []
+    normal = normalizar_pregunta(pregunta)
+    tokens = _tokens(pregunta)
+    if not normal:
+        return []
+    resultados = []
+    for entrada in entradas:
+        if normalizar_pregunta(entrada.pregunta) == normal:
+            resultados.append((1.0, entrada))
+            continue
+        otros = _tokens(entrada.pregunta)
+        if not otros:
+            continue
+        comunes = tokens & otros
+        puntaje = len(comunes) / max(1, len(tokens))
+        if len(tokens) >= 2 and len(comunes) >= 2 and puntaje >= 0.6:
+            resultados.append((puntaje, entrada))
+    resultados.sort(key=lambda x: x[0], reverse=True)
+    return resultados[:limite]
+
+
+def ejemplos_utiles(limite=4):
+    from app.models import AsistenteConversacion
+    filas = (AsistenteConversacion.query
+             .filter(AsistenteConversacion.util.is_(True))
+             .order_by(AsistenteConversacion.created_at.desc())
+             .limit(limite).all())
+    return [(f.pregunta, f.respuesta) for f in filas if f.respuesta]
+
+
+# --------------------------------------------------------------------------
 # Punto de entrada
 # --------------------------------------------------------------------------
 
 def responder(pregunta):
     """Devuelve {respuesta, modo, herramientas}."""
     pregunta = (pregunta or "").strip()
+
+    aprendidas = buscar_conocimiento(pregunta)
+    if aprendidas and aprendidas[0][0] >= 0.85:
+        entrada = aprendidas[0][1]
+        return {
+            "respuesta": entrada.respuesta,
+            "modo": "aprendido",
+            "herramientas": [],
+            "conocimiento_id": entrada.id,
+        }
+
     if _ia_disponible():
         try:
-            texto, usadas = _consultar_ia(pregunta)
+            contexto = [entrada for _puntaje, entrada in aprendidas]
+            texto, usadas = _consultar_ia(pregunta, contexto, ejemplos_utiles())
             if texto:
                 return {"respuesta": texto, "modo": "ia", "herramientas": usadas}
         except Exception as error:  # noqa: BLE001
-            current_app.logger.warning("Asistente IA no disponible: %s", error)
+            current_app.logger.warning("MEGAN no pudo usar la IA externa: %s", error)
             return {
                 "respuesta": _demo(pregunta) + "\n\n(La IA externa no respondió; usé el modo local.)",
                 "modo": "demo",

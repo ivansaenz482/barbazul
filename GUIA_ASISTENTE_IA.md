@@ -1,9 +1,10 @@
-# Asistente IA de NovaSysT
+# MEGAN — Asistente de NovaSysT
 
-Botón flotante **“Asistente”** (esquina inferior derecha), solo para el administrador.
+Botón flotante **“MEGAN”** (globo de colores, esquina inferior derecha), solo para el administrador.
 Responde con **datos reales** del sistema: ventas, stock, clientes, compras, gastos y caja.
 
 La IA es de **solo lectura**: no factura, no borra ni modifica nada.
+Puedes preguntarle **por texto o por voz** (micrófono del navegador).
 
 ---
 
@@ -24,12 +25,42 @@ El modo local entiende preguntas típicas:
 - ¿Cuáles son los productos más vendidos?
 - ¿Cuánto gasté en el mes?
 - ¿Cuántos productos y cuánto vale el inventario?
+- ¿Cómo te llamas? / gracias
 
 Si la pregunta no coincide, muestra ejemplos de lo que sí puede responder.
 
 ---
 
-## 2. Activar la IA real
+## 2. Preguntas por voz
+
+- Toca el **micrófono** dentro del panel y habla.
+- Usa el reconocimiento de voz del navegador (**Chrome o Edge** en español).
+- Si el navegador no lo soporta (por ejemplo Firefox), el botón se oculta y puedes escribir.
+- La primera vez el navegador pedirá permiso para usar el micrófono.
+- La transcripción se envía como una pregunta normal (mismo límite diario).
+
+---
+
+## 3. Aprendizaje (retroalimentación)
+
+MEGAN mejora con el uso:
+
+1. **Calificación:** cada respuesta tiene 👍 / 👎. Lo que marcas como útil se usa como
+   ejemplo para las próximas consultas cuando la IA está conectada.
+2. **Enseñar respuestas:** **Administración → MEGAN (aprendizaje)**.
+   - Escribe una pregunta y la respuesta exacta que debe dar.
+   - Cuando alguien haga una pregunta similar, MEGAN responde eso **sin gastar IA**.
+   - Puedes editar, desactivar o eliminar lo enseñado.
+3. **Preguntas frecuentes:** la pantalla muestra lo que más preguntan (con un botón
+   para enseñar la respuesta) y las respuestas marcadas como **no útiles** para corregirlas.
+4. **Estadísticas:** preguntas recibidas, útiles, no útiles y respuestas enseñadas.
+
+Así MEGAN “aprende del caso”: primero busca una respuesta aprobada por el negocio;
+si no existe, usa la IA o las reglas locales.
+
+---
+
+## 4. Activar la IA real
 
 En el archivo `.env` (local) o en **Variables** de Railway:
 
@@ -54,7 +85,7 @@ Al guardar la variable, reinicia el servicio.
 
 ---
 
-## 3. Costos aproximados
+## 5. Costos aproximados
 
 Con `gpt-4o-mini` y respuestas cortas:
 
@@ -62,11 +93,11 @@ Con `gpt-4o-mini` y respuestas cortas:
 - 1.000 consultas al mes ≈ **$5–15**
 
 El límite diario (`AI_LIMITE_DIARIO`, 60 por usuario) evita sorpresas. Cada consulta
-queda registrada en **Auditoría** como `ia_consulta`.
+queda registrada en **Auditoría** y en el historial de MEGAN.
 
 ---
 
-## 4. Qué datos se envían
+## 6. Qué datos se envían
 
 Solo **resultados agregados** que producen las herramientas internas:
 
@@ -77,19 +108,20 @@ Solo **resultados agregados** que producen las herramientas internas:
 - Totales de caja y gastos.
 
 No se envían cédulas, teléfonos, correos, certificados ni respaldos.
+El audio se transcribe en el navegador; no se envía grabación al servidor.
 
 ---
 
-## 5. Privacidad y responsabilidad
+## 7. Privacidad y responsabilidad
 
 - Avisa en el contrato que el sistema puede usar un proveedor de IA para consultas.
 - La IA no reemplaza la facturación electrónica ni la validación del SRI.
-- Si el proveedor de IA falla, el sistema responde en **modo local** automáticamente.
-- Puedes desactivar la IA borrando `AI_API_KEY`; el asistente sigue funcionando en modo local.
+- Si el proveedor de IA falla, MEGAN responde en **modo local** automáticamente.
+- Puedes desactivar la IA borrando `AI_API_KEY`; MEGAN sigue funcionando en modo local.
 
 ---
 
-## 6. Ideas para la siguiente fase
+## 8. Ideas para la siguiente fase
 
 1. **Facturas por foto**: la IA extrae proveedor y líneas, tú confirmas.
 2. **Sugerencia de compras** por rotación y estacionalidad.

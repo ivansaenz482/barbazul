@@ -1,7 +1,8 @@
-{# Asistente IA flotante (solo administrador) #}
+{# MEGAN: asistente flotante (solo administrador) #}
 <button type="button" class="ia-fab no-print" data-bs-toggle="offcanvas" data-bs-target="#ia-panel"
-        aria-controls="ia-panel" title="Pregúntale a NovaSysT">
-    <i class="bi bi-stars"></i><span>Asistente</span>
+        aria-controls="ia-panel" title="Hablar con MEGAN">
+    <span class="ia-fab-core"><i class="bi bi-stars"></i></span>
+    <span class="ia-fab-name">MEGAN</span>
 </button>
 
 <div class="offcanvas offcanvas-end ia-offcanvas no-print" tabindex="-1" id="ia-panel"
@@ -10,8 +11,8 @@
         <div class="d-flex align-items-center gap-2">
             <span class="ia-logo"><i class="bi bi-stars"></i></span>
             <div>
-                <h6 class="mb-0" id="ia-panel-titulo">Asistente NovaSysT</h6>
-                <div class="small opacity-75">Pregunta sobre tus ventas, stock, clientes o caja</div>
+                <h6 class="mb-0" id="ia-panel-titulo">MEGAN · Asistente NovaSysT</h6>
+                <div class="small opacity-75">Pregunta por texto o con el micrófono</div>
             </div>
         </div>
         <div class="ms-auto d-flex align-items-center gap-2">
@@ -22,8 +23,8 @@
 
     <div class="offcanvas-body d-flex flex-column p-0" style="min-height:0;">
         <div class="ia-mensajes" id="ia-mensajes">
-            <div class="ia-msg bot">Hola 👋 Soy tu asistente. Puedo responder con los datos reales del sistema.
-No necesito que sepas de informática: pregúntame como si hablaras conmigo.</div>
+            <div class="ia-msg bot">Hola 👋 Soy MEGAN, tu asistente. Puedo responder con los datos reales del sistema.
+No necesito que sepas de informática: pregúntame como si hablaras conmigo, o usa el micrófono 🎤.</div>
             <div class="ia-sugerencias" id="ia-sugerencias">
                 <button type="button">¿Cuánto vendí hoy?</button>
                 <button type="button">¿Qué está por agotarse?</button>
@@ -36,15 +37,19 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
 
         <form class="ia-form" id="ia-form" autocomplete="off">
             <div class="input-group">
+                <button class="btn btn-outline-secondary" type="button" id="ia-mic"
+                        title="Preguntar por voz" aria-label="Preguntar por voz">
+                    <i class="bi bi-mic-fill"></i>
+                </button>
                 <input type="text" class="form-control" id="ia-input" maxlength="500"
-                       placeholder="Escribe tu pregunta..." aria-label="Pregunta">
+                       placeholder="Escribe o toca el micrófono..." aria-label="Pregunta">
                 <button class="btn btn-primary" type="submit" id="ia-enviar" title="Enviar">
                     <i class="bi bi-send"></i>
                 </button>
             </div>
-            <div class="d-flex justify-content-between mt-1">
+            <div class="d-flex justify-content-between mt-1 align-items-center">
                 <span class="ia-contador" id="ia-contador"></span>
-                <span class="ia-contador">Solo consultas · no modifica datos</span>
+                <a class="ia-enlace" href="{{ url_for('asistente.aprendizaje') }}">Enseñar a MEGAN</a>
             </div>
         </form>
     </div>
@@ -60,7 +65,9 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
     const boton = document.getElementById('ia-enviar');
     const modo = document.getElementById('ia-modo');
     const contador = document.getElementById('ia-contador');
+    const mic = document.getElementById('ia-mic');
     let cargando = false;
+    let grabando = false;
 
     function agregar(rol, texto, extra) {
         const div = document.createElement('div');
@@ -69,6 +76,30 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
         mensajes.appendChild(div);
         mensajes.scrollTop = mensajes.scrollHeight;
         return div;
+    }
+
+    function feedback(conversacionId, burbuja) {
+        if (!conversacionId) return;
+        const caja = document.createElement('div');
+        caja.className = 'ia-feedback';
+        caja.innerHTML = '<span>¿Fue útil?</span>' +
+            '<button type="button" class="ok" title="Sí, me sirvió">👍</button>' +
+            '<button type="button" class="no" title="No me sirvió">👎</button>';
+        const [ok, no] = caja.querySelectorAll('button');
+        function calificar(util, ganador, perdedor) {
+            ganador.classList.add('activo');
+            perdedor.classList.remove('activo');
+            fetch('/asistente/feedback', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: conversacionId, util: util }),
+            }).catch(function () {});
+            caja.querySelector('span').textContent = 'Gracias, MEGAN aprende.';
+        }
+        ok.addEventListener('click', function () { calificar(true, ok, no); });
+        no.addEventListener('click', function () { calificar(false, no, ok); });
+        burbuja.insertAdjacentElement('afterend', caja);
+        mensajes.scrollTop = mensajes.scrollHeight;
     }
 
     function escribiendo(activo) {
@@ -105,14 +136,15 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
             if (!respuesta.ok) {
                 agregar('bot', datos.error || 'No se pudo responder la consulta.', 'error');
             } else {
-                agregar('bot', datos.respuesta || 'No obtuve respuesta.');
+                const burbuja = agregar('bot', datos.respuesta || 'No obtuve respuesta.');
+                feedback(datos.id, burbuja);
                 if (datos.restantes !== undefined) {
                     contador.textContent = datos.restantes + ' consulta(s) disponible(s) hoy';
                 }
             }
         } catch (error) {
             escribiendo(false);
-            agregar('bot', 'No se pudo conectar con el asistente. Revisa tu conexión.', 'error');
+            agregar('bot', 'No se pudo conectar con MEGAN. Revisa tu conexión.', 'error');
         }
         cargando = false;
         boton.disabled = false;
@@ -127,6 +159,51 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
     document.getElementById('ia-sugerencias').addEventListener('click', function (e) {
         if (e.target.tagName === 'BUTTON') preguntar(e.target.textContent);
     });
+
+    // --- Voz (Web Speech API de Chrome/Edge) ---
+    const Reconocimiento = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (Reconocimiento && mic) {
+        const reconocimiento = new Reconocimiento();
+        reconocimiento.lang = 'es-EC';
+        reconocimiento.interimResults = false;
+        reconocimiento.maxAlternatives = 1;
+
+        reconocimiento.addEventListener('result', function (evento) {
+            const texto = evento.results[0][0].transcript;
+            input.value = texto;
+            preguntar(texto);
+        });
+        reconocimiento.addEventListener('end', function () {
+            grabando = false;
+            mic.classList.remove('grabando');
+            input.placeholder = 'Escribe o toca el micrófono...';
+        });
+        reconocimiento.addEventListener('error', function (evento) {
+            grabando = false;
+            mic.classList.remove('grabando');
+            if (evento.error === 'not-allowed' || evento.error === 'service-not-allowed') {
+                agregar('bot', 'Para usar el micrófono, permite el acceso en el navegador.', 'error');
+            } else if (evento.error !== 'aborted') {
+                agregar('bot', 'No pude escuchar. Intenta de nuevo o escribe la pregunta.', 'error');
+            }
+        });
+
+        mic.addEventListener('click', function () {
+            if (grabando) { reconocimiento.stop(); return; }
+            try {
+                reconocimiento.start();
+                grabando = true;
+                mic.classList.add('grabando');
+                input.placeholder = 'Escuchando... habla ahora';
+                input.focus();
+            } catch (error) {
+                grabando = false;
+                mic.classList.remove('grabando');
+            }
+        });
+    } else if (mic) {
+        mic.style.display = 'none';
+    }
 
     fetch('/asistente/estado').then(r => r.json()).then(function (d) {
         if (d.modo === 'ia') {
@@ -148,5 +225,9 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
         const fab = document.querySelector('.ia-fab');
         if (fab) fab.classList.remove('d-none');
     });
+
+    if (location.hash === '#megan') {
+        new bootstrap.Offcanvas(panel).show();
+    }
 })();
 </script>

@@ -584,25 +584,65 @@ body {
 .ia-fab {
     position: fixed;
     right: 22px;
-    bottom: 22px;
+    bottom: 20px;
     z-index: 1055;
     display: inline-flex;
+    flex-direction: column;
     align-items: center;
-    gap: .5rem;
+    gap: 4px;
     border: 0;
-    border-radius: 999px;
-    padding: .7rem 1.1rem;
-    color: #04212b;
-    font-weight: 700;
-    background: linear-gradient(135deg, #22d3ee, #14b8a6 60%, #f59e0b);
-    box-shadow: 0 10px 26px rgba(4, 18, 31, .35), 0 0 0 3px rgba(34, 211, 238, .18);
-    transition: transform .15s ease, box-shadow .15s ease;
+    padding: 0;
+    background: transparent;
+    transition: transform .15s ease;
 }
-.ia-fab:hover { transform: translateY(-2px); box-shadow: 0 14px 32px rgba(4, 18, 31, .42); }
-.ia-fab i { font-size: 1.15rem; }
+.ia-fab:hover { transform: translateY(-2px); }
+.ia-fab-core {
+    position: relative;
+    width: 62px;
+    height: 62px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.45rem;
+    color: #04212b;
+    background:
+        radial-gradient(circle at 32% 26%, rgba(255,255,255,.55), rgba(255,255,255,0) 42%),
+        conic-gradient(from 210deg, #06b6d4, #0d9488, #f59e0b, #ec4899, #7c3aed, #06b6d4);
+    box-shadow: 0 12px 28px rgba(4, 18, 31, .35), 0 0 0 3px rgba(255, 255, 255, .75);
+    animation: ia-pulso 3s ease-in-out infinite;
+}
+.ia-fab-core::before {
+    content: "";
+    position: absolute;
+    inset: -9px;
+    border-radius: 50%;
+    border: 2px solid rgba(34, 211, 238, .45);
+    animation: ia-onda 2.6s ease-out infinite;
+}
+.ia-fab-core i { filter: drop-shadow(0 1px 1px rgba(255,255,255,.6)); }
+.ia-fab-name {
+    font-size: .66rem;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    color: #0b3a4f;
+    background: #fff;
+    border-radius: 999px;
+    padding: .12rem .5rem;
+    box-shadow: 0 2px 8px rgba(4, 18, 31, .18);
+}
+@keyframes ia-pulso {
+    0%, 100% { box-shadow: 0 12px 28px rgba(4,18,31,.35), 0 0 0 3px rgba(255,255,255,.75); }
+    50% { box-shadow: 0 12px 32px rgba(20,184,166,.5), 0 0 0 5px rgba(255,255,255,.9); }
+}
+@keyframes ia-onda {
+    0% { transform: scale(.9); opacity: .8; }
+    70% { transform: scale(1.25); opacity: 0; }
+    100% { opacity: 0; }
+}
 @media (max-width: 1199.98px) {
-    .ia-fab { bottom: 84px; padding: .65rem .8rem; }
-    .ia-fab span { display: none; }
+    .ia-fab { bottom: 82px; }
+    .ia-fab-core { width: 54px; height: 54px; font-size: 1.25rem; }
 }
 
 .ia-offcanvas { width: 430px !important; border-left: 0; }
@@ -670,6 +710,22 @@ body {
 .ia-typing span:nth-child(3) { animation-delay: .3s; }
 @keyframes ia-bounce { 0%, 80%, 100% { transform: scale(.6); opacity: .5; } 40% { transform: scale(1); opacity: 1; } }
 .ia-contador { font-size: .7rem; color: #6b7c8c; }
+.ia-feedback { display: flex; gap: .35rem; align-items: center; margin-top: -.2rem; padding-left: .25rem; }
+.ia-feedback span { font-size: .64rem; color: #8497a3; }
+.ia-feedback button {
+    border: 0; background: transparent; font-size: .86rem; line-height: 1;
+    opacity: .45; padding: 2px; border-radius: 6px;
+}
+.ia-feedback button:hover { opacity: 1; background: rgba(20,184,166,.10); }
+.ia-feedback button.activo.ok { opacity: 1; color: #16a34a; }
+.ia-feedback button.activo.no { opacity: 1; color: #dc2626; }
+#ia-mic.grabando {
+    background: #fee2e2; border-color: #ef4444; color: #b91c1c;
+    animation: ia-mic-pulse 1s infinite;
+}
+@keyframes ia-mic-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,.45); } 50% { box-shadow: 0 0 0 6px rgba(239,68,68,0); } }
+.ia-enlace { font-size: .7rem; color: #0e7490; text-decoration: none; }
+.ia-enlace:hover { text-decoration: underline; }
 
 /* ============================================================
    Panel de totales de compra (subtotal / IVA / total)
