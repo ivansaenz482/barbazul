@@ -12,7 +12,7 @@
             <span class="ia-logo"><i class="bi bi-stars"></i></span>
             <div>
                 <h6 class="mb-0" id="ia-panel-titulo">MEGAN · Asistente NovaSysT</h6>
-                <div class="small opacity-75">Pregunta por texto o con el micrófono</div>
+                <div class="small opacity-75">Pregúntame lo que necesites</div>
             </div>
         </div>
         <div class="ms-auto d-flex align-items-center gap-2">
@@ -24,7 +24,7 @@
     <div class="offcanvas-body d-flex flex-column p-0" style="min-height:0;">
         <div class="ia-mensajes" id="ia-mensajes">
             <div class="ia-msg bot">Hola 👋 Soy MEGAN, tu asistente. Puedo responder con los datos reales del sistema.
-No necesito que sepas de informática: pregúntame como si hablaras conmigo, o usa el micrófono 🎤.</div>
+No necesito que sepas de informática: pregúntame como si hablaras conmigo.</div>
             <div class="ia-sugerencias" id="ia-sugerencias">
                 <button type="button">¿Cuánto vendí hoy?</button>
                 <button type="button">¿Qué está por agotarse?</button>
@@ -37,12 +37,8 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo, o u
 
         <form class="ia-form" id="ia-form" autocomplete="off">
             <div class="input-group">
-                <button class="btn btn-outline-secondary" type="button" id="ia-mic"
-                        title="Preguntar por voz" aria-label="Preguntar por voz">
-                    <i class="bi bi-mic-fill"></i>
-                </button>
                 <input type="text" class="form-control" id="ia-input" maxlength="500"
-                       placeholder="Escribe o toca el micrófono..." aria-label="Pregunta">
+                       placeholder="Escribe tu pregunta..." aria-label="Pregunta">
                 <button class="btn btn-primary" type="submit" id="ia-enviar" title="Enviar">
                     <i class="bi bi-send"></i>
                 </button>
@@ -51,17 +47,6 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo, o u
                 <span class="ia-contador" id="ia-contador"></span>
                 <a class="ia-enlace" href="{{ url_for('asistente.aprendizaje') }}">Enseñar a MEGAN</a>
             </div>
-            <details class="ia-ayuda">
-                <summary><i class="bi bi-mic me-1"></i>¿No funciona el micrófono?</summary>
-                <ol>
-                    <li>Usa <strong>Chrome o Edge</strong>.</li>
-                    <li>Abre el sistema con <strong>https://</strong> o en <strong>localhost</strong>.
-                        En una dirección http de red (192.168...) el navegador bloquea el micrófono.</li>
-                    <li>Toca el <strong>candado</strong> junto a la dirección del sitio.</li>
-                    <li>Entra a <strong>Permisos → Micrófono → Permitir</strong>.</li>
-                    <li>Recarga la página (F5) e intenta de nuevo.</li>
-                </ol>
-            </details>
         </form>
     </div>
 </div>
@@ -76,9 +61,7 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo, o u
     const boton = document.getElementById('ia-enviar');
     const modo = document.getElementById('ia-modo');
     const contador = document.getElementById('ia-contador');
-    const mic = document.getElementById('ia-mic');
     let cargando = false;
-    let grabando = false;
 
     function agregar(rol, texto, extra) {
         const div = document.createElement('div');
@@ -170,105 +153,6 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo, o u
     document.getElementById('ia-sugerencias').addEventListener('click', function (e) {
         if (e.target.tagName === 'BUTTON') preguntar(e.target.textContent);
     });
-
-    // --- Voz (Web Speech API de Chrome/Edge) ---
-    const GUIA_MICROFONO = [
-        "Cómo activar el micrófono:",
-        "1. Usa Chrome o Edge (Firefox no lo soporta).",
-        "2. Abre el sistema con https:// (o http://localhost). En una dirección http de red (192.168...) el navegador bloquea el micrófono.",
-        "3. Toca el candado o el ícono de ajustes junto a la dirección del sitio.",
-        "4. Busca Permisos → Micrófono → Permitir.",
-        "5. Recarga la página (F5) e intenta de nuevo.",
-    ].join("\n");
-
-    function ayudaMicrofono(motivo) {
-        agregar('bot', (motivo ? motivo + "\n\n" : "") + GUIA_MICROFONO, 'error');
-    }
-
-    const Reconocimiento = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (Reconocimiento && mic) {
-        const reconocimiento = new Reconocimiento();
-        reconocimiento.lang = 'es-EC';
-        reconocimiento.interimResults = false;
-        reconocimiento.maxAlternatives = 1;
-        reconocimiento.continuous = false;
-
-        reconocimiento.addEventListener('result', function (evento) {
-            const texto = evento.results[0][0].transcript;
-            input.value = texto;
-            preguntar(texto);
-        });
-        reconocimiento.addEventListener('end', function () {
-            grabando = false;
-            mic.classList.remove('grabando');
-            input.placeholder = 'Escribe o toca el micrófono...';
-        });
-        reconocimiento.addEventListener('error', function (evento) {
-            grabando = false;
-            mic.classList.remove('grabando');
-            input.placeholder = 'Escribe o toca el micrófono...';
-            if (evento.error === 'aborted') return;
-            if (evento.error === 'not-allowed' || evento.error === 'service-not-allowed') {
-                ayudaMicrofono('El navegador bloqueó el micrófono.');
-            } else if (evento.error === 'audio-capture') {
-                agregar('bot', 'No se encontró un micrófono conectado. Revisa el dispositivo.', 'error');
-            } else if (evento.error === 'network') {
-                agregar('bot', 'El reconocimiento de voz necesita internet. Revisa tu conexión o escribe la pregunta.', 'error');
-            } else if (evento.error === 'no-speech') {
-                agregar('bot', 'No escuché nada. Acércate al micrófono e intenta otra vez.', 'error');
-            } else {
-                ayudaMicrofono('No pude usar el micrófono.');
-            }
-        });
-
-        async function pedirPermiso() {
-            if (!window.isSecureContext) {
-                ayudaMicrofono('El micrófono solo funciona con HTTPS o en localhost.');
-                return false;
-            }
-            if (navigator.permissions && navigator.permissions.query) {
-                try {
-                    const estado = await navigator.permissions.query({ name: 'microphone' });
-                    if (estado.state === 'denied') {
-                        ayudaMicrofono('El micrófono está bloqueado para este sitio.');
-                        return false;
-                    }
-                } catch (error) { /* algunos navegadores no lo permiten consultar */ }
-            }
-            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-                try {
-                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                    stream.getTracks().forEach(function (pista) { pista.stop(); });
-                    return true;
-                } catch (error) {
-                    ayudaMicrofono(error && error.name === 'NotFoundError'
-                        ? 'No se encontró un micrófono conectado.'
-                        : 'El navegador bloqueó el micrófono.');
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        mic.addEventListener('click', async function () {
-            if (grabando) { reconocimiento.stop(); return; }
-            const permitido = await pedirPermiso();
-            if (!permitido) return;
-            try {
-                reconocimiento.start();
-                grabando = true;
-                mic.classList.add('grabando');
-                input.placeholder = 'Escuchando... habla ahora';
-                input.focus();
-            } catch (error) {
-                grabando = false;
-                mic.classList.remove('grabando');
-                ayudaMicrofono('No pude iniciar el micrófono.');
-            }
-        });
-    } else if (mic) {
-        mic.style.display = 'none';
-    }
 
     fetch('/asistente/estado').then(r => r.json()).then(function (d) {
         if (d.modo === 'ia') {

@@ -4,7 +4,7 @@ Botón flotante **“MEGAN”** (globo de colores, esquina inferior derecha), so
 Responde con **datos reales** del sistema: ventas, stock, clientes, compras, gastos y caja.
 
 La IA es de **solo lectura**: no factura, no borra ni modifica nada.
-Puedes preguntarle **por texto o por voz** (micrófono del navegador).
+Puedes preguntarle **por texto** desde el panel.
 
 ---
 
@@ -31,13 +31,11 @@ Si la pregunta no coincide, muestra ejemplos de lo que sí puede responder.
 
 ---
 
-## 2. Preguntas por voz
+## 2. Entrada por texto
 
-- Toca el **micrófono** dentro del panel y habla.
-- Usa el reconocimiento de voz del navegador (**Chrome o Edge** en español).
-- Si el navegador no lo soporta (por ejemplo Firefox), el botón se oculta y puedes escribir.
-- La primera vez el navegador pedirá permiso para usar el micrófono.
-- La transcripción se envía como una pregunta normal (mismo límite diario).
+- Escribe la pregunta en el panel y pulsa enviar (o Enter).
+- Atajos: **F2** vuelve al buscador de la caja; dentro de MEGAN solo se usa el texto.
+- El micrófono se retiró para evitar problemas de permisos del navegador.
 
 ---
 
@@ -112,7 +110,6 @@ Solo **resultados agregados** que producen las herramientas internas:
 - Totales de caja y gastos.
 
 No se envían cédulas, teléfonos, correos, certificados ni respaldos.
-El audio se transcribe en el navegador; no se envía grabación al servidor.
 
 ---
 
