@@ -413,16 +413,83 @@ def _periodo(texto):
     return hoy, hoy, "hoy"
 
 
+def _buscar_producto_demo(pregunta):
+    """Responde precio/stock de un producto del catálogo (modo local)."""
+    from app.models import Product
+
+    texto = _sin_tildes(pregunta)
+    disparadores = ["precio", "cuesta", "vale", "cuanto esta", "stock", "tiene",
+                    "tienes", "hay", "disponible"]
+    if not any(k in texto for k in disparadores):
+        return None
+    if any(k in texto for k in ["agot", "bajo", "reponer", "mas vendido", "rotacion"]):
+        return None
+
+    limpio = re.sub(r"[^a-z0-9ñ ]+", " ", texto)
+    ignorar = {"precio", "precios", "cuesta", "cuestan", "vale", "valen", "valor",
+               "stock", "tiene", "tienes", "tienen", "hay", "disponible", "disponibles",
+               "producto", "productos", "cuanto", "cuanta", "del", "de", "la", "el",
+               "los", "las", "un", "una", "me", "dime", "dice", "por", "favor",
+               "quisiera", "saber", "cual", "es"}
+    palabras = [p for p in limpio.split() if p not in ignorar and len(p) > 1]
+    if not palabras:
+        return None
+
+    termino = " ".join(palabras)
+    termino_n = normalizar_pregunta(termino)
+    if len(termino_n) < 2:
+        return None
+
+    candidatos = []
+    for producto in Product.query.filter_by(active=True).all():
+        nombre = normalizar_pregunta(producto.name)
+        codigos = {str(producto.barcode or "").lower(), str(producto.sku or "").lower()}
+        if (termino.lower() in codigos
+                or termino_n in nombre
+                or all(p in nombre for p in termino_n.split())):
+            candidatos.append(producto)
+        if len(candidatos) >= 5:
+            break
+
+    if not candidatos:
+        return None
+
+    def linea(producto):
+        precio = float(producto.sale_price or 0)
+        precio_txt = f"${precio:,.2f}" if precio > 0 else "sin precio de venta"
+        codigo = producto.barcode or producto.sku or ""
+        return (f"• {producto.name}: {precio_txt} · stock {producto.total_stock()}"
+                + (f" · código {codigo}" if codigo else ""))
+
+    if len(candidatos) == 1:
+        producto = candidatos[0]
+        precio = float(producto.sale_price or 0)
+        if "stock" in texto or "hay" in texto or "disponible" in texto:
+            return (f"{producto.name}: hay {producto.total_stock()} unidad(es) en stock. "
+                    f"Precio: ${precio:,.2f}." if precio > 0
+                    else f"{producto.name}: hay {producto.total_stock()} unidad(es), pero no tiene precio de venta.")
+        if precio > 0:
+            return (f"{producto.name} cuesta ${precio:,.2f}. "
+                    f"Stock disponible: {producto.total_stock()}.")
+        return f"{producto.name} todavía no tiene precio de venta asignado."
+
+    return "Encontré estos productos:\n" + "\n".join(linea(p) for p in candidatos[:5])
+
+
 def _demo(pregunta):
     texto = _sin_tildes(pregunta)
     hoy = fecha_local()
 
     if any(k in texto for k in ["como te llamas", "quien eres", "tu nombre"]):
         return ("Soy MEGAN, la asistente de NovaSysT. Te ayudo a revisar ventas, stock, "
-                "clientes, compras y caja. Puedes preguntarme con texto o con el micrófono.")
+                "clientes, compras y caja. Escríbeme tu pregunta y te respondo con los datos del sistema.")
 
     if any(k in texto for k in ["gracias", "muchas gracias"]):
         return "¡Con gusto! Si necesitas otra cosa, aquí estoy."
+
+    producto = _buscar_producto_demo(pregunta)
+    if producto:
+        return producto
 
     if any(k in texto for k in ["mas vendido", "rotacion", "top", "se vende"]):
         desde, hasta, etiqueta = _periodo(texto)

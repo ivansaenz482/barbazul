@@ -25,9 +25,11 @@ El modo local entiende preguntas típicas:
 - ¿Cuáles son los productos más vendidos?
 - ¿Cuánto gasté en el mes?
 - ¿Cuántos productos y cuánto vale el inventario?
+- **¿Cuánto cuesta el filtro X?** / **¿tiene stock del código Y?** (busca en tu catálogo)
 - ¿Cómo te llamas? / gracias
 
 Si la pregunta no coincide, muestra ejemplos de lo que sí puede responder.
+Cada respuesta tiene un enlace **“Enseñar”** para guardar la respuesta correcta sin salir del chat.
 
 ---
 

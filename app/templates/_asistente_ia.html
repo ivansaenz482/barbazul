@@ -72,26 +72,38 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
         return div;
     }
 
-    function feedback(conversacionId, burbuja) {
-        if (!conversacionId) return;
+    function enlaceEnsenar(pregunta) {
+        const enlace = document.createElement('a');
+        enlace.className = 'ia-enlace ms-2';
+        enlace.href = "{{ url_for('asistente.aprendizaje') }}?pregunta="
+            + encodeURIComponent(pregunta || '');
+        enlace.textContent = 'Enseñar';
+        enlace.title = 'Enseñarle a MEGAN la respuesta correcta';
+        return enlace;
+    }
+
+    function feedback(conversacionId, burbuja, pregunta) {
         const caja = document.createElement('div');
         caja.className = 'ia-feedback';
-        caja.innerHTML = '<span>¿Fue útil?</span>' +
-            '<button type="button" class="ok" title="Sí, me sirvió">👍</button>' +
-            '<button type="button" class="no" title="No me sirvió">👎</button>';
-        const [ok, no] = caja.querySelectorAll('button');
-        function calificar(util, ganador, perdedor) {
-            ganador.classList.add('activo');
-            perdedor.classList.remove('activo');
-            fetch('/asistente/feedback', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id: conversacionId, util: util }),
-            }).catch(function () {});
-            caja.querySelector('span').textContent = 'Gracias, MEGAN aprende.';
+        if (conversacionId) {
+            caja.innerHTML = '<span>¿Fue útil?</span>' +
+                '<button type="button" class="ok" title="Sí, me sirvió">👍</button>' +
+                '<button type="button" class="no" title="No me sirvió">👎</button>';
+            const [ok, no] = caja.querySelectorAll('button');
+            function calificar(util, ganador, perdedor) {
+                ganador.classList.add('activo');
+                perdedor.classList.remove('activo');
+                fetch('/asistente/feedback', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: conversacionId, util: util }),
+                }).catch(function () {});
+                caja.querySelector('span').textContent = util ? 'Gracias, MEGAN aprende.' : 'Corrige la respuesta:';
+            }
+            ok.addEventListener('click', function () { calificar(true, ok, no); });
+            no.addEventListener('click', function () { calificar(false, no, ok); });
         }
-        ok.addEventListener('click', function () { calificar(true, ok, no); });
-        no.addEventListener('click', function () { calificar(false, no, ok); });
+        caja.appendChild(enlaceEnsenar(pregunta));
         burbuja.insertAdjacentElement('afterend', caja);
         mensajes.scrollTop = mensajes.scrollHeight;
     }
@@ -131,7 +143,7 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
                 agregar('bot', datos.error || 'No se pudo responder la consulta.', 'error');
             } else {
                 const burbuja = agregar('bot', datos.respuesta || 'No obtuve respuesta.');
-                feedback(datos.id, burbuja);
+                feedback(datos.id, burbuja, texto);
                 if (datos.restantes !== undefined) {
                     contador.textContent = datos.restantes + ' consulta(s) disponible(s) hoy';
                 }
