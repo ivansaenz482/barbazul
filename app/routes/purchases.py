@@ -1,17 +1,22 @@
+import json
+import math
 import os
 import re
 import unicodedata
 import uuid
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, time, timedelta
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app, send_file, abort
+from flask import (Blueprint, render_template, request, redirect, url_for, flash,
+                   current_app, send_file, abort, Response)
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
 from app.extensions import db
-from app.models import Supplier, Product, PurchaseInvoice, PurchaseInvoiceDetail, SupplierPayment, InventoryMovement, SupplierOrder
+from app.models import (Supplier, Product, PurchaseInvoice, PurchaseInvoiceDetail,
+                        SupplierPayment, InventoryMovement, SupplierOrder,
+                        Sale, SaleDetail)
 from app.ocr_utils import extract_text, configure_tesseract, OCRNotAvailableError
-from app.utils import role_required
+from app.utils import role_required, fecha_local
 from app.audit import registrar
 from app.dinero import redondear, parsear_monto, como_float, iguales, a_decimal
 from app.etiquetas import TAMANOS, TAMANO_DEFAULT
@@ -1291,3 +1296,273 @@ def purchase_photo_confirm():
     flash(f"Compra #{factura.invoice_id} creada desde la foto. Revisa que todo esté correcto "
           f"y luego puedes imprimir etiquetas.", "success")
     return redirect(url_for("purchases.purchase_detail", invoice_id=factura.invoice_id))
+
+# =====================================================================
+# FACTURAS RECIBIDAS POR CORREO (IMAP)
+# =====================================================================
+
+@purchases_bp.route("/correo")
+@login_required
+@role_required("administrador")
+def purchase_mailbox():
+    from app import correo_sri
+    from app.models import FacturaRecibida
+
+    pendientes = (FacturaRecibida.query.filter_by(estado="pendiente")
+                  .order_by(FacturaRecibida.fecha.desc(), FacturaRecibida.id.desc())
+                  .limit(100).all())
+    importadas = (FacturaRecibida.query.filter_by(estado="importada")
+                  .order_by(FacturaRecibida.importada_at.desc()).limit(10).all())
+    ignoradas = (FacturaRecibida.query.filter_by(estado="ignorada")
+                 .order_by(FacturaRecibida.created_at.desc()).limit(10).all())
+    con_error = (FacturaRecibida.query.filter_by(estado="error")
+                 .order_by(FacturaRecibida.created_at.desc()).limit(10).all())
+    return render_template(
+        "purchase_mailbox.html", pendientes=pendientes, importadas=importadas,
+        ignoradas=ignoradas, con_error=con_error,
+        configurado=correo_sri.configurado(),
+        imap_host=current_app.config.get("IMAP_HOST", ""),
+        imap_user=current_app.config.get("IMAP_USER", ""),
+        imap_folder=current_app.config.get("IMAP_FOLDER", "INBOX"),
+        imap_dias=current_app.config.get("IMAP_DIAS", 30),
+    )
+
+
+@purchases_bp.route("/correo/revisar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def purchase_mailbox_scan():
+    from app import correo_sri
+    try:
+        resumen = correo_sri.escanear()
+    except correo_sri.CorreoError as error:
+        flash(str(error), "danger")
+        return redirect(url_for("purchases.purchase_mailbox"))
+    except Exception as error:  # noqa: BLE001
+        current_app.logger.warning("Error revisando correo: %s", error)
+        flash("No se pudo revisar el correo. Revisa la configuración IMAP.", "danger")
+        return redirect(url_for("purchases.purchase_mailbox"))
+
+    registrar("correo_revisado",
+              detalle=f"{resumen['nuevos']} nueva(s), {resumen['repetidos']} repetida(s), "
+                      f"{resumen['correos']} correo(s)")
+    partes = [f"{resumen['correos']} correo(s) revisado(s)",
+              f"{resumen['nuevos']} factura(s) nueva(s)",
+              f"{resumen['repetidos']} repetida(s)"]
+    if resumen["sin_xml"]:
+        partes.append(f"{resumen['sin_xml']} sin XML")
+    flash(" · ".join(partes) + ".", "success" if resumen["nuevos"] else "info")
+    if resumen["errores"]:
+        flash("Algunos archivos no se pudieron leer: " + " | ".join(resumen["errores"][:3]), "warning")
+    return redirect(url_for("purchases.purchase_mailbox"))
+
+
+@purchases_bp.route("/correo/<int:recibida_id>")
+@login_required
+@role_required("administrador")
+def purchase_mailbox_detail(recibida_id):
+    from app.models import FacturaRecibida
+    registro = FacturaRecibida.query.get_or_404(recibida_id)
+    try:
+        datos = json.loads(registro.datos or "{}")
+    except json.JSONDecodeError:
+        datos = {}
+    return render_template("purchase_mailbox_detail.html", registro=registro, datos=datos)
+
+
+@purchases_bp.route("/correo/<int:recibida_id>/importar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def purchase_mailbox_import(recibida_id):
+    from app import sri_import
+    from app.models import FacturaRecibida
+    registro = FacturaRecibida.query.get_or_404(recibida_id)
+    bodega = request.form.get("bodega", "local")
+
+    try:
+        datos = json.loads(registro.datos or "{}")
+    except json.JSONDecodeError:
+        flash("Los datos de esta factura están dañados.", "danger")
+        return redirect(url_for("purchases.purchase_mailbox"))
+
+    resultado = sri_import.importar_factura(datos, bodega, current_user.user_id)
+    if resultado["ok"]:
+        registro.estado = "importada"
+        registro.compra_id = resultado["invoice_id"]
+        registro.importada_at = datetime.now()
+        db.session.commit()
+        registrar("compra_correo_importada",
+                  detalle=f"Compra #{resultado['invoice_id']} desde correo ({registro.numero})",
+                  entidad="compra", entidad_id=resultado["invoice_id"])
+        flash(f"Compra #{resultado['invoice_id']} registrada desde el correo.", "success")
+        return redirect(url_for("purchases.purchase_detail", invoice_id=resultado["invoice_id"]))
+
+    registro.estado = "error"
+    registro.mensaje = (resultado.get("mensaje") or "No se pudo importar")[:300]
+    db.session.commit()
+    flash(registro.mensaje, "danger")
+    return redirect(url_for("purchases.purchase_mailbox_detail", recibida_id=registro.id))
+
+
+@purchases_bp.route("/correo/<int:recibida_id>/ignorar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def purchase_mailbox_ignore(recibida_id):
+    from app.models import FacturaRecibida
+    registro = FacturaRecibida.query.get_or_404(recibida_id)
+    registro.estado = "ignorada"
+    db.session.commit()
+    flash("Factura marcada como ignorada.", "info")
+    return redirect(url_for("purchases.purchase_mailbox"))
+
+
+@purchases_bp.route("/correo/importar-todas", methods=["POST"])
+@login_required
+@role_required("administrador")
+def purchase_mailbox_import_all():
+    from app import sri_import
+    from app.models import FacturaRecibida
+    bodega = request.form.get("bodega", "local")
+    pendientes = FacturaRecibida.query.filter_by(estado="pendiente").all()
+    importadas = 0
+    errores = 0
+    for registro in pendientes:
+        try:
+            datos = json.loads(registro.datos or "{}")
+            resultado = sri_import.importar_factura(datos, bodega, current_user.user_id)
+        except Exception:  # noqa: BLE001
+            db.session.rollback()
+            resultado = {"ok": False, "mensaje": "Error al importar"}
+        if resultado.get("ok"):
+            registro.estado = "importada"
+            registro.compra_id = resultado["invoice_id"]
+            registro.importada_at = datetime.now()
+            importadas += 1
+        else:
+            registro.estado = "error"
+            registro.mensaje = (resultado.get("mensaje") or "No se pudo importar")[:300]
+            errores += 1
+        db.session.commit()
+    flash(f"Se importaron {importadas} factura(s)." + (f" {errores} con error." if errores else ""),
+          "success" if importadas else "warning")
+    return redirect(url_for("purchases.purchase_mailbox"))
+
+
+# =====================================================================
+# SUGERENCIA DE COMPRAS POR ROTACION
+# =====================================================================
+
+def _sugerencias_data():
+    dias = max(7, min(int(request.args.get("dias", 30) or 30), 365))
+    cobertura = max(0, min(int(request.args.get("cobertura", 15) or 15), 180))
+    entrega = max(0, min(int(request.args.get("entrega", 7) or 7), 90))
+    supplier_id = request.args.get("supplier_id", "").strip()
+
+    hoy = fecha_local()
+    desde = datetime.combine(hoy - timedelta(days=dias - 1), time.min)
+
+    consulta = (db.session.query(SaleDetail.product_id, db.func.sum(SaleDetail.quantity))
+                .join(Sale, Sale.sale_id == SaleDetail.sale_id)
+                .filter(Sale.sale_date >= desde, Sale.document_type != "proforma")
+                .group_by(SaleDetail.product_id))
+    if supplier_id.isdigit():
+        consulta = consulta.join(Product, Product.product_id == SaleDetail.product_id).filter(
+            Product.supplier_id == int(supplier_id))
+    ventas = consulta.all()
+
+    filas = []
+    for product_id, vendidos in ventas:
+        producto = Product.query.get(product_id)
+        if not producto or not producto.active:
+            continue
+        vendidos = int(vendidos or 0)
+        if vendidos <= 0:
+            continue
+        promedio = vendidos / dias
+        objetivo = math.ceil(promedio * (cobertura + entrega))
+        stock = producto.total_stock()
+        sugerido = max(0, objetivo - stock)
+        if sugerido <= 0:
+            continue
+        costo = float(producto.cost_price or 0)
+        filas.append({
+            "producto": producto,
+            "vendidos": vendidos,
+            "promedio": round(promedio, 2),
+            "stock": stock,
+            "sugerido": sugerido,
+            "costo_estimado": round(sugerido * costo, 2),
+            "critico": stock <= promedio * entrega,
+            "sin_ventas": False,
+        })
+    filas.sort(key=lambda f: (not f["critico"], -f["vendidos"]))
+
+    # Productos sin ventas en el período pero con stock bajo
+    con_ventas = {f["producto"].product_id for f in filas}
+    sin_rotacion = []
+    for producto in Product.query.filter_by(active=True).all():
+        if producto.product_id in con_ventas:
+            continue
+        stock = producto.total_stock()
+        minimo = producto.min_stock or 0
+        if minimo and stock <= minimo:
+            sugerido = max(1, minimo - stock)
+            costo = float(producto.cost_price or 0)
+            sin_rotacion.append({
+                "producto": producto,
+                "vendidos": 0,
+                "promedio": 0,
+                "stock": stock,
+                "sugerido": sugerido,
+                "costo_estimado": round(sugerido * costo, 2),
+                "critico": stock <= 0,
+                "sin_ventas": True,
+            })
+    sin_rotacion.sort(key=lambda f: f["stock"])
+
+    return {
+        "filas": filas,
+        "sin_rotacion": sin_rotacion[:50],
+        "dias": dias, "cobertura": cobertura, "entrega": entrega,
+        "supplier_id": supplier_id,
+        "suppliers": Supplier.query.order_by(Supplier.name).all(),
+        "total_productos": len(filas) + len(sin_rotacion),
+        "total_unidades": sum(f["sugerido"] for f in filas) + sum(f["sugerido"] for f in sin_rotacion),
+        "costo_total": round(sum(f["costo_estimado"] for f in filas)
+                             + sum(f["costo_estimado"] for f in sin_rotacion), 2),
+        "agotados": sum(1 for f in filas if f["stock"] <= 0) + sum(1 for f in sin_rotacion if f["stock"] <= 0),
+        "desde": (hoy - timedelta(days=dias - 1)).isoformat(),
+        "hasta": hoy.isoformat(),
+    }
+
+
+@purchases_bp.route("/sugerencias")
+@login_required
+@role_required("administrador")
+def purchase_suggestions():
+    return render_template("purchase_suggestions.html", **_sugerencias_data())
+
+
+@purchases_bp.route("/sugerencias.csv")
+@login_required
+@role_required("administrador")
+def purchase_suggestions_csv():
+    import csv
+    import io
+    data = _sugerencias_data()
+    salida = io.StringIO()
+    salida.write("\ufeff")
+    writer = csv.writer(salida, delimiter=";")
+    writer.writerow(["Producto", "Código", "Proveedor", "Vendidos", "Promedio diario",
+                     "Stock", "Sugerido", "Costo estimado", "Crítico"])
+    for fila in data["filas"] + data["sin_rotacion"]:
+        producto = fila["producto"]
+        writer.writerow([
+            producto.name, producto.barcode or producto.sku or "",
+            producto.supplier.name if producto.supplier else "",
+            fila["vendidos"], fila["promedio"], fila["stock"], fila["sugerido"],
+            f"{fila['costo_estimado']:.2f}", "Sí" if fila["critico"] else "No",
+        ])
+    nombre = f"sugerencias_compra_{data['desde']}_{data['hasta']}.csv"
+    return Response(salida.getvalue(), mimetype="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename={nombre}"})

@@ -63,6 +63,17 @@ class Config:
     AI_MODEL_VISION = os.getenv("AI_MODEL_VISION", os.getenv("AI_MODEL", "gpt-4o-mini")).strip() or "gpt-4o-mini"
     AI_LIMITE_FOTOS = int(os.getenv("AI_LIMITE_FOTOS", "30"))
 
+    # Correo IMAP para recibir los XML de los proveedores (opcional).
+    IMAP_HOST = os.getenv("IMAP_HOST", "").strip()
+    IMAP_PORT = int(os.getenv("IMAP_PORT", "993"))
+    IMAP_USER = os.getenv("IMAP_USER", "").strip()
+    IMAP_PASSWORD = os.getenv("IMAP_PASSWORD", "").strip()
+    IMAP_FOLDER = os.getenv("IMAP_FOLDER", "INBOX").strip() or "INBOX"
+    IMAP_SSL = os.getenv("IMAP_SSL", "1") != "0"
+    IMAP_DIAS = int(os.getenv("IMAP_DIAS", "30"))
+    IMAP_MAX = int(os.getenv("IMAP_MAX", "40"))
+    IMAP_MARCAR_LEIDO = os.getenv("IMAP_MARCAR_LEIDO", "1") != "0"
+
     # Datos de la empresa emisora. Se usan como valores por defecto en los
     # comprobantes y reportes; si existe configuracion SRI, esa tiene prioridad.
     EMPRESA_NOMBRE = os.getenv("EMPRESA_NOMBRE", "SALINAS ESCOBAR IRMA LILIANA")

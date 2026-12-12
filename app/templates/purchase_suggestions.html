@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block title %}Sugerencia de compras{% endblock %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <h2 class="mb-1"><i class="bi bi-lightbulb me-2 text-warning"></i>Sugerencia de compras</h2>
+        <p class="text-muted mb-0">Qué comprar según la rotación de los últimos {{ dias }} días ({{ desde }} a {{ hasta }}).</p>
+    </div>
+    <div class="d-flex gap-2 no-print">
+        <a href="{{ url_for('purchases.purchase_suggestions_csv', dias=dias, cobertura=cobertura, entrega=entrega, supplier_id=supplier_id) }}"
+           class="btn btn-outline-success"><i class="bi bi-filetype-csv me-1"></i>Exportar CSV</a>
+        <button type="button" class="btn btn-dark" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimir</button>
+        <a href="{{ url_for('purchases.purchases_list') }}" class="btn btn-secondary">← Compras</a>
+    </div>
+</div>
+
+<form method="GET" class="card mb-3 no-print">
+    <div class="card-body">
+        <div class="row g-2 align-items-end">
+            <div class="col-6 col-md-2">
+                <label class="form-label small">Días de ventas</label>
+                <select name="dias" class="form-select form-select-sm">
+                    {% for d in [15, 30, 60, 90] %}
+                    <option value="{{ d }}" {% if dias == d %}selected{% endif %}>{{ d }} días</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small">Cobertura (días)</label>
+                <input type="number" name="cobertura" min="0" max="180" class="form-control form-control-sm" value="{{ cobertura }}">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small">Días de entrega</label>
+                <input type="number" name="entrega" min="0" max="90" class="form-control form-control-sm" value="{{ entrega }}">
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small">Proveedor</label>
+                <select name="supplier_id" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    {% for s in suppliers %}
+                    <option value="{{ s.supplier_id }}" {% if supplier_id == s.supplier_id|string %}selected{% endif %}>{{ s.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
+                <button class="btn btn-primary w-100"><i class="bi bi-calculator me-1"></i>Recalcular</button>
+            </div>
+        </div>
+        <div class="form-text mt-2">
+            Se calcula con las ventas del período, el stock actual y los días que quieres cubrir + lo que tarda el proveedor.
+            El resultado es una <strong>sugerencia</strong>: revísala antes de comprar.
+        </div>
+    </div>
+</form>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+            <div class="fs-4 fw-bold">{{ total_productos }}</div>
+            <div class="text-muted small">Productos por comprar</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+            <div class="fs-4 fw-bold text-primary">{{ total_unidades }}</div>
+            <div class="text-muted small">Unidades sugeridas</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+            <div class="fs-4 fw-bold text-success">${{ "%.2f"|format(costo_total) }}</div>
+            <div class="text-muted small">Costo estimado</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+            <div class="fs-4 fw-bold text-danger">{{ agotados }}</div>
+            <div class="text-muted small">Agotados / críticos</div>
+        </div></div>
+    </div>
+</div>
+
+<h5 class="mt-4">Productos con rotación</h5>
+<div class="table-responsive bg-white rounded shadow-sm">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-dark">
+            <tr>
+                <th>Producto</th>
+                <th>Proveedor</th>
+                <th class="text-center">Vendidos</th>
+                <th class="text-center">Prom./día</th>
+                <th class="text-center">Stock</th>
+                <th class="text-center">Comprar</th>
+                <th class="text-end">Costo est.</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for f in filas %}
+            <tr>
+                <td>
+                    <div class="fw-semibold">{{ f.producto.name }}</div>
+                    <div class="small text-muted">{{ f.producto.barcode or f.producto.sku or "" }}</div>
+                </td>
+                <td class="small">{{ f.producto.supplier.name if f.producto.supplier else "—" }}</td>
+                <td class="text-center">{{ f.vendidos }}</td>
+                <td class="text-center">{{ f.promedio }}</td>
+                <td class="text-center">
+                    {% if f.critico %}<span class="badge bg-danger">{{ f.stock }}</span>
+                    {% else %}{{ f.stock }}{% endif %}
+                </td>
+                <td class="text-center fw-bold">{{ f.sugerido }}</td>
+                <td class="text-end">${{ "%.2f"|format(f.costo_estimado) }}</td>
+                <td class="text-end">
+                    {% if f.critico %}<span class="badge bg-danger">Crítico</span>{% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="text-center text-muted py-4">
+                No hay productos que necesiten compra con estos parámetros.
+            </td></tr>
+            {% endfor %}
+        </tbody>
+        <tfoot class="table-light fw-bold">
+            <tr>
+                <td colspan="5">Totales</td>
+                <td class="text-center">{{ filas|sum(attribute='sugerido') }}</td>
+                <td class="text-end">${{ "%.2f"|format(filas|sum(attribute='costo_estimado')) }}</td>
+                <td></td>
+            </tr>
+        </tfoot>
+    </table>
+</div>
+
+{% if sin_rotacion %}
+<h5 class="mt-4">Sin ventas en el período, pero con stock bajo</h5>
+<div class="table-responsive bg-white rounded shadow-sm">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-dark">
+            <tr>
+                <th>Producto</th>
+                <th>Proveedor</th>
+                <th class="text-center">Stock</th>
+                <th class="text-center">Mínimo</th>
+                <th class="text-center">Comprar</th>
+                <th class="text-end">Costo est.</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for f in sin_rotacion %}
+            <tr>
+                <td>{{ f.producto.name }}</td>
+                <td class="small">{{ f.producto.supplier.name if f.producto.supplier else "—" }}</td>
+                <td class="text-center">{{ f.stock }}</td>
+                <td class="text-center">{{ f.producto.min_stock or 0 }}</td>
+                <td class="text-center fw-bold">{{ f.sugerido }}</td>
+                <td class="text-end">${{ "%.2f"|format(f.costo_estimado) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+<p class="small text-muted mt-3">
+    Fórmula: ventas del período ÷ días = promedio diario. Comprar = (promedio × (cobertura + entrega)) − stock actual.
+    Solo se muestran productos con sugerencia mayor a cero.
+</p>
+
+{% endblock %}

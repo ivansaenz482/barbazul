@@ -9,6 +9,7 @@ from app.models.sri import SriConfig, Retencion
 from app.models.notas_credito import NotaCredito, NotaCreditoDetail
 from app.models.audit import AuditLog
 from app.models.push import PushSubscription
+from app.models.correo import FacturaRecibida
 from app.models.transfers import StockTransfer, StockTransferDetail
 from app.models.cajas import CajaDia
 from app.models.conteo import ConteoInventario, ConteoDetalle
@@ -24,6 +25,7 @@ __all__ = [
     "SriConfig", "Retencion",
     "NotaCredito", "NotaCreditoDetail",
     "AuditLog", "PushSubscription",
+    "FacturaRecibida",
     "StockTransfer", "StockTransferDetail",
     "CajaDia",
     "ConteoInventario", "ConteoDetalle",

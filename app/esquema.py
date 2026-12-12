@@ -137,6 +137,12 @@ def aplicar_ajustes_al_arrancar(app):
     with app.app_context():
         log = lambda mensaje: app.logger.info("esquema%s", mensaje)  # noqa: E731
         try:
+            # Crea tablas nuevas que falten (por ejemplo, facturas recibidas por correo).
+            import app.models  # noqa: F401
+            db.create_all()
+        except Exception as error:  # noqa: BLE001
+            app.logger.warning("No se pudo crear tablas nuevas: %s", error)
+        try:
             agregadas = asegurar_columnas_asistencia(log=log)
             agregadas += asegurar_columnas_compras(log=log)
             if agregadas:

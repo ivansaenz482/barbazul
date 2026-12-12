@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Factura recibida #{{ registro.id }}{% endblock %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <h2 class="mb-1"><i class="bi bi-envelope-open me-2 text-primary"></i>Factura recibida</h2>
+        <p class="text-muted mb-0">{{ registro.proveedor }} · {{ registro.numero or "sin número" }}
+            {% if registro.fecha %}· {{ registro.fecha.strftime("%d/%m/%Y") }}{% endif %}
+        </p>
+    </div>
+    <div class="d-flex gap-2 align-items-center">
+        {% if registro.estado == "importada" %}
+        <span class="badge bg-success">Importada</span>
+        {% elif registro.estado == "error" %}
+        <span class="badge bg-danger">Error</span>
+        {% else %}
+        <span class="badge bg-warning text-dark">Pendiente</span>
+        {% endif %}
+        <a href="{{ url_for('purchases.purchase_mailbox') }}" class="btn btn-secondary">← Bandeja</a>
+    </div>
+</div>
+
+{% if registro.mensaje %}
+<div class="alert alert-danger py-2 small">{{ registro.mensaje }}</div>
+{% endif %}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="row g-3 small">
+            <div class="col-md-3"><span class="text-muted d-block">RUC</span><strong>{{ registro.ruc or "—" }}</strong></div>
+            <div class="col-md-3"><span class="text-muted d-block">Factura</span><strong>{{ registro.numero or "—" }}</strong></div>
+            <div class="col-md-3"><span class="text-muted d-block">Subtotal</span><strong>${{ "%.2f"|format(registro.subtotal or 0) }}</strong></div>
+            <div class="col-md-3"><span class="text-muted d-block">IVA</span><strong>${{ "%.2f"|format(registro.iva or 0) }}</strong></div>
+            <div class="col-md-3"><span class="text-muted d-block">Total</span><strong class="fs-6">${{ "%.2f"|format(registro.total or 0) }}</strong></div>
+            <div class="col-md-3"><span class="text-muted d-block">Adjunto</span>{{ registro.adjunto or "—" }}</div>
+            <div class="col-md-3"><span class="text-muted d-block">Recibida</span>{{ registro.created_at.strftime("%d/%m/%Y %H:%M") }}</div>
+            <div class="col-md-3"><span class="text-muted d-block">Origen</span>{{ registro.origen|capitalize }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="table-responsive bg-white rounded shadow-sm mb-3">
+    <table class="table align-middle mb-0">
+        <thead class="table-dark">
+            <tr>
+                <th>Código</th>
+                <th>Descripción</th>
+                <th class="text-center">Cant.</th>
+                <th class="text-end">Costo unit.</th>
+                <th class="text-end">Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for l in datos.detalles or datos['items'] or [] %}
+            <tr>
+                <td><code class="small">{{ l.codigo or "—" }}</code></td>
+                <td>{{ l.descripcion }}</td>
+                <td class="text-center">{{ l.cantidad }}</td>
+                <td class="text-end">${{ "%.2f"|format((l.costo_unitario or l.precio_unitario or 0)|float) }}</td>
+                <td class="text-end">${{ "%.2f"|format((l.total_linea or 0)|float) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-3">Sin detalle disponible.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if registro.estado == "importada" and registro.compra_id %}
+<a href="{{ url_for('purchases.purchase_detail', invoice_id=registro.compra_id) }}" class="btn btn-primary">
+    Ver compra #{{ registro.compra_id }}
+</a>
+{% elif registro.estado != "ignorada" %}
+<div class="card">
+    <div class="card-body d-flex flex-wrap gap-2 align-items-end">
+        <form method="POST" action="{{ url_for('purchases.purchase_mailbox_import', recibida_id=registro.id) }}"
+              class="d-flex gap-2 align-items-end flex-wrap">
+            <div>
+                <label class="form-label small mb-1">Bodega destino</label>
+                <select name="bodega" class="form-select form-select-sm">
+                    {% for clave, etq in ubicaciones %}<option value="{{ clave }}">{{ etq }}</option>{% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn btn-success">
+                <i class="bi bi-download me-1"></i>Importar como compra
+            </button>
+        </form>
+        <form method="POST" action="{{ url_for('purchases.purchase_mailbox_ignore', recibida_id=registro.id) }}"
+              class="ms-auto" onsubmit="return confirm('¿Ignorar esta factura?');">
+            <button type="submit" class="btn btn-outline-secondary">Ignorar</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}
