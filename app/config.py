@@ -60,6 +60,8 @@ class Config:
     AI_MODEL = os.getenv("AI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
     AI_MAX_TOKENS = int(os.getenv("AI_MAX_TOKENS", "700"))
     AI_LIMITE_DIARIO = int(os.getenv("AI_LIMITE_DIARIO", "60"))
+    AI_MODEL_VISION = os.getenv("AI_MODEL_VISION", os.getenv("AI_MODEL", "gpt-4o-mini")).strip() or "gpt-4o-mini"
+    AI_LIMITE_FOTOS = int(os.getenv("AI_LIMITE_FOTOS", "30"))
 
     # Datos de la empresa emisora. Se usan como valores por defecto en los
     # comprobantes y reportes; si existe configuracion SRI, esa tiene prioridad.

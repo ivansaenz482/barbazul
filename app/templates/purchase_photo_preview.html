@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}Revisar factura leída{% endblock %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <h2 class="mb-1"><i class="bi bi-clipboard-check me-2 text-primary"></i>Revisar factura leída por IA</h2>
+        <p class="text-muted mb-0">Corrige lo que haga falta. Nada se guarda hasta que confirmes.</p>
+    </div>
+    <div class="d-flex gap-2 align-items-center">
+        {% set conf = datos.confianza %}
+        <span class="badge {{ 'bg-success' if conf == 'alta' else ('bg-warning text-dark' if conf == 'media' else 'bg-danger') }}">
+            Confianza {{ conf }}
+        </span>
+        <a href="{{ url_for('purchases.purchase_photo') }}" class="btn btn-secondary">← Otra foto</a>
+    </div>
+</div>
+
+{% if datos.notas %}
+<div class="alert alert-light border small"><i class="bi bi-info-circle me-1"></i>{{ datos.notas }}</div>
+{% endif %}
+{% if aviso_iva %}
+<div class="alert alert-warning small">
+    <i class="bi bi-exclamation-triangle me-1"></i>
+    La IA indicó que los precios de la factura <strong>ya incluían IVA</strong>.
+    Se convirtieron a costo sin IVA. Revisa que el total coincida con el papel.
+</div>
+{% endif %}
+
+<form method="POST" action="{{ url_for('purchases.purchase_photo_confirm') }}" id="form-foto">
+    <input type="hidden" name="archivo" value="{{ archivo or '' }}">
+    <input type="hidden" name="total_leido" value="{{ datos.total }}">
+
+    <div class="card mb-3">
+        <div class="card-header bg-white fw-bold">Datos del proveedor y la factura</div>
+        <div class="card-body">
+            <div class="row g-2">
+                <div class="col-md-5">
+                    <label class="form-label small">Proveedor *</label>
+                    <input type="text" name="proveedor" class="form-control" value="{{ datos.proveedor }}" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small">RUC</label>
+                    <input type="text" name="ruc" class="form-control" value="{{ datos.ruc }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">N° factura</label>
+                    <input type="text" name="numero" class="form-control" value="{{ datos.numero }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Fecha *</label>
+                    <input type="date" name="fecha" class="form-control" value="{{ datos.fecha }}" required>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <span class="fw-bold">Productos</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="agregarFila()">+ Agregar línea</button>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table align-middle mb-0" id="tabla-items">
+                    <thead class="table-dark">
+                        <tr>
+                            <th style="width: 12%;">Código</th>
+                            <th>Descripción</th>
+                            <th style="width: 9%;">Cant.</th>
+                            <th style="width: 13%;">Costo unit.</th>
+                            <th style="width: 12%;" class="text-end">Subtotal</th>
+                            <th style="width: 40px;"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="items-body">
+                        {% for item in datos['items'] %}
+                        <tr>
+                            <td><input type="text" name="item_codigo[]" class="form-control form-control-sm" value="{{ item.codigo }}"></td>
+                            <td><input type="text" name="item_desc[]" class="form-control form-control-sm" value="{{ item.descripcion }}"></td>
+                            <td><input type="number" name="item_cantidad[]" class="form-control form-control-sm text-center item-cant" min="1" value="{{ item.cantidad }}"></td>
+                            <td><input type="number" step="0.01" name="item_costo[]" class="form-control form-control-sm text-end item-costo" min="0" value="{{ '%.2f'|format(item.precio_unitario) }}"></td>
+                            <td class="text-end item-sub">$0.00</td>
+                            <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="quitarFila(this)">✕</button></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-5">
+            <div class="card">
+                <div class="card-body">
+                    <label class="form-label small">Bodega destino del stock</label>
+                    <select name="bodega" class="form-select mb-3">
+                        {% for clave, etq in ubicaciones %}
+                        <option value="{{ clave }}">{{ etq }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-success w-100">
+                        <i class="bi bi-check2-circle me-1"></i>Guardar compra
+                    </button>
+                    <div class="form-text mt-2">
+                        Se sumará el stock y los productos nuevos quedarán con precio de venta pendiente.
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted">Subtotal (líneas)</span>
+                        <strong id="subtotal-label">$0.00</strong>
+                    </div>
+                    <div class="row g-2 align-items-end mb-2">
+                        <div class="col-6">
+                            <label class="form-label small">IVA %</label>
+                            <input type="number" step="0.01" min="0" max="50" name="iva_pct" id="iva-pct"
+                                   class="form-control form-control-sm" value="{{ '%.2f'|format(datos.iva_pct) }}">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small">IVA $</label>
+                            <input type="text" id="iva-label" class="form-control form-control-sm" value="$0.00" readonly>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="fw-bold">Total de la factura</span>
+                        <div class="input-group" style="max-width: 190px;">
+                            <span class="input-group-text">$</span>
+                            <input type="number" step="0.01" min="0" name="total" id="total-input"
+                                   class="form-control text-end fw-bold" value="{{ '%.2f'|format(datos.total) }}">
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between small mt-1">
+                        <span class="text-muted">Total leído en la foto: ${{ '%.2f'|format(datos.total) }}</span>
+                        <span id="diferencia" class="text-muted"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+<script>
+const cuerpo = document.getElementById('items-body');
+let totalManual = {{ 'true' if (datos.total - (datos.subtotal + datos.iva))|abs > 0.011 else 'false' }};
+
+function dinero(n) { return '$' + (Math.round(n * 100) / 100).toFixed(2); }
+
+function recalcular() {
+    let subtotal = 0;
+    cuerpo.querySelectorAll('tr').forEach(fila => {
+        const cant = parseInt(fila.querySelector('.item-cant').value) || 0;
+        const costo = Math.round((parseFloat(fila.querySelector('.item-costo').value) || 0) * 100);
+        const linea = cant * costo;
+        subtotal += linea;
+        fila.querySelector('.item-sub').textContent = dinero(linea / 100);
+    });
+    subtotal = subtotal / 100;
+    const pct = parseFloat(document.getElementById('iva-pct').value) || 0;
+    const iva = Math.round(subtotal * pct) / 100;
+    document.getElementById('subtotal-label').textContent = dinero(subtotal);
+    document.getElementById('iva-label').value = dinero(iva);
+    const totalInput = document.getElementById('total-input');
+    if (!totalManual) totalInput.value = (subtotal + iva).toFixed(2);
+    const total = parseFloat(totalInput.value) || 0;
+    const calculado = Math.round((subtotal + iva) * 100) / 100;
+    const dif = Math.round((total - calculado) * 100) / 100;
+    const lbl = document.getElementById('diferencia');
+    if (Math.abs(dif) < 0.01) {
+        lbl.className = 'text-success';
+        lbl.textContent = '✔ Coincide';
+    } else {
+        lbl.className = 'text-warning';
+        lbl.textContent = (dif > 0 ? 'Sobra ' : 'Falta ') + dinero(Math.abs(dif));
+    }
+}
+
+cuerpo.addEventListener('input', function (e) {
+    if (e.target.classList.contains('item-cant') || e.target.classList.contains('item-costo')) recalcular();
+});
+document.getElementById('iva-pct').addEventListener('input', function () { totalManual = false; recalcular(); });
+document.getElementById('total-input').addEventListener('input', function () { totalManual = true; recalcular(); });
+
+function agregarFila() {
+    const fila = cuerpo.rows[0].cloneNode(true);
+    fila.querySelectorAll('input').forEach(i => { i.value = i.classList.contains('item-cant') ? '1' : ''; });
+    fila.querySelector('.item-sub').textContent = '$0.00';
+    cuerpo.appendChild(fila);
+    recalcular();
+}
+function quitarFila(btn) {
+    if (cuerpo.rows.length <= 1) { alert('Debe quedar al menos una línea.'); return; }
+    btn.closest('tr').remove();
+    recalcular();
+}
+
+recalcular();
+</script>
+
+{% endblock %}

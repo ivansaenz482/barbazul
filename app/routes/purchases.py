@@ -1106,3 +1106,188 @@ def purchases_payments_list():
     suppliers = Supplier.query.order_by(Supplier.name).all()
     return render_template("purchases_pagos.html", pagos=pagos, suppliers=suppliers,
                            selected_supplier=supplier_id, selected_metodo=metodo, desde=desde, hasta=hasta)
+
+# =====================================================================
+# FACTURA DE COMPRA POR FOTO (IA de vision)
+# =====================================================================
+
+def _archivo_valido(filename):
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    return extension in ("png", "jpg", "jpeg", "webp", "pdf"), extension
+
+
+def _guardar_foto(archivo):
+    filename = secure_filename(archivo.filename or "factura.jpg")
+    valido, extension = _archivo_valido(filename)
+    if not valido:
+        return None, None, "Formato no permitido. Usa JPG, PNG, WEBP o PDF."
+    os.makedirs(current_app.config["UPLOAD_FOLDER"], exist_ok=True)
+    nombre = f"foto_{uuid.uuid4().hex}_{filename}"
+    ruta = os.path.join(current_app.config["UPLOAD_FOLDER"], nombre)
+    archivo.save(ruta)
+    return ruta, extension, None
+
+
+def _borrar_archivo(ruta):
+    try:
+        if ruta and os.path.isfile(ruta):
+            os.remove(ruta)
+    except OSError:
+        pass
+
+
+def _datos_desde_form():
+    """Reconstruye la factura con lo que el usuario editó en la vista previa."""
+    items = []
+    descripciones = request.form.getlist("item_desc[]")
+    codigos = request.form.getlist("item_codigo[]")
+    cantidades = request.form.getlist("item_cantidad[]")
+    costos = request.form.getlist("item_costo[]")
+
+    for desc, codigo, cantidad, costo in zip(descripciones, codigos, cantidades, costos):
+        desc = (desc or "").strip()
+        if not desc:
+            continue
+        try:
+            cant = max(1, int(float(cantidad or 1)))
+        except (TypeError, ValueError):
+            cant = 1
+        valor = parsear_monto(costo) or 0
+        items.append({
+            "codigo": (codigo or "").strip()[:50],
+            "descripcion": desc[:150],
+            "cantidad": cant,
+            "precio_unitario": como_float(valor),
+            "total_linea": como_float(redondear(valor * cant)),
+        })
+
+    subtotal = como_float(redondear(sum(i["total_linea"] for i in items)))
+    total = parsear_monto(request.form.get("total"))
+    total = como_float(total) if total is not None else 0.0
+    iva_pct = parsear_monto(request.form.get("iva_pct"), 0)
+    iva_pct = como_float(iva_pct) if iva_pct is not None else 0.0
+    if total <= 0:
+        total = como_float(redondear(subtotal * (1 + iva_pct / 100)))
+
+    return {
+        "proveedor": request.form.get("proveedor", "").strip()[:150],
+        "ruc": request.form.get("ruc", "").strip()[:20],
+        "numero": request.form.get("numero", "").strip()[:50],
+        "fecha": request.form.get("fecha", "").strip(),
+        "subtotal": subtotal,
+        "iva_pct": iva_pct,
+        "iva": como_float(redondear(max(0.0, total - subtotal))),
+        "total": total,
+        "archivo": request.form.get("archivo", "").strip() or None,
+        "items": items,
+        "confianza": "media",
+        "notas": "",
+        "precios_incluyen_iva": False,
+    }
+
+
+@purchases_bp.route("/foto", methods=["GET", "POST"])
+@login_required
+@role_required("administrador")
+def purchase_photo():
+    from app import ia_facturas
+    from app.audit import registrar as auditar
+    from app.models import AuditLog
+    from app.utils import fecha_local
+
+    if request.method == "GET":
+        return render_template("purchase_photo.html", ia_activa=ia_facturas.disponible())
+
+    archivo = request.files.get("foto")
+    if not archivo or not archivo.filename:
+        flash("Selecciona o toma una foto de la factura.", "danger")
+        return render_template("purchase_photo.html", ia_activa=ia_facturas.disponible())
+
+    if not ia_facturas.disponible():
+        flash("Falta configurar AI_API_KEY para leer la factura con IA. "
+              "Mientras tanto usa la importación XML del SRI o el ingreso manual.", "warning")
+        return render_template("purchase_photo.html", ia_activa=False)
+
+    limite = int(current_app.config.get("AI_LIMITE_FOTOS", 30))
+    inicio = datetime.combine(fecha_local(), datetime.min.time())
+    usadas = (AuditLog.query
+              .filter(AuditLog.accion == "ia_foto", AuditLog.created_at >= inicio)
+              .count())
+    if usadas >= limite:
+        flash("Llegaste al límite de lecturas por foto de hoy. Intenta mañana.", "warning")
+        return render_template("purchase_photo.html", ia_activa=True)
+
+    ruta, extension, error = _guardar_foto(archivo)
+    if error:
+        flash(error, "danger")
+        return render_template("purchase_photo.html", ia_activa=True)
+
+    try:
+        datos = ia_facturas.extraer(ruta, extension)
+    except ia_facturas.SinIA:
+        _borrar_archivo(ruta)
+        flash("Falta configurar AI_API_KEY.", "warning")
+        return render_template("purchase_photo.html", ia_activa=False)
+    except ia_facturas.LecturaFallida as fallo:
+        _borrar_archivo(ruta)
+        flash(str(fallo), "danger")
+        return render_template("purchase_photo.html", ia_activa=True)
+    except Exception as fallo:  # noqa: BLE001
+        _borrar_archivo(ruta)
+        current_app.logger.warning("Error leyendo factura por foto: %s", fallo)
+        flash("No se pudo leer la factura. Revisa la conexión e inténtalo de nuevo.", "danger")
+        return render_template("purchase_photo.html", ia_activa=True)
+
+    # Si la IA avisa que los precios ya incluyen IVA, se convierten a costo sin IVA
+    aviso_iva = False
+    if datos.get("precios_incluyen_iva") and datos.get("iva_pct", 0) > 0:
+        factor = 1 + datos["iva_pct"] / 100
+        for item in datos["items"]:
+            item["precio_unitario"] = como_float(redondear(item["precio_unitario"] / factor))
+            item["total_linea"] = como_float(redondear(item["precio_unitario"] * item["cantidad"]))
+        datos["subtotal"] = como_float(redondear(sum(i["total_linea"] for i in datos["items"])))
+        aviso_iva = True
+
+    auditar("ia_foto", detalle=f"Lectura de factura por foto ({datos.get('confianza', 'media')})",
+            entidad="compra")
+    return render_template(
+        "purchase_photo_preview.html", datos=datos, archivo=ruta,
+        archivo_nombre=os.path.basename(ruta), aviso_iva=aviso_iva,
+    )
+
+
+@purchases_bp.route("/foto/confirmar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def purchase_photo_confirm():
+    from app import ia_facturas
+
+    datos = _datos_desde_form()
+    bodega = request.form.get("bodega", "local")
+
+    archivo = datos.get("archivo")
+    if archivo:
+        carpeta = os.path.abspath(current_app.config["UPLOAD_FOLDER"])
+        if not os.path.abspath(archivo).startswith(carpeta) or not os.path.isfile(archivo):
+            datos["archivo"] = None
+
+    if not datos["items"]:
+        flash("Agrega al menos un producto.", "danger")
+        return render_template("purchase_photo_preview.html", datos=datos,
+                               archivo=datos.get("archivo"), archivo_nombre="",
+                               aviso_iva=False)
+
+    try:
+        factura = ia_facturas.crear_compra(datos, bodega, current_user.user_id)
+    except ValueError as error:
+        flash(str(error), "danger")
+        return render_template("purchase_photo_preview.html", datos=datos,
+                               archivo=datos.get("archivo"), archivo_nombre="",
+                               aviso_iva=False)
+
+    registrar("compra_foto_creada",
+              detalle=f"Compra #{factura.invoice_id} desde foto de factura",
+              entidad="compra", entidad_id=factura.invoice_id)
+    flash(f"Compra #{factura.invoice_id} creada desde la foto. Revisa que todo esté correcto "
+          f"y luego puedes imprimir etiquetas.", "success")
+    return redirect(url_for("purchases.purchase_detail", invoice_id=factura.invoice_id))

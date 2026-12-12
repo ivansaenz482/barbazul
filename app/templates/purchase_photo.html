@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Factura por foto{% endblock %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <h2 class="mb-1"><i class="bi bi-camera me-2 text-primary"></i>Factura de compra por foto</h2>
+        <p class="text-muted mb-0">Toma una foto de la factura del proveedor y la IA propone los datos; tú los revisas antes de guardar.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('purchases.purchase_sri_import') }}" class="btn btn-outline-dark">
+            <i class="bi bi-cloud-download me-1"></i>Importar XML SRI
+        </a>
+        <a href="{{ url_for('purchases.purchases_list') }}" class="btn btn-secondary">← Compras</a>
+    </div>
+</div>
+
+{% if not ia_activa %}
+<div class="alert alert-warning">
+    <i class="bi bi-exclamation-triangle me-1"></i>
+    Falta configurar la IA de lectura. Agrega <code>AI_API_KEY</code> en las variables de entorno
+    (Railway o tu <code>.env</code>) y reinicia el servicio.
+    Mientras tanto, usa la <strong>importación XML del SRI</strong> (más exacta) o el ingreso manual.
+</div>
+{% endif %}
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header bg-white fw-bold">Foto o archivo de la factura</div>
+            <div class="card-body">
+                <form method="POST" enctype="multipart/form-data">
+                    <div class="mb-3">
+                        <label class="form-label">Archivo *</label>
+                        <input type="file" name="foto" class="form-control" accept="image/*,application/pdf" required>
+                        <div class="form-text">JPG, PNG, WEBP o PDF. Si es foto, que se vea completa y derecha.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Bodega destino del stock</label>
+                        <select name="bodega" class="form-select">
+                            {% for clave, etq in ubicaciones %}
+                            <option value="{{ clave }}">{{ etq }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100" {% if not ia_activa %}disabled{% endif %}>
+                        <i class="bi bi-stars me-1"></i>Leer factura con IA
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header bg-white fw-bold">Consejos para que la IA lea bien</div>
+            <div class="card-body">
+                <ul class="mb-3">
+                    <li>Foto <strong>completa</strong>, sin cortar bordes ni el total.</li>
+                    <li>Con buena luz, sin sombras ni reflejos.</li>
+                    <li>Lo más <strong>recta</strong> posible (no inclinada).</li>
+                    <li>Que se lean el RUC del proveedor, el número y las líneas.</li>
+                    <li>Una factura por foto (no varias en la misma imagen).</li>
+                </ul>
+                <div class="alert alert-light border small mb-0">
+                    <i class="bi bi-shield-check me-1"></i>
+                    La IA solo <strong>propone</strong>: nada se guarda hasta que tú revises y confirmes.
+                    El texto de la factura se envía al proveedor de IA; no incluyas datos que no sean de la factura.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="alert alert-info mt-3 small mb-0">
+    <i class="bi bi-info-circle me-1"></i>
+    Si el proveedor te manda el <strong>XML</strong>, úsalo: es más rápido y exacto.
+    La foto es para facturas en papel o cuando no tienes el XML.
+</div>
+
+{% endblock %}
