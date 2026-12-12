@@ -274,9 +274,12 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo, o u
         if (d.modo === 'ia') {
             modo.className = 'ia-badge-modo ia';
             modo.textContent = 'IA conectada';
+            modo.title = 'IA conectada: MEGAN usa un modelo de lenguaje para responder.';
         } else {
             modo.className = 'ia-badge-modo local';
             modo.textContent = 'Modo local';
+            modo.title = 'Modo local: MEGAN responde con reglas y las respuestas que le enseñaste. '
+                + 'Para IA conversacional configura AI_API_KEY en el servidor.';
         }
         contador.textContent = (d.restantes ?? 0) + ' consulta(s) disponible(s) hoy';
     }).catch(function () {});
