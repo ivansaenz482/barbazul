@@ -5,6 +5,7 @@ from app.extensions import db
 from app.models import Product, Customer, Sale, SaleDetail, Branch
 from app.routes.sales import _validar_line_items, _ejecutar_entrega, _permite_venta_sin_stock, _avisar_stock_bajo
 from app.utils import generar_barcode_svg, role_required, perm_required
+from app.etiquetas import TAMANOS, TAMANO_DEFAULT, obtener_tamano, codigo_de, precio_de
 
 caja_bp = Blueprint("caja", __name__, url_prefix="/caja")
 
@@ -71,9 +72,12 @@ def _info_producto(product):
         "barcode": product.barcode or "",
         "name": product.name,
         "presentacion": product.presentacion or product.unit_measure or "unidad",
-        "sale_price": float(product.sale_price),
-        "price": float(product.sale_price),
-        "cost_price": float(product.cost_price),
+        "category": product.category.name if product.category else "",
+        "sale_price": float(product.sale_price or 0),
+        "price": float(product.sale_price or 0),
+        "price_credito": float(product.price_credito or product.sale_price or 0),
+        "price_mayorista": float(product.price_mayorista or product.sale_price or 0),
+        "cost_price": float(product.cost_price or 0),
         "current_stock": stock,
         "stock_local": product.current_stock or 0,
         "stock_matriz": product.stock_matriz or 0,
@@ -232,33 +236,47 @@ def caja_registrar():
 @role_required("administrador")
 def caja_etiquetas():
     productos = Product.query.filter_by(active=True).order_by(Product.name).all()
-    return render_template("caja_etiquetas.html", productos=productos)
+    return render_template(
+        "caja_etiquetas.html", productos=productos,
+        tamanos=TAMANOS, tamano_default=TAMANO_DEFAULT,
+    )
 
 
 @caja_bp.route("/etiquetas/imprimir")
 @login_required
 @role_required("administrador")
 def caja_etiquetas_imprimir():
+    tamano = obtener_tamano(request.args.get("size"))
+    mostrar_precio = request.args.get("precio", "1") != "0"
+    lista = request.args.get("lista", "contado")
+    alto_barras = 9 if tamano["alto"] <= 25 else 12
+
     items = []
     for item in request.args.get("items", "").split(","):
         item = item.strip()
         if not item or ":" not in item:
             continue
-        pid, qty = item.split(":")
+        pid, qty = item.split(":", 1)
         if not pid.isdigit():
             continue
         product = Product.query.get(int(pid))
         if not product:
             continue
         try:
-            qty = max(1, min(int(qty), 200))
+            qty = max(1, min(int(qty), 500))
         except ValueError:
             qty = 1
-        codigo = product.barcode or product.sku or str(product.product_id)
+        codigo = codigo_de(product)
         items.append({
             "product": product,
             "qty": qty,
             "codigo": codigo,
-            "svg": generar_barcode_svg(codigo, incluir_texto=False),
+            "precio": precio_de(product, lista),
+            "svg": generar_barcode_svg(codigo, incluir_texto=False, alto=alto_barras),
         })
-    return render_template("caja_etiquetas_print.html", items=items)
+    return render_template(
+        "etiquetas_print.html", items=items, tamano=tamano,
+        mostrar_precio=mostrar_precio, lista=lista,
+        total_etiquetas=sum(i["qty"] for i in items),
+        auto=request.args.get("auto", "1") != "0",
+    )

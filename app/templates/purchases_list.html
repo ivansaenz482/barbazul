@@ -68,6 +68,9 @@
                 <td class="text-end no-print">
                     <div class="btn-group btn-group-sm">
                         <a href="{{ url_for('purchases.purchase_detail', invoice_id=inv.invoice_id) }}" class="btn btn-outline-primary">Ver</a>
+                        <a href="{{ url_for('purchases.purchase_labels', invoice_id=inv.invoice_id) }}" class="btn btn-outline-success" title="Imprimir etiquetas">
+                            <i class="bi bi-tags"></i>
+                        </a>
                         <a href="{{ url_for('purchases.purchase_edit', invoice_id=inv.invoice_id) }}" class="btn btn-outline-warning">Editar</a>
                         <form method="POST" action="{{ url_for('purchases.purchase_delete', invoice_id=inv.invoice_id) }}" class="d-inline" onsubmit="return confirm('¿Eliminar la compra #{{ inv.invoice_id }}? El stock se revertirá.');">
                             <button type="submit" class="btn btn-outline-danger">Eliminar</button>

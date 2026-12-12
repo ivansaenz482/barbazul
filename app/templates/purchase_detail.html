@@ -6,6 +6,9 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h2>📥 Factura de Compra #{{ invoice.invoice_id }}</h2>
     <div class="d-flex gap-2">
+        <a href="{{ url_for('purchases.purchase_labels', invoice_id=invoice.invoice_id) }}" class="btn btn-primary btn-sm">
+            <i class="bi bi-tags me-1"></i>Etiquetas
+        </a>
         <a href="{{ url_for('purchases.purchase_edit', invoice_id=invoice.invoice_id) }}" class="btn btn-warning btn-sm">✏️ Editar</a>
         {% set wa_msg = "Factura de compra #" ~ invoice.invoice_id ~ " — " ~ invoice.supplier.name ~ "\nTotal: $" ~ "%.2f"|format(invoice.total_amount) ~ "\n\n" ~ request.url %}
         {{ wa_button(invoice.supplier.phone, wa_msg, "Enviar por WhatsApp") }}

@@ -1,0 +1,127 @@
+{% set compacto = tamano.alto <= 25 %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Etiquetas — {{ tamano.etiqueta }}</title>
+    <style>
+        :root { --w: {{ tamano.ancho }}mm; --h: {{ tamano.alto }}mm; }
+        @page { size: {{ tamano.ancho }}mm {{ tamano.alto }}mm; margin: 0; }
+        html, body { margin: 0; padding: 0; background: #fff; }
+        body {
+            font-family: "Arial", "Helvetica", sans-serif;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .etiqueta {
+            width: var(--w);
+            height: var(--h);
+            box-sizing: border-box;
+            padding: {{ '1.1mm 1.4mm' if compacto else '1.6mm 2mm' }};
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            overflow: hidden;
+            background: #fff;
+            page-break-after: always;
+            break-after: page;
+        }
+        .etiqueta:last-child { page-break-after: auto; break-after: auto; }
+        .nombre {
+            font-size: {{ '7pt' if compacto else '9pt' }};
+            font-weight: 700;
+            text-align: center;
+            line-height: 1.08;
+            width: 100%;
+            max-height: 2.3em;
+            overflow: hidden;
+        }
+        .barras { width: 100%; display: flex; justify-content: center; align-items: center; }
+        .barras svg { width: 100%; height: auto; max-height: {{ '10mm' if compacto else '16mm' }}; }
+        .pie {
+            width: 100%;
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 1mm;
+        }
+        .codigo { font-size: {{ '6pt' if compacto else '7.5pt' }}; letter-spacing: .4px; color: #111; }
+        .precio { font-size: {{ '10pt' if compacto else '13pt' }}; font-weight: 800; white-space: nowrap; }
+        .acciones {
+            position: sticky; top: 0; z-index: 10;
+            display: flex; align-items: center; gap: .6rem;
+            padding: .7rem 1rem; margin-bottom: 6mm;
+            background: #0b2b3d; color: #fff;
+        }
+        .acciones strong { font-size: .95rem; }
+        .acciones .btn {
+            border: 0; border-radius: 8px; padding: .45rem .9rem;
+            background: #14b8a6; color: #04212b; font-weight: 700; cursor: pointer;
+        }
+        .acciones .btn.sec { background: rgba(255,255,255,.14); color: #fff; }
+        @media screen {
+            body { background: #e9eef2; padding: 6mm; }
+            .etiqueta {
+                background: #fff;
+                border: 1px dashed #b9c4cf;
+                margin: 0 auto 4mm;
+                box-shadow: 0 3px 10px rgba(0,0,0,.08);
+            }
+        }
+        @media print {
+            .acciones { display: none !important; }
+            body { background: #fff; padding: 0; }
+            .etiqueta { border: 0; margin: 0; box-shadow: none; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="acciones no-print">
+    <strong>{{ total_etiquetas }} etiqueta(s)</strong>
+    <span class="opacity-75 small">{{ tamano.etiqueta }} · {{ lista|capitalize }}</span>
+    <span class="ms-auto"></span>
+    <button type="button" class="btn" onclick="window.print()">🖨️ Imprimir</button>
+    <button type="button" class="btn sec" onclick="window.close()">Cerrar</button>
+</div>
+
+{% if items %}
+    {% for item in items %}
+        {% for _ in range(item.qty) %}
+        <div class="etiqueta">
+            <div class="nombre">{{ item.product.name }}</div>
+            <div class="barras">
+                {% if item.svg %}
+                    {{ item.svg | safe }}
+                {% else %}
+                    <span class="codigo">{{ item.codigo }}</span>
+                {% endif %}
+            </div>
+            <div class="pie">
+                <span class="codigo">{{ item.codigo }}</span>
+                {% if mostrar_precio and item.precio > 0 %}
+                <span class="precio">${{ "%.2f"|format(item.precio) }}</span>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    {% endfor %}
+
+    {% if auto %}
+    <script>
+        window.addEventListener("load", function () {
+            setTimeout(function () { window.print(); }, 350);
+        });
+    </script>
+    {% endif %}
+{% else %}
+    <div style="padding: 20mm; text-align: center; color: #556;">
+        <h3>No hay etiquetas para imprimir</h3>
+        <p>Vuelve atrás y selecciona al menos un producto.</p>
+    </div>
+{% endif %}
+
+</body>
+</html>

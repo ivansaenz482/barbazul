@@ -14,6 +14,7 @@ from app.ocr_utils import extract_text, configure_tesseract, OCRNotAvailableErro
 from app.utils import role_required
 from app.audit import registrar
 from app.dinero import redondear, parsear_monto, como_float, iguales, a_decimal
+from app.etiquetas import TAMANOS, TAMANO_DEFAULT
 
 purchases_bp = Blueprint("purchases", __name__, url_prefix="/compras")
 
@@ -506,7 +507,7 @@ def purchase_new():
             db.session.commit()
 
             estado_txt = "Pendiente de pago" if invoice.status == "pendiente" else "Pagada"
-            flash(f"Factura de compra #{invoice.invoice_id} registrada ({estado_txt}, {payment_type}, vencimiento {due_date.strftime('%d/%m/%Y') if due_date else '—'}). Stock actualizado (bodega {bodega_destino}).", "success")
+            flash(f"Factura de compra #{invoice.invoice_id} registrada ({estado_txt}, {payment_type}, vencimiento {due_date.strftime('%d/%m/%Y') if due_date else '—'}). Stock actualizado (bodega {bodega_destino}). Ya puedes imprimir etiquetas con el botón «Etiquetas».", "success")
             registrar("compra_creada", detalle=f"Compra #{invoice.invoice_id} por ${float(invoice.total_amount or 0):.2f}", entidad="compra", entidad_id=invoice.invoice_id)
             if nuevos_creados:
                 flash(f"{nuevos_creados} producto(s) nuevo(s) se crearon SIN precio de venta. Asígnalo ahora.", "warning")
@@ -819,6 +820,30 @@ def purchase_detail(invoice_id):
     return render_template(
         "purchase_detail.html", invoice=invoice, origen_order=origen_order,
         pendientes_precio=_productos_precio_pendiente(invoice),
+    )
+
+
+@purchases_bp.route("/<int:invoice_id>/etiquetas")
+@login_required
+@role_required("administrador")
+def purchase_labels(invoice_id):
+    """Etiquetas de código de barras de lo que entró en la compra."""
+    invoice = PurchaseInvoice.query.get_or_404(invoice_id)
+
+    cantidades = {}
+    for detalle in invoice.details:
+        cantidades[detalle.product_id] = cantidades.get(detalle.product_id, 0) + (detalle.quantity or 0)
+
+    filas = []
+    for product_id, cantidad in cantidades.items():
+        product = Product.query.get(product_id)
+        if product:
+            filas.append({"product": product, "cantidad": cantidad})
+    filas.sort(key=lambda f: (f["product"].name or "").lower())
+
+    return render_template(
+        "purchase_labels.html", invoice=invoice, filas=filas,
+        tamanos=TAMANOS, tamano_default=TAMANO_DEFAULT,
     )
 
 

@@ -571,6 +571,12 @@ body {
     border-radius: 12px;
     overflow: hidden;
 }
+.table code {
+    color: #16303f;
+    background: rgba(20, 184, 166, 0.08);
+    border-radius: 4px;
+    padding: 0.1rem 0.35rem;
+}
 
 /* ============================================================
    Panel de totales de compra (subtotal / IVA / total)

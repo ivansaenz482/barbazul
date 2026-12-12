@@ -2,17 +2,109 @@
 {% block title %}Caja — Venta Rápida{% endblock %}
 {% block content %}
 
-<div class="d-flex justify-content-between align-items-center mb-3">
+<style>
+    .pos-shell { display: grid; grid-template-columns: minmax(0, 1fr) 410px; gap: 1rem; align-items: start; }
+    .pos-main { min-width: 0; }
+    .pos-side { position: sticky; top: 78px; display: flex; flex-direction: column; gap: .75rem; }
+
+    .pos-search-card { border: 1px solid #dbe6ec; border-radius: 14px; background: #fff; padding: .8rem; box-shadow: 0 4px 16px rgba(7,36,56,.06); }
+    .pos-search { display: flex; align-items: center; gap: .5rem; background: #f4f9fb; border: 1px solid #cfe3ea; border-radius: 12px; padding: .15rem .35rem .15rem .8rem; }
+    .pos-search i { font-size: 1.25rem; color: #0e7490; }
+    .pos-search input { border: 0; background: transparent; box-shadow: none !important; font-size: 1.08rem; padding: .7rem .2rem; }
+    .pos-search .kbd { font-size: .68rem; }
+
+    .pos-toolbar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .7rem 0 .55rem; }
+    .chip {
+        border: 1px solid #d8e3e9; background: #fff; color: #37505f; border-radius: 999px;
+        padding: .3rem .8rem; font-size: .8rem; font-weight: 600; cursor: pointer; transition: all .12s ease;
+    }
+    .chip:hover { border-color: #14b8a6; color: #0e7490; }
+    .chip.activo { background: linear-gradient(135deg, #0e7490, #14b8a6); border-color: #0e7490; color: #fff; }
+
+    .pos-grid {
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+        gap: .65rem; max-height: calc(100vh - 330px); overflow-y: auto; padding: .2rem .15rem .8rem;
+    }
+    .prod-card {
+        position: relative; text-align: left; background: #fff; border: 1px solid #e0e9ee;
+        border-radius: 12px; padding: .7rem .75rem; cursor: pointer; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+        display: flex; flex-direction: column; gap: .3rem; min-height: 104px;
+    }
+    .prod-card:hover { transform: translateY(-2px); border-color: #14b8a6; box-shadow: 0 10px 22px rgba(7,36,56,.12); }
+    .prod-card .n { font-weight: 700; font-size: .86rem; line-height: 1.2; color: #16303f; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .prod-card .p { font-weight: 800; font-size: 1.05rem; color: #0e7490; }
+    .prod-card .s { font-size: .7rem; color: #6b7c8c; }
+    .prod-card .stock { position: absolute; top: .5rem; right: .5rem; font-size: .66rem; }
+    .prod-card.agotado { opacity: .55; cursor: not-allowed; }
+    .prod-card .cat { font-size: .66rem; color: #8497a3; text-transform: uppercase; letter-spacing: .5px; }
+
+    .pos-card { background: #fff; border: 1px solid #dbe6ec; border-radius: 14px; box-shadow: 0 6px 20px rgba(7,36,56,.07); overflow: hidden; }
+    .pos-card-head { display: flex; align-items: center; justify-content: space-between; padding: .75rem 1rem; border-bottom: 1px solid #eef3f6; background: linear-gradient(90deg, rgba(34,211,238,.08), rgba(255,255,255,0)); }
+
+    .cart-list { max-height: 36vh; overflow-y: auto; }
+    .cart-line { display: flex; align-items: center; gap: .55rem; padding: .6rem .9rem; border-bottom: 1px solid #f0f4f7; }
+    .cart-line .info { flex: 1; min-width: 0; }
+    .cart-line .info .n { font-weight: 700; font-size: .84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cart-line .info .c { font-size: .7rem; color: #7b8b98; }
+    .cart-line .sub { font-weight: 700; font-size: .86rem; min-width: 58px; text-align: right; }
+    .qty-box { display: inline-flex; align-items: center; border: 1px solid #d8e3e9; border-radius: 8px; overflow: hidden; }
+    .qty-box button { border: 0; background: #f4f9fb; width: 24px; height: 26px; font-weight: 700; color: #0e7490; }
+    .qty-box input { width: 34px; border: 0; text-align: center; font-size: .8rem; font-weight: 600; padding: 0; }
+    .cart-empty { padding: 1.6rem 1rem; text-align: center; color: #8595a2; font-size: .85rem; }
+
+    .totales { padding: .7rem 1rem; background: #f7fbfc; border-top: 1px solid #eef3f6; }
+    .totales .fila { display: flex; justify-content: space-between; font-size: .82rem; color: #5d7280; }
+    .totales .total { display: flex; justify-content: space-between; align-items: baseline; margin-top: .2rem; }
+    .totales .total span:first-child { font-weight: 600; color: #37505f; }
+    .totales .total span:last-child { font-size: 1.9rem; font-weight: 800; color: #0b3a4f; letter-spacing: -0.5px; }
+
+    .pay-body { padding: .85rem 1rem 1rem; }
+    .metodos { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; }
+    .metodos button {
+        border: 1px solid #d8e3e9; background: #fff; border-radius: 9px; padding: .42rem .2rem;
+        font-size: .76rem; font-weight: 600; color: #4a6170;
+    }
+    .metodos button.activo { border-color: #14b8a6; background: rgba(20,184,166,.12); color: #0e7490; }
+    .quick-cash { display: flex; gap: .3rem; flex-wrap: wrap; margin-top: .4rem; }
+    .quick-cash button { border: 1px solid #d8e3e9; background: #fff; border-radius: 8px; font-size: .75rem; padding: .25rem .55rem; color: #37505f; }
+    .btn-cobrar { font-size: 1.02rem; padding: .7rem 1rem; font-weight: 700; }
+
+    @media (max-width: 1199.98px) {
+        .pos-shell { grid-template-columns: 1fr; }
+        .pos-side { position: static; }
+        .pos-grid { max-height: none; }
+        .cart-list { max-height: none; }
+        body { padding-bottom: 74px; }
+    }
+    .pos-mobile-bar {
+        display: none;
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 1040;
+        align-items: center; gap: .6rem;
+        padding: .55rem .8rem;
+        background: linear-gradient(95deg, #04121f, #0a2c42 55%, #0f4a63);
+        box-shadow: 0 -8px 22px rgba(4,18,31,.35);
+        color: #fff;
+    }
+    .pos-mobile-bar .info { line-height: 1.05; }
+    .pos-mobile-bar .info small { font-size: .68rem; color: rgba(255,255,255,.7); display: block; }
+    .pos-mobile-bar .info strong { font-size: 1.15rem; }
+    .pos-mobile-bar .btn { margin-left: auto; font-weight: 700; }
+    @media (max-width: 1199.98px) {
+        .pos-mobile-bar { display: flex; }
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <div>
         <h2 class="mb-1"><i class="bi bi-cash-coin me-2 text-success"></i>Caja — Venta Rápida</h2>
-        <p class="text-muted mb-0">Escanea el código de barras o escribe el producto (código / SKU / nombre).</p>
+        <p class="text-muted mb-0">Escanea, busca por nombre y cobra en segundos.</p>
     </div>
-    <div class="text-end d-flex align-items-center gap-2 justify-content-end">
+    <div class="d-flex align-items-center gap-2">
         {% if current_user.ve_todas_bodegas() %}
         <select onchange="location.search='?bodega='+this.value" class="form-select form-select-sm" style="width:auto;">
-                {% for clave, etq in ubicaciones %}
-                <option value="{{ clave }}" {% if bodega == clave %}selected{% endif %}>{{ etq }}</option>
-                {% endfor %}
+            {% for clave, etq in ubicaciones %}
+            <option value="{{ clave }}" {% if bodega == clave %}selected{% endif %}>{{ etq }}</option>
+            {% endfor %}
         </select>
         {% else %}
         <span class="badge bg-secondary">{{ current_user.bodega_label() }}</span>
@@ -21,171 +113,195 @@
     </div>
 </div>
 
-<div class="row g-4">
-    <!-- Columna izquierda: ingreso y carrito -->
-    <div class="col-lg-8">
-        <div class="card">
-            <div class="card-header bg-white py-3 position-relative">
-                <div class="d-flex align-items-center gap-2">
-                    {% if company_logo_url %}
-                    <img src="{{ company_logo_url }}" alt="Logo" style="height: 46px; width: auto; object-fit: contain;">
-                    {% endif %}
-                    <div class="input-group input-group-lg">
-                        <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
-                        <input type="text" id="busqueda-input" class="form-control form-control-lg"
-                               placeholder="Código de barras, SKU o nombre... (enter para agregar)"
-                               autocomplete="off" autofocus>
-                        <button class="btn btn-outline-secondary" type="button" onclick="limpiarCarrito()" title="Vaciar carrito">
-                            <i class="bi bi-trash"></i>
-                        </button>
-                    </div>
-                </div>
-                <div id="sugerencias" class="list-group position-absolute w-100 d-none" style="z-index: 1050;"></div>
+<div class="pos-shell">
+
+    <!-- ===================== CATÁLOGO ===================== -->
+    <div class="pos-main">
+        <div class="pos-search-card">
+            <div class="pos-search">
+                <i class="bi bi-upc-scan"></i>
+                <input type="text" id="busqueda-input" class="form-control"
+                       placeholder="Escanea el código de barras o busca por nombre / SKU..."
+                       autocomplete="off" autofocus>
+                <span class="badge bg-light text-secondary border kbd">F2</span>
             </div>
-            <div class="card-body p-0">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Producto</th>
-                            <th class="text-center" style="width: 90px;">Precio</th>
-                            <th class="text-center" style="width: 90px;">Cant.</th>
-                            <th class="text-center" style="width: 110px;">Subtotal</th>
-                            <th style="width: 40px;"></th>
-                        </tr>
-                    </thead>
-                    <tbody id="cart-body">
-                        <tr><td colspan="5" class="text-center text-muted py-4">Carrito vacío. Escanea o escribe un producto.</td></tr>
-                    </tbody>
-                </table>
+            <div class="pos-toolbar">
+                <button type="button" class="chip activo" data-cat="">Todos</button>
+                <div id="chips-categorias" class="d-flex flex-wrap gap-1"></div>
+                <div class="ms-auto d-flex align-items-center gap-1">
+                    <span class="small text-muted">Lista:</span>
+                    <select id="lista-precios" class="form-select form-select-sm" style="width:auto;">
+                        <option value="contado">Contado</option>
+                        <option value="credito">Crédito</option>
+                        <option value="mayorista">Mayorista</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="pos-grid" id="grid-productos"></div>
+        <div class="small text-muted px-1" id="grid-info"></div>
+
+        <div class="mt-4">
+            <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#ventas-hoy">
+                <i class="bi bi-clock-history me-1"></i>Ventas registradas hoy ({{ ventas_hoy|length }})
+            </button>
+            <div class="collapse mt-2" id="ventas-hoy">
+                <div class="table-responsive bg-white rounded shadow-sm">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>#</th>
+                                <th>Hora</th>
+                                <th>Cliente</th>
+                                <th>Documento</th>
+                                <th class="text-end">Total</th>
+                                <th>Estado</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for s in ventas_hoy %}
+                            <tr>
+                                <td>#{{ s.sale_id }}</td>
+                                <td>{{ s.sale_date.strftime("%H:%M") }}</td>
+                                <td>{{ s.customer.full_name }}</td>
+                                <td>{{ s.document_type_label() }}</td>
+                                <td class="text-end fw-bold">${{ "%.2f"|format(s.total_amount) }}</td>
+                                <td>
+                                    {% if s.status == 'pagado' %}<span class="badge bg-success">Cancelada</span>
+                                    {% elif s.status == 'vencido' %}<span class="badge bg-danger">Vencida</span>
+                                    {% else %}<span class="badge bg-warning text-dark">Pendiente</span>{% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-flex gap-1 justify-content-end">
+                                        <a href="{{ url_for('caja.caja_recibo', sale_id=s.sale_id) }}" target="_blank" class="btn btn-sm btn-outline-dark" title="Imprimir recibo"><i class="bi bi-printer"></i></a>
+                                        <a href="{{ url_for('sales.sale_detail', sale_id=s.sale_id) }}" class="btn btn-sm btn-outline-primary">Ver</a>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="7" class="text-center text-muted py-3">Aún no hay ventas registradas hoy.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- Columna derecha: cobro -->
-    <div class="col-lg-4">
-        <form method="POST" action="{{ url_for('caja.caja_registrar') }}" id="form-caja">
+    <!-- ===================== CARRITO Y COBRO ===================== -->
+    <aside class="pos-side">
+        <div class="pos-card">
+            <div class="pos-card-head">
+                <strong><i class="bi bi-basket2 me-1"></i>Carrito <span class="badge bg-secondary" id="cart-count">0</span></strong>
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="limpiarCarrito()" title="Vaciar carrito">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </div>
+            <div class="cart-list" id="cart-list">
+                <div class="cart-empty">Carrito vacío.<br>Escanea o toca un producto.</div>
+            </div>
+            <div class="totales">
+                <div class="fila"><span>Artículos</span><span id="sub-unidades">0</span></div>
+                <div class="total"><span>TOTAL</span><span id="total-label">$0.00</span></div>
+            </div>
+        </div>
+
+        <form method="POST" action="{{ url_for('caja.caja_registrar') }}" id="form-caja" class="pos-card">
             <input type="hidden" name="bodega" value="{{ bodega }}">
             <div id="cart-fields"></div>
-            <div class="card">
-                <div class="card-header bg-white"><h6 class="mb-0"><i class="bi bi-credit-card me-2 text-primary"></i>Cobro</h6></div>
-                <div class="card-body">
-                    <div class="mb-3">
-                        <label class="form-label">Cliente</label>
-                        <select name="customer_id" id="cliente-select" class="form-select">
-                            <option value="consumidor_final" selected>Consumidor Final</option>
-                            <option value="">Venta de mostrador</option>
-                            {% for c in clientes %}
-                            {% if c.full_name != 'Venta de Mostrador' and c.full_name != 'Consumidor Final' %}
-                            <option value="{{ c.customer_id }}">{{ c.full_name }}</option>
-                            {% endif %}
-                            {% endfor %}
+
+            <div class="pay-body">
+                <div class="mb-2">
+                    <label class="form-label small mb-1">Cliente</label>
+                    <select name="customer_id" id="cliente-select" class="form-select form-select-sm">
+                        <option value="consumidor_final" selected>Consumidor Final</option>
+                        <option value="">Venta de mostrador</option>
+                        {% for c in clientes %}
+                        {% if c.full_name != 'Venta de Mostrador' and c.full_name != 'Consumidor Final' %}
+                        <option value="{{ c.customer_id }}">{{ c.full_name }}</option>
+                        {% endif %}
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label small mb-1">Documento</label>
+                        <select name="document_type" class="form-select form-select-sm">
+                            <option value="nota_pedido">Nota de Pedido</option>
+                            <option value="nota_venta_autorizada" selected>Nota de Venta</option>
+                            <option value="factura">Factura</option>
                         </select>
                     </div>
-                    <div class="row g-2">
-                        <div class="col-6">
-                            <label class="form-label">Documento</label>
-                            <select name="document_type" class="form-select">
-                                <option value="nota_pedido">Nota de Pedido</option>
-                                <option value="nota_venta_autorizada" selected>Nota de Venta Autorizada</option>
-                                <option value="factura">Factura</option>
-                            </select>
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label">Tipo de pago</label>
-                            <select name="payment_type" id="payment-type" class="form-select" onchange="actualizarPago()">
-                                <option value="efectivo">Efectivo</option>
-                                <option value="credito">Crédito</option>
-                            </select>
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label">Forma de pago</label>
-                            <select name="payment_method" class="form-select">
-                                <option value="efectivo">Efectivo</option>
-                                <option value="cheque">Cheque</option>
-                                <option value="transferencia">Transferencia</option>
-                                <option value="tarjeta">Tarjeta</option>
-                                <option value="otro">Otro</option>
-                            </select>
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label">N° recibo</label>
-                            <input type="text" name="receipt_number" class="form-control" placeholder="Opcional">
-                        </div>
+                    <div class="col-6">
+                        <label class="form-label small mb-1">Tipo de pago</label>
+                        <select name="payment_type" id="payment-type" class="form-select form-select-sm" onchange="actualizarPago()">
+                            <option value="efectivo">Efectivo</option>
+                            <option value="credito">Crédito</option>
+                        </select>
                     </div>
-
-                    <div class="form-check mt-3">
-                        <input class="form-check-input" type="checkbox" name="marcar_pagada" id="marcar-pagada" checked onchange="actualizarPago()">
-                        <label class="form-check-label" for="marcar-pagada">Cobrar de inmediato</label>
-                        <div class="form-text">Desmárcalo si el pago queda fiado (se cobra después).</div>
-                    </div>
-
-                    <div id="recibido-field" class="mt-3">
-                        <label class="form-label">Recibido</label>
-                        <div class="input-group">
-                            <span class="input-group-text">$</span>
-                            <input type="number" step="0.01" min="0" id="recibido-input" class="form-control form-control-lg" value="" oninput="actualizarPago()">
-                        </div>
-                        <div class="d-flex justify-content-between mt-2">
-                            <span class="text-muted">Total:</span>
-                            <span class="fw-bold fs-5" id="total-label">$0.00</span>
-                        </div>
-                        <div class="d-flex justify-content-between">
-                            <span class="text-muted">Vuelto:</span>
-                            <span class="fw-bold fs-5 text-success" id="vuelto-label">$0.00</span>
-                        </div>
-                    </div>
-
-                    <button type="submit" class="btn btn-success btn-lg w-100 mt-3" id="btn-registrar"><i class="bi bi-check-lg me-1"></i>Registrar venta</button>
                 </div>
+
+                <div class="mt-2">
+                    <label class="form-label small mb-1">Forma de pago</label>
+                    <div class="metodos" id="metodos">
+                        <button type="button" class="activo" data-metodo="efectivo"><i class="bi bi-cash"></i> Efectivo</button>
+                        <button type="button" data-metodo="tarjeta"><i class="bi bi-credit-card"></i> Tarjeta</button>
+                        <button type="button" data-metodo="transferencia"><i class="bi bi-bank"></i> Transf.</button>
+                    </div>
+                    <select name="payment_method" id="payment-method" class="d-none">
+                        <option value="efectivo">Efectivo</option>
+                        <option value="cheque">Cheque</option>
+                        <option value="transferencia">Transferencia</option>
+                        <option value="tarjeta">Tarjeta</option>
+                        <option value="otro">Otro</option>
+                    </select>
+                </div>
+
+                <div class="form-check form-switch mt-2">
+                    <input class="form-check-input" type="checkbox" name="marcar_pagada" id="marcar-pagada" checked onchange="actualizarPago()">
+                    <label class="form-check-label small" for="marcar-pagada">Cobrar de inmediato</label>
+                </div>
+
+                <div id="recibido-field" class="mt-2">
+                    <label class="form-label small mb-1">Recibido</label>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">$</span>
+                        <input type="number" step="0.01" min="0" id="recibido-input" class="form-control" value="" oninput="actualizarPago()">
+                    </div>
+                    <div class="quick-cash">
+                        <button type="button" onclick="ponerRecibido('exacto')">Exacto</button>
+                        <button type="button" onclick="ponerRecibido(5)">$5</button>
+                        <button type="button" onclick="ponerRecibido(10)">$10</button>
+                        <button type="button" onclick="ponerRecibido(20)">$20</button>
+                        <button type="button" onclick="ponerRecibido(50)">$50</button>
+                    </div>
+                    <div class="d-flex justify-content-between mt-2 small">
+                        <span class="text-muted">Vuelto</span>
+                        <strong id="vuelto-label" class="text-success">$0.00</strong>
+                    </div>
+                </div>
+
+                <input type="hidden" name="receipt_number" value="">
+                <button type="submit" class="btn btn-success w-100 mt-3 btn-cobrar" id="btn-registrar">
+                    <i class="bi bi-check2-circle me-1"></i>Cobrar <span id="btn-total">$0.00</span>
+                    <span class="badge bg-dark bg-opacity-25 ms-1">F4</span>
+                </button>
             </div>
         </form>
-    </div>
+    </aside>
 </div>
 
-<!-- Ventas de hoy -->
-<div class="card mt-4">
-    <div class="card-header bg-white"><h6 class="mb-0"><i class="bi bi-clock-history me-2 text-primary"></i>Ventas registradas hoy</h6></div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th>#</th>
-                        <th>Hora</th>
-                        <th>Cliente</th>
-                        <th>Documento</th>
-                        <th class="text-end">Total</th>
-                        <th>Estado</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for s in ventas_hoy %}
-                    <tr>
-                        <td>#{{ s.sale_id }}</td>
-                        <td>{{ s.sale_date.strftime("%H:%M") }}</td>
-                        <td>{{ s.customer.full_name }}</td>
-                        <td>{{ s.document_type_label() }}</td>
-                        <td class="text-end fw-bold">${{ "%.2f"|format(s.total_amount) }}</td>
-                        <td>
-                            {% if s.status == 'pagado' %}<span class="badge bg-success">Cancelada</span>
-                            {% elif s.status == 'vencido' %}<span class="badge bg-danger">Vencida</span>
-                            {% else %}<span class="badge bg-warning text-dark">Pendiente</span>{% endif %}
-                        </td>
-                        <td>
-                            <div class="d-flex gap-1 justify-content-end">
-                                <a href="{{ url_for('caja.caja_recibo', sale_id=s.sale_id) }}" target="_blank" class="btn btn-sm btn-outline-dark" title="Imprimir recibo"><i class="bi bi-printer"></i></a>
-                                <a href="{{ url_for('sales.sale_detail', sale_id=s.sale_id) }}" class="btn btn-sm btn-outline-primary">Ver</a>
-                            </div>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr><td colspan="7" class="text-center text-muted py-3">Aún no hay ventas registradas hoy.</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+<div class="pos-mobile-bar d-xl-none">
+    <div class="info">
+        <small>Carrito (<span id="bar-items">0</span>)</small>
+        <strong id="bar-total">$0.00</strong>
     </div>
+    <button type="button" class="btn btn-success" onclick="irACobrar()">
+        Cobrar <i class="bi bi-arrow-down-circle ms-1"></i>
+    </button>
 </div>
 
 <!-- Diálogo: ¿imprimir recibo? -->
@@ -210,206 +326,253 @@
 <script>
 const PRODUCTOS = {{ productos|tojson }};
 let CART = [];
+let CATEGORIA = "";
+let LISTA = "contado";
 
-function formatear(n) {
-    return '$' + n.toFixed(2);
+const $ = (id) => document.getElementById(id);
+const money = (n) => '$' + (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
+
+function precioLista(p) {
+    if (LISTA === 'credito' && p.price_credito) return Number(p.price_credito);
+    if (LISTA === 'mayorista' && p.price_mayorista) return Number(p.price_mayorista);
+    return Number(p.sale_price || 0);
 }
 
-function buscarProducto(texto) {
-    texto = String(texto).trim();
-    if (!texto) return null;
-    const t = texto.toLowerCase();
-    let p = PRODUCTOS.find(x => x.barcode && x.barcode === texto);
-    if (!p) p = PRODUCTOS.find(x => x.sku && x.sku.toLowerCase() === t);
-    if (!p && /^\d+$/.test(texto)) p = PRODUCTOS.find(x => x.product_id === Number(texto));
-    return p || null;
+function totalCarrito() {
+    return CART.reduce((s, c) => s + Math.round(c.price * 100) * c.qty, 0) / 100;
+}
+function unidades() { return CART.reduce((s, c) => s + c.qty, 0); }
+
+/* ---------------- Catálogo ---------------- */
+function pintarCategorias() {
+    const cats = [...new Set(PRODUCTOS.map(p => p.category).filter(Boolean))].sort();
+    $('chips-categorias').innerHTML = cats.map(c =>
+        `<button type="button" class="chip" data-cat="${c.replace(/"/g, '&quot;')}">${c}</button>`).join('');
+    document.querySelectorAll('.chip[data-cat]').forEach(b => {
+        b.addEventListener('click', () => {
+            CATEGORIA = b.dataset.cat;
+            document.querySelectorAll('.chip').forEach(x => x.classList.toggle('activo', x === b));
+            pintarGrid();
+        });
+    });
 }
 
-function buscarPorNombre(texto) {
-    const t = String(texto).trim().toLowerCase();
-    if (!t) return [];
-    return PRODUCTOS.filter(x => x.name.toLowerCase().includes(t) ||
-                                (x.sku && x.sku.toLowerCase().includes(t)) ||
-                                (x.barcode && x.barcode.includes(t)));
+function pintarGrid() {
+    const t = ($('busqueda-input').value || '').trim().toLowerCase();
+    let lista = PRODUCTOS.filter(p => {
+        if (CATEGORIA && p.category !== CATEGORIA) return false;
+        if (!t) return true;
+        return p.name.toLowerCase().includes(t) || (p.sku || '').toLowerCase().includes(t) || (p.barcode || '').includes(t);
+    });
+    const total = lista.length;
+    const visibles = lista.slice(0, 60);
+    $('grid-productos').innerHTML = visibles.map(p => {
+        const agotado = p.current_stock <= 0;
+        return `<button type="button" class="prod-card ${agotado ? 'agotado' : ''}" data-id="${p.product_id}" ${agotado ? 'disabled' : ''}>
+            <span class="badge ${agotado ? 'bg-danger' : 'bg-success'} stock">${agotado ? 'Agotado' : p.current_stock + ' disp.'}</span>
+            ${p.category ? `<span class="cat">${p.category}</span>` : ''}
+            <span class="n">${p.name}</span>
+            <span class="p">${money(precioLista(p))}</span>
+            <span class="s">${p.presentacion || ''}${p.barcode ? ' · ' + p.barcode : ''}</span>
+        </button>`;
+    }).join('');
+    document.querySelectorAll('.prod-card:not(.agotado)').forEach(b => {
+        b.addEventListener('click', () => {
+            const p = PRODUCTOS.find(x => x.product_id === Number(b.dataset.id));
+            if (p) agregar(p);
+        });
+    });
+    $('grid-info').textContent = total > visibles.length
+        ? `Mostrando ${visibles.length} de ${total}. Escribe para buscar más.`
+        : `${total} producto(s).`;
 }
 
-function agregarAlCarrito(producto, qty) {
-    qty = parseInt(qty) || 1;
-    if (qty <= 0) return;
-    if (producto.current_stock <= 0) {
-        alert(`'${producto.name}' no tiene stock disponible.`);
-        return;
-    }
-    const existente = CART.find(c => c.product_id === producto.product_id);
-    if (existente) {
-        existente.qty = Math.min(existente.qty + qty, producto.current_stock);
+/* ---------------- Carrito ---------------- */
+function agregar(p) {
+    const stock = Number(p.current_stock) || 0;
+    if (stock <= 0) return;
+    const precio = precioLista(p);
+    if (precio <= 0) { alert(`'${p.name}' no tiene precio de venta. Asígnalo en Productos.`); return; }
+    const item = CART.find(c => c.product_id === p.product_id);
+    if (item) {
+        if (item.qty >= stock) { alert('No hay más stock disponible.'); return; }
+        item.qty += 1;
     } else {
-        const item = {...producto, qty: Math.min(qty, producto.current_stock)};
-        item.price = item.price != null ? item.price : item.sale_price;
-        CART.push(item);
+        CART.push({ ...p, qty: 1, price: precio });
     }
-    renderCarrito();
+    pintarCarrito();
 }
 
-function renderCarrito() {
-    const tbody = document.getElementById('cart-body');
-    const fields = document.getElementById('cart-fields');
-    const input = document.getElementById('busqueda-input');
-
-    if (CART.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Carrito vacío. Escanea o escribe un producto.</td></tr>';
-        fields.innerHTML = '';
+function pintarCarrito() {
+    const cont = $('cart-list');
+    if (!CART.length) {
+        cont.innerHTML = '<div class="cart-empty">Carrito vacío.<br>Escanea o toca un producto.</div>';
     } else {
-        tbody.innerHTML = CART.map((c, i) => `
-            <tr>
-                <td>
-                    <div class="d-flex align-items-center gap-2">
-                        ${c.image_url ? `<img src="${c.image_url}" alt="" style="width: 34px; height: 34px; object-fit: cover;" class="rounded border flex-shrink-0">` : ''}
-                        <div>
-                            <div class="fw-bold">${c.name}</div>
-                            <small class="text-muted">${c.presentacion}${c.barcode ? ' · ' + c.barcode : ''}${c.sku ? ' · ' + c.sku : ''}</small>
-                        </div>
-                    </div>
-                </td>
-                <td class="text-center"><input type="number" step="0.01" min="0" value="${c.price.toFixed(2)}" class="form-control form-control-sm text-end price-input" onchange="cambiarPrecio(${i}, this)"></td>
-                <td class="text-center"><input type="number" min="1" value="${c.qty}" max="${c.current_stock}" class="form-control form-control-sm text-center qty-input" onchange="cambiarCantidad(${i}, this)"></td>
-                <td class="text-center fw-bold">${formatear(c.price * c.qty)}</td>
-                <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger" onclick="eliminarItem(${i})">✕</button></td>
-            </tr>`).join('');
-
-        fields.innerHTML = CART.map(c =>
-            `<input type="hidden" name="product_id[]" value="${c.product_id}">
-             <input type="hidden" name="quantity[]" value="${c.qty}">
-             <input type="hidden" name="unit_price[]" value="${c.price.toFixed(2)}">`).join('');
+        cont.innerHTML = CART.map((c, i) => `
+            <div class="cart-line">
+                <div class="info">
+                    <div class="n">${c.name}</div>
+                    <div class="c">${money(c.price)} c/u ${c.barcode ? '· ' + c.barcode : ''}</div>
+                </div>
+                <div class="qty-box">
+                    <button type="button" onclick="cambiarCantidad(${i}, -1)">−</button>
+                    <input type="number" min="1" max="${c.current_stock}" value="${c.qty}"
+                           onchange="setCantidad(${i}, this.value)">
+                    <button type="button" onclick="cambiarCantidad(${i}, 1)">+</button>
+                </div>
+                <div class="sub">${money(c.price * c.qty)}</div>
+                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="eliminarItem(${i})">✕</button>
+            </div>`).join('');
     }
-
-    const total = CART.reduce((s, c) => s + c.price * c.qty, 0);
-    document.getElementById('total-label').textContent = formatear(total);
+    const t = totalCarrito();
+    $('cart-count').textContent = CART.length;
+    $('sub-unidades').textContent = unidades() + ' und.';
+    $('total-label').textContent = money(t);
+    $('btn-total').textContent = money(t);
+    if ($('bar-items')) $('bar-items').textContent = CART.length;
+    if ($('bar-total')) $('bar-total').textContent = money(t);
     actualizarPago();
-    input.focus();
 }
 
-function cambiarPrecio(idx, el) {
-    CART[idx].price = Math.max(0, parseFloat(el.value) || 0);
-    renderCarrito();
+function irACobrar() {
+    if (!CART.length) { alert('Agrega al menos un producto.'); input.focus(); return; }
+    const side = document.querySelector('.pos-side');
+    side.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => $('btn-registrar').focus({ preventScroll: true }), 350);
 }
-function cambiarCantidad(idx, el) {
-    CART[idx].qty = Math.min(Math.max(1, parseInt(el.value) || 1), CART[idx].current_stock);
-    renderCarrito();
+
+function cambiarCantidad(i, delta) {
+    const c = CART[i];
+    const nueva = Math.min(Math.max(1, c.qty + delta), c.current_stock || 1);
+    if (nueva === c.qty && delta > 0) { alert('No hay más stock disponible.'); return; }
+    c.qty = nueva;
+    pintarCarrito();
 }
-function eliminarItem(idx) {
-    CART.splice(idx, 1);
-    renderCarrito();
+function setCantidad(i, valor) {
+    const c = CART[i];
+    let q = parseInt(valor) || 1;
+    q = Math.min(Math.max(1, q), c.current_stock || 1);
+    c.qty = q;
+    pintarCarrito();
 }
+function eliminarItem(i) { CART.splice(i, 1); pintarCarrito(); }
 function limpiarCarrito() {
     if (CART.length && !confirm('¿Vaciar el carrito?')) return;
     CART = [];
-    renderCarrito();
+    pintarCarrito();
 }
 
+/* ---------------- Pago ---------------- */
 function actualizarPago() {
-    const total = CART.reduce((s, c) => s + c.price * c.qty, 0);
-    const esEfectivo = document.getElementById('payment-type').value === 'efectivo';
-    const cobraAhora = document.getElementById('marcar-pagada').checked;
-    const recibidoField = document.getElementById('recibido-field');
-    const recibido = parseFloat(document.getElementById('recibido-input').value) || 0;
+    const total = totalCarrito();
+    const esEfectivo = $('payment-type').value === 'efectivo';
+    const cobraAhora = $('marcar-pagada').checked;
+    const verRecibido = esEfectivo && cobraAhora;
+    $('recibido-field').style.display = verRecibido ? '' : 'none';
 
-    recibidoField.style.display = (esEfectivo && cobraAhora) ? '' : 'none';
-    if (esEfectivo && cobraAhora) {
-        const vuelto = recibido - total;
-        document.getElementById('vuelto-label').textContent = formatear(vuelto > 0 ? vuelto : 0);
-        if (recibido > 0 && recibido < total) {
-            document.getElementById('vuelto-label').classList.add('text-danger');
-            document.getElementById('vuelto-label').classList.remove('text-success');
-        } else {
-            document.getElementById('vuelto-label').classList.remove('text-danger');
-            document.getElementById('vuelto-label').classList.add('text-success');
-        }
+    if (verRecibido) {
+        const recibido = parseFloat($('recibido-input').value) || 0;
+        const vuelto = Math.max(0, Math.round((recibido - total) * 100) / 100);
+        $('vuelto-label').textContent = money(vuelto);
+        const falta = recibido > 0 && recibido < total;
+        $('vuelto-label').className = falta ? 'text-danger fw-bold' : 'text-success';
+        if (falta) $('vuelto-label').textContent = 'Falta ' + money(total - recibido);
     }
 }
 
-// Ingreso por teclado / lector de barras
-const input = document.getElementById('busqueda-input');
-const sugerencias = document.getElementById('sugerencias');
-
-function limpiarSugerencias() {
-    sugerencias.classList.add('d-none');
-    sugerencias.innerHTML = '';
+function ponerRecibido(valor) {
+    const total = totalCarrito();
+    $('recibido-input').value = valor === 'exacto' ? total.toFixed(2) : Number(valor).toFixed(2);
+    actualizarPago();
 }
 
-function mostrarSugerencias(lista) {
-    if (!lista.length) { limpiarSugerencias(); return; }
-    sugerencias.innerHTML = lista.map(p =>
-        `<button type="button" class="list-group-item list-group-item-action" onclick="agregarDesdeSugerencia(${p.product_id})">
-            <div class="d-flex align-items-center gap-2">
-                ${p.image_url ? `<img src="${p.image_url}" alt="" style="width: 30px; height: 30px; object-fit: cover;" class="rounded border flex-shrink-0">` : ''}
-                <span>
-                    <strong>${p.name}</strong> <span class="badge bg-secondary">${p.presentacion}</span>
-                    <span class="text-muted">· ${formatear(p.sale_price)} · Stock ${p.current_stock}</span>
-                </span>
-            </div>
-        </button>`).join('');
-    sugerencias.classList.remove('d-none');
-}
-
-function agregarDesdeSugerencia(product_id) {
-    const p = PRODUCTOS.find(x => x.product_id === product_id);
-    if (p) { agregarAlCarrito(p, 1); }
-    input.value = '';
-    limpiarSugerencias();
-}
-
-input.addEventListener('input', () => {
-    const texto = input.value;
-    if (texto.length < 2) { limpiarSugerencias(); return; }
-    if (buscarProducto(texto)) { limpiarSugerencias(); return; }
-    mostrarSugerencias(buscarPorNombre(texto));
+document.querySelectorAll('#metodos button').forEach(b => {
+    b.addEventListener('click', () => {
+        document.querySelectorAll('#metodos button').forEach(x => x.classList.remove('activo'));
+        b.classList.add('activo');
+        $('payment-method').value = b.dataset.metodo;
+        if (b.dataset.metodo !== 'efectivo') {
+            $('marcar-pagada').checked = true;
+            $('payment-type').value = 'efectivo';
+        }
+        actualizarPago();
+    });
 });
 
+/* ---------------- Buscador ---------------- */
+const input = $('busqueda-input');
+input.addEventListener('input', pintarGrid);
 input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-        e.preventDefault();
-        const texto = input.value;
-        const exacto = buscarProducto(texto);
-        if (exacto) {
-            agregarAlCarrito(exacto, 1);
-            input.value = '';
-            limpiarSugerencias();
-            return;
-        }
-        const coincidencias = buscarPorNombre(texto);
-        if (coincidencias.length === 1) {
-            agregarAlCarrito(coincidencias[0], 1);
-            input.value = '';
-            limpiarSugerencias();
-        } else if (coincidencias.length > 1) {
-            mostrarSugerencias(coincidencias);
-        } else if (texto) {
-            alert('Producto no encontrado: ' + texto);
-        }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const texto = input.value.trim();
+    if (!texto) return;
+    const exacto = PRODUCTOS.find(p => p.barcode === texto) ||
+                   PRODUCTOS.find(p => (p.sku || '').toLowerCase() === texto.toLowerCase()) ||
+                   ( /^\d+$/.test(texto) ? PRODUCTOS.find(p => p.product_id === Number(texto)) : null );
+    if (exacto) {
+        agregar(exacto);
+        input.value = '';
+        pintarGrid();
+        return;
+    }
+    const coincidencias = PRODUCTOS.filter(p => p.name.toLowerCase().includes(texto.toLowerCase()));
+    if (coincidencias.length === 1) {
+        agregar(coincidencias[0]);
+        input.value = '';
+        pintarGrid();
+    } else if (!coincidencias.length) {
+        alert('Producto no encontrado: ' + texto);
     }
 });
 
-document.addEventListener('click', (e) => {
-    if (!sugerencias.contains(e.target) && e.target !== input) limpiarSugerencias();
+$('lista-precios').addEventListener('change', function () { LISTA = this.value; pintarGrid(); });
+
+/* ---------------- Atajos ---------------- */
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'F2') { e.preventDefault(); input.focus(); input.select(); }
+    if (e.key === 'F4') { e.preventDefault(); $('btn-registrar').click(); }
 });
 
-// Preguntar si se imprime el recibo tras registrar una venta
+/* ---------------- Enviar ---------------- */
+$('form-caja').addEventListener('submit', (e) => {
+    if (!CART.length) {
+        e.preventDefault();
+        alert('Agrega al menos un producto.');
+        input.focus();
+        return;
+    }
+    if (CART.some(c => c.price <= 0)) {
+        e.preventDefault();
+        alert('Hay un producto con precio 0. Corrige el precio antes de cobrar.');
+        return;
+    }
+    $('cart-fields').innerHTML = CART.map(c =>
+        `<input type="hidden" name="product_id[]" value="${c.product_id}">
+         <input type="hidden" name="quantity[]" value="${c.qty}">
+         <input type="hidden" name="unit_price[]" value="${Number(c.price).toFixed(2)}">`).join('');
+    $('btn-registrar').disabled = true;
+});
+
+/* ---------------- Recibo ---------------- */
 const ULTIMA_VENTA = {{ ultima_venta_id or 'null' }};
 if (ULTIMA_VENTA) {
-    const modal = new bootstrap.Modal(document.getElementById('modal-imprimir'));
-    document.getElementById('imprimir-venta').textContent = ULTIMA_VENTA;
-    document.getElementById('btn-imprimir').addEventListener('click', () => {
+    const modal = new bootstrap.Modal($('modal-imprimir'));
+    $('imprimir-venta').textContent = ULTIMA_VENTA;
+    $('btn-imprimir').addEventListener('click', () => {
         const url = "{{ url_for('caja.caja_recibo', sale_id=999999) }}".replace('999999', ULTIMA_VENTA);
         window.open(url, '_blank');
         modal.hide();
     });
-    document.getElementById('btn-no-imprimir').addEventListener('click', () => modal.hide());
+    $('btn-no-imprimir').addEventListener('click', () => modal.hide());
     modal.show();
     history.replaceState(null, '', window.location.pathname);
 }
 
-renderCarrito();
+pintarCategorias();
+pintarGrid();
+pintarCarrito();
+input.focus();
 </script>
 
 {% endblock %}

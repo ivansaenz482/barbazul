@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Etiquetas de compra #{{ invoice.invoice_id }}{% endblock %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <h2 class="mb-1"><i class="bi bi-tags me-2 text-primary"></i>Etiquetas de la compra #{{ invoice.invoice_id }}</h2>
+        <p class="text-muted mb-0">
+            {{ invoice.supplier.name }} · {{ invoice.invoice_date.strftime("%d/%m/%Y") }}
+            {% if invoice.invoice_number %} · Factura {{ invoice.invoice_number }}{% endif %}
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('purchases.purchase_detail', invoice_id=invoice.invoice_id) }}" class="btn btn-secondary">
+            ← Volver a la compra
+        </a>
+    </div>
+</div>
+
+<div class="alert alert-info py-2 small">
+    <i class="bi bi-info-circle me-1"></i>
+    Por defecto se imprime <strong>una etiqueta por unidad comprada</strong> (si entraron 10, salen 10).
+    Puedes ajustar la cantidad, imprimir una sola por producto o cambiar el tamaño de la etiqueta.
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small">Tamaño de etiqueta</label>
+                <select id="opt-size" class="form-select form-select-sm">
+                    {% for clave, t in tamanos.items() %}
+                    <option value="{{ clave }}" {% if clave == tamano_default %}selected{% endif %}>{{ t.etiqueta }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">Lista de precio</label>
+                <select id="opt-lista" class="form-select form-select-sm">
+                    <option value="contado">Contado</option>
+                    <option value="credito">Crédito</option>
+                    <option value="mayorista">Mayorista</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="opt-precio" checked>
+                    <label class="form-check-label small" for="opt-precio">Imprimir precio</label>
+                </div>
+                <div class="form-text">Los productos sin precio salen sin valor.</div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">Modo rápido</label>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm w-100" onclick="modo('unidad')">Por unidad</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm w-100" onclick="modo('producto')">1 por producto</button>
+                </div>
+            </div>
+        </div>
+        <div class="form-text mt-2">
+            <i class="bi bi-printer me-1"></i>
+            En el diálogo de impresión elige la <strong>Zebra ZD220</strong>, papel del mismo tamaño y escala
+            <strong>100 %</strong>.
+        </div>
+    </div>
+</div>
+
+<div class="table-responsive bg-white rounded shadow-sm">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-dark">
+            <tr>
+                <th style="width: 44px;"></th>
+                <th>Producto</th>
+                <th>Código de barras</th>
+                <th class="text-end">Precio venta</th>
+                <th class="text-center">Comprado</th>
+                <th style="width: 120px;">Etiquetas</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for f in filas %}
+            <tr>
+                <td><input type="checkbox" class="form-check-input etiqueta-check" value="{{ f.product.product_id }}"
+                           data-cantidad="{{ f.cantidad }}" checked></td>
+                <td>
+                    <div class="fw-semibold">{{ f.product.name }}</div>
+                    <div class="small text-muted">{{ f.product.presentacion or "—" }}{% if f.product.sku %} · {{ f.product.sku }}{% endif %}</div>
+                </td>
+                <td><code class="small">{{ f.product.barcode or f.product.sku or ("PROD-" ~ f.product.product_id) }}</code></td>
+                <td class="text-end">
+                    {% if f.product.sale_price and f.product.sale_price > 0 %}
+                    ${{ "%.2f"|format(f.product.sale_price) }}
+                    {% else %}
+                    <span class="badge bg-warning text-dark">Precio pendiente</span>
+                    {% endif %}
+                </td>
+                <td class="text-center"><span class="badge bg-light text-dark border">{{ f.cantidad }}</span></td>
+                <td>
+                    <input type="number" min="1" max="500" class="form-control form-control-sm etiqueta-qty"
+                           value="{{ f.cantidad if f.cantidad and f.cantidad > 0 else 1 }}">
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center text-muted py-4">Esta compra no tiene productos.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="d-flex flex-wrap gap-2 mt-3 align-items-center">
+    <button type="button" class="btn btn-outline-primary btn-sm" onclick="seleccionarTodo(true)">Seleccionar todo</button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="seleccionarTodo(false)">Quitar todo</button>
+    <span class="ms-auto small text-muted" id="resumen-etiquetas"></span>
+    <button type="button" class="btn btn-primary" onclick="imprimir()">
+        <i class="bi bi-printer me-1"></i>Imprimir etiquetas
+    </button>
+</div>
+
+<script>
+const INPUTS = document.querySelectorAll('.etiqueta-check');
+
+function actualizarResumen() {
+    let total = 0;
+    INPUTS.forEach(cb => {
+        if (!cb.checked) return;
+        total += parseInt(cb.closest('tr').querySelector('.etiqueta-qty').value) || 0;
+    });
+    document.getElementById('resumen-etiquetas').textContent = total + ' etiqueta(s)';
+}
+
+INPUTS.forEach(cb => cb.addEventListener('change', actualizarResumen));
+document.querySelectorAll('.etiqueta-qty').forEach(q => q.addEventListener('input', actualizarResumen));
+
+function seleccionarTodo(estado) {
+    INPUTS.forEach(cb => { cb.checked = estado; });
+    actualizarResumen();
+}
+function modo(tipo) {
+    INPUTS.forEach(cb => {
+        if (!cb.checked) return;
+        const q = cb.closest('tr').querySelector('.etiqueta-qty');
+        q.value = tipo === 'producto' ? 1 : (parseInt(cb.dataset.cantidad) || 1);
+    });
+    actualizarResumen();
+}
+
+function imprimir() {
+    const items = [];
+    INPUTS.forEach(cb => {
+        if (!cb.checked) return;
+        const qty = parseInt(cb.closest('tr').querySelector('.etiqueta-qty').value) || 1;
+        items.push(cb.value + ':' + qty);
+    });
+    if (!items.length) { alert('Selecciona al menos un producto.'); return; }
+    const params = new URLSearchParams({
+        items: items.join(','),
+        size: document.getElementById('opt-size').value,
+        lista: document.getElementById('opt-lista').value,
+        precio: document.getElementById('opt-precio').checked ? '1' : '0',
+    });
+    window.open("{{ url_for('caja.caja_etiquetas_imprimir') }}?" + params.toString(), '_blank');
+}
+
+actualizarResumen();
+</script>
+
+{% endblock %}
