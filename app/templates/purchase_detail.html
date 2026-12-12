@@ -66,6 +66,11 @@
                     {% endif %}
                 </p>
                 <p class="mb-0 small text-muted">Registrado por: {{ invoice.registered_by_user.full_name }}</p>
+                {% if invoice.sri_clave_acceso %}
+                <p class="mb-0 small text-muted mt-1">
+                    Clave SRI: <code class="small">{{ invoice.sri_clave_acceso }}</code>
+                </p>
+                {% endif %}
             </div>
         </div>
     </div>

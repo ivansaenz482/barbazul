@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Importar facturas del SRI{% endblock %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <h2 class="mb-1"><i class="bi bi-cloud-download me-2 text-primary"></i>Importar facturas del SRI</h2>
+        <p class="text-muted mb-0">Sube los XML de los comprobantes recibidos y conviértelos en compras, sin digitar nada.</p>
+    </div>
+    <a href="{{ url_for('purchases.purchases_list') }}" class="btn btn-secondary">← Compras</a>
+</div>
+
+{% if errores %}
+<div class="alert alert-danger">
+    <strong>Archivos con problemas:</strong>
+    <ul class="mb-0">
+        {% for e in errores %}<li class="small">{{ e }}</li>{% endfor %}
+    </ul>
+</div>
+{% endif %}
+{% if ignorados %}
+<div class="alert alert-warning">
+    <strong>Se ignoraron:</strong>
+    <ul class="mb-0">
+        {% for i in ignorados %}<li class="small">{{ i }}</li>{% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header bg-white fw-bold">1. Descarga los XML del SRI</div>
+            <div class="card-body">
+                <ol class="mb-2">
+                    <li>Entra a <a href="https://srienlinea.sri.gob.ec" target="_blank" rel="noopener">SRI en línea</a>.</li>
+                    <li>Ve a <strong>Facturación Electrónica → Comprobantes electrónicos recibidos</strong>.</li>
+                    <li>Elige el período (por ejemplo el mes) y descarga los <strong>XML</strong> (vienen en un ZIP).</li>
+                    <li>Sube ese ZIP aquí, tal como lo descargaste.</li>
+                </ol>
+                <div class="alert alert-light border small mb-0">
+                    <i class="bi bi-info-circle me-1"></i>
+                    También puedes subir los XML sueltos que te envían los proveedores por correo.
+                    Se aceptan varios archivos a la vez.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header bg-white fw-bold">2. Súbelos al sistema</div>
+            <div class="card-body">
+                <form method="POST" enctype="multipart/form-data">
+                    <div class="mb-3">
+                        <label class="form-label">Archivos XML o ZIP *</label>
+                        <input type="file" name="archivos" class="form-control" accept=".xml,.zip" multiple required>
+                        <div class="form-text">Máximo 16 MB por envío. Hasta 150 facturas.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Bodega destino del stock</label>
+                        <select name="bodega" class="form-select">
+                            {% for clave, etq in ubicaciones %}
+                            <option value="{{ clave }}">{{ etq }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-search me-1"></i>Leer facturas y revisar
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="alert alert-info mt-3 small">
+    <i class="bi bi-shield-check me-1"></i>
+    <strong>Cómo se registran:</strong> el proveedor, el número de factura, la fecha, el subtotal, el IVA y el total
+    se toman <strong>exactos del XML</strong>. Los productos se buscan por código o nombre; si no existen se crean
+    con el <strong>precio de venta pendiente</strong>. La compra queda como <strong>pendiente de pago</strong>.
+    El costo unitario se guarda <strong>sin IVA</strong> (el IVA suma al total de la compra).
+    Si vuelves a subir la misma factura, el sistema la detecta por su clave de acceso y no la duplica.
+</div>
+
+{% endblock %}

@@ -913,6 +913,92 @@ def purchase_file(invoice_id):
     return send_file(invoice.file_path)
 
 
+# =====================================================================
+# IMPORTAR FACTURAS DE COMPRA DESDE LOS XML DEL SRI
+# =====================================================================
+
+@purchases_bp.route("/importar-sri", methods=["GET", "POST"])
+@login_required
+@role_required("administrador")
+def purchase_sri_import():
+    from app import sri_import
+
+    if request.method == "GET":
+        return render_template("purchase_sri_import.html")
+
+    archivos = []
+    for archivo in request.files.getlist("archivos"):
+        if archivo and archivo.filename:
+            archivos.append((archivo.filename, archivo.read()))
+
+    if not archivos:
+        flash("Selecciona al menos un archivo XML o ZIP del SRI.", "danger")
+        return render_template("purchase_sri_import.html")
+
+    facturas, errores, ignorados = sri_import.parsear_archivos(archivos)
+    if not facturas:
+        return render_template("purchase_sri_import.html", errores=errores, ignorados=ignorados)
+
+    for factura in facturas:
+        proveedor = sri_import.buscar_proveedor(factura["ruc"], factura["proveedor"])
+        factura["proveedor_id"] = proveedor.supplier_id if proveedor else None
+        factura["duplicada"] = sri_import.buscar_duplicada(factura)
+        for linea in factura["detalles"]:
+            producto = sri_import.buscar_producto(linea["descripcion"], linea["codigo"])
+            linea["producto"] = producto.name if producto else None
+
+    token = sri_import.guardar_preview(facturas)
+    return render_template(
+        "purchase_sri_preview.html", facturas=facturas, token=token,
+        errores=errores, ignorados=ignorados,
+        total_facturas=len(facturas),
+        total_importe=sum(float(f["total"]) for f in facturas),
+    )
+
+
+@purchases_bp.route("/importar-sri/confirmar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def purchase_sri_import_confirm():
+    from app import sri_import
+
+    token = request.form.get("token", "")
+    datos = sri_import.cargar_preview(token)
+    if not datos:
+        flash("La vista previa expiró. Vuelve a subir los XML.", "danger")
+        return redirect(url_for("purchases.purchase_sri_import"))
+
+    seleccion = set(request.form.getlist("clave"))
+    bodega = request.form.get("bodega", "local")
+
+    resultados = []
+    for factura in datos:
+        if factura["clave"] not in seleccion:
+            continue
+        try:
+            resultado = sri_import.importar_factura(factura, bodega, current_user.user_id)
+        except Exception as error:  # noqa: BLE001
+            db.session.rollback()
+            resultado = {
+                "clave": factura["clave"], "numero": factura["numero"],
+                "ok": False, "invoice_id": None,
+                "mensaje": f"Error al guardar: {error}", "nuevos": 0, "advertencias": [],
+            }
+        resultados.append(resultado)
+
+    if not resultados:
+        flash("No seleccionaste ninguna factura para importar.", "warning")
+        return redirect(url_for("purchases.purchase_sri_import"))
+
+    sri_import.borrar_preview(token)
+    for res in resultados:
+        if res.get("ok"):
+            registrar("compra_importada_sri",
+                      detalle=f"Compra #{res['invoice_id']} desde XML SRI {res['numero']}",
+                      entidad="compra", entidad_id=res["invoice_id"])
+    return render_template("purchase_sri_result.html", resultados=resultados)
+
+
 @purchases_bp.route("/<int:invoice_id>/pago", methods=["POST"])
 @login_required
 @role_required("administrador")

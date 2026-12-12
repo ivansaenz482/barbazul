@@ -33,6 +33,7 @@ COLUMNAS_COMPRAS = {
         ("subtotal", "DECIMAL(12,2) NULL"),
         ("iva_porcentaje", "DECIMAL(5,2) NULL DEFAULT 0"),
         ("iva_amount", "DECIMAL(12,2) NULL DEFAULT 0"),
+        ("sri_clave_acceso", "VARCHAR(60) NULL"),
     ],
 }
 

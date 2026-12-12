@@ -12,6 +12,9 @@ class PurchaseInvoice(db.Model):
     source_type = db.Column(db.Enum("manual", "pdf", "imagen"), nullable=False, default="manual")
     file_path = db.Column(db.String(300))
     ocr_raw_text = db.Column(db.Text)
+    # Clave de acceso del comprobante electronico del SRI (44 digitos) cuando
+    # la compra se importa desde el XML del proveedor. Sirve para no duplicar.
+    sri_clave_acceso = db.Column(db.String(60), index=True)
     # Desglose de la factura del proveedor. `total_amount` es lo que se paga
     # (con IVA). `subtotal` es la suma de las lineas y `iva_amount` el impuesto.
     subtotal = db.Column(db.Numeric(12, 2))
