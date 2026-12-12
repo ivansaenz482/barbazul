@@ -51,6 +51,17 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo, o u
                 <span class="ia-contador" id="ia-contador"></span>
                 <a class="ia-enlace" href="{{ url_for('asistente.aprendizaje') }}">Enseñar a MEGAN</a>
             </div>
+            <details class="ia-ayuda">
+                <summary><i class="bi bi-mic me-1"></i>¿No funciona el micrófono?</summary>
+                <ol>
+                    <li>Usa <strong>Chrome o Edge</strong>.</li>
+                    <li>Abre el sistema con <strong>https://</strong> o en <strong>localhost</strong>.
+                        En una dirección http de red (192.168...) el navegador bloquea el micrófono.</li>
+                    <li>Toca el <strong>candado</strong> junto a la dirección del sitio.</li>
+                    <li>Entra a <strong>Permisos → Micrófono → Permitir</strong>.</li>
+                    <li>Recarga la página (F5) e intenta de nuevo.</li>
+                </ol>
+            </details>
         </form>
     </div>
 </div>
@@ -161,12 +172,26 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo, o u
     });
 
     // --- Voz (Web Speech API de Chrome/Edge) ---
+    const GUIA_MICROFONO = [
+        "Cómo activar el micrófono:",
+        "1. Usa Chrome o Edge (Firefox no lo soporta).",
+        "2. Abre el sistema con https:// (o http://localhost). En una dirección http de red (192.168...) el navegador bloquea el micrófono.",
+        "3. Toca el candado o el ícono de ajustes junto a la dirección del sitio.",
+        "4. Busca Permisos → Micrófono → Permitir.",
+        "5. Recarga la página (F5) e intenta de nuevo.",
+    ].join("\n");
+
+    function ayudaMicrofono(motivo) {
+        agregar('bot', (motivo ? motivo + "\n\n" : "") + GUIA_MICROFONO, 'error');
+    }
+
     const Reconocimiento = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (Reconocimiento && mic) {
         const reconocimiento = new Reconocimiento();
         reconocimiento.lang = 'es-EC';
         reconocimiento.interimResults = false;
         reconocimiento.maxAlternatives = 1;
+        reconocimiento.continuous = false;
 
         reconocimiento.addEventListener('result', function (evento) {
             const texto = evento.results[0][0].transcript;
@@ -181,15 +206,54 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo, o u
         reconocimiento.addEventListener('error', function (evento) {
             grabando = false;
             mic.classList.remove('grabando');
+            input.placeholder = 'Escribe o toca el micrófono...';
+            if (evento.error === 'aborted') return;
             if (evento.error === 'not-allowed' || evento.error === 'service-not-allowed') {
-                agregar('bot', 'Para usar el micrófono, permite el acceso en el navegador.', 'error');
-            } else if (evento.error !== 'aborted') {
-                agregar('bot', 'No pude escuchar. Intenta de nuevo o escribe la pregunta.', 'error');
+                ayudaMicrofono('El navegador bloqueó el micrófono.');
+            } else if (evento.error === 'audio-capture') {
+                agregar('bot', 'No se encontró un micrófono conectado. Revisa el dispositivo.', 'error');
+            } else if (evento.error === 'network') {
+                agregar('bot', 'El reconocimiento de voz necesita internet. Revisa tu conexión o escribe la pregunta.', 'error');
+            } else if (evento.error === 'no-speech') {
+                agregar('bot', 'No escuché nada. Acércate al micrófono e intenta otra vez.', 'error');
+            } else {
+                ayudaMicrofono('No pude usar el micrófono.');
             }
         });
 
-        mic.addEventListener('click', function () {
+        async function pedirPermiso() {
+            if (!window.isSecureContext) {
+                ayudaMicrofono('El micrófono solo funciona con HTTPS o en localhost.');
+                return false;
+            }
+            if (navigator.permissions && navigator.permissions.query) {
+                try {
+                    const estado = await navigator.permissions.query({ name: 'microphone' });
+                    if (estado.state === 'denied') {
+                        ayudaMicrofono('El micrófono está bloqueado para este sitio.');
+                        return false;
+                    }
+                } catch (error) { /* algunos navegadores no lo permiten consultar */ }
+            }
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    stream.getTracks().forEach(function (pista) { pista.stop(); });
+                    return true;
+                } catch (error) {
+                    ayudaMicrofono(error && error.name === 'NotFoundError'
+                        ? 'No se encontró un micrófono conectado.'
+                        : 'El navegador bloqueó el micrófono.');
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        mic.addEventListener('click', async function () {
             if (grabando) { reconocimiento.stop(); return; }
+            const permitido = await pedirPermiso();
+            if (!permitido) return;
             try {
                 reconocimiento.start();
                 grabando = true;
@@ -199,6 +263,7 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo, o u
             } catch (error) {
                 grabando = false;
                 mic.classList.remove('grabando');
+                ayudaMicrofono('No pude iniciar el micrófono.');
             }
         });
     } else if (mic) {

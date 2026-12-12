@@ -54,6 +54,10 @@ MEGAN mejora con el uso:
 3. **Preguntas frecuentes:** la pantalla muestra lo que más preguntan (con un botón
    para enseñar la respuesta) y las respuestas marcadas como **no útiles** para corregirlas.
 4. **Estadísticas:** preguntas recibidas, útiles, no útiles y respuestas enseñadas.
+5. **Paquete inicial:** el botón **“Cargar respuestas sugeridas”** agrega respuestas sobre
+   el uso del sistema y los datos de la empresa. No duplica las que ya existen.
+   Las políticas de horario, garantía, envíos y devoluciones quedan marcadas como
+   **“Por confirmar”** para que las edites con la información real.
 
 Así MEGAN “aprende del caso”: primero busca una respuesta aprobada por el negocio;
 si no existe, usa la IA o las reglas locales.

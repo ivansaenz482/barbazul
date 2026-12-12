@@ -726,6 +726,10 @@ body {
 @keyframes ia-mic-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,.45); } 50% { box-shadow: 0 0 0 6px rgba(239,68,68,0); } }
 .ia-enlace { font-size: .7rem; color: #0e7490; text-decoration: none; }
 .ia-enlace:hover { text-decoration: underline; }
+.ia-ayuda { font-size: .7rem; color: #4a6170; margin-top: .45rem; }
+.ia-ayuda summary { cursor: pointer; color: #0e7490; font-weight: 600; }
+.ia-ayuda ol { margin: .35rem 0 0 1.1rem; padding: 0; }
+.ia-ayuda li { margin-bottom: .15rem; }
 
 /* ============================================================
    Panel de totales de compra (subtotal / IVA / total)

@@ -542,6 +542,9 @@ def buscar_conocimiento(pregunta, limite=3):
     tokens = _tokens(pregunta)
     if not normal:
         return []
+    # Palabras demasiado generales: solas no deben decidir la respuesta.
+    genericas = {"factura", "compra", "venta", "stock", "caja", "cliente", "producto",
+                 "precio", "pago", "sistema", "empresa", "ayuda"}
     resultados = []
     for entrada in entradas:
         if normalizar_pregunta(entrada.pregunta) == normal:
@@ -551,6 +554,12 @@ def buscar_conocimiento(pregunta, limite=3):
         if not otros:
             continue
         comunes = tokens & otros
+        if len(tokens) == 1:
+            unico = next(iter(tokens))
+            cortas = unico in {"ruc", "iva", "sri", "pin", "pos"}
+            if unico in otros and (len(unico) >= 4 or cortas) and unico not in genericas:
+                resultados.append((0.9, entrada))
+            continue
         puntaje = len(comunes) / max(1, len(tokens))
         if len(tokens) >= 2 and len(comunes) >= 2 and puntaje >= 0.6:
             resultados.append((puntaje, entrada))

@@ -209,3 +209,18 @@ def conocimiento_eliminar(entrada_id):
     db.session.commit()
     flash("Respuesta eliminada.", "info")
     return redirect(url_for("asistente.aprendizaje"))
+
+
+@ia_bp.route("/aprendizaje/inicial", methods=["POST"])
+@login_required
+@role_required("administrador")
+def conocimiento_inicial():
+    from app.megan_inicial import cargar
+    nuevas, existentes = cargar(current_user.user_id)
+    if nuevas:
+        registrar("megan_paquete_inicial", detalle=f"{nuevas} respuesta(s) iniciales")
+        flash(f"Se cargaron {nuevas} respuesta(s) inicial(es). "
+              f"{existentes} ya existían.", "success")
+    else:
+        flash("Las respuestas iniciales ya estaban cargadas.", "info")
+    return redirect(url_for("asistente.aprendizaje"))
