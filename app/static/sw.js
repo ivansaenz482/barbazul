@@ -2,7 +2,7 @@
    Estrategia SEGURA: solo se cachean los recursos estaticos propios
    (imagenes, css, js). Las PAGINAS (que contienen datos de clientes)
    NUNCA se guardan en cache, para no dejar informacion en el equipo. */
-const CACHE = "novasyst-v4";
+const CACHE = "novasyst-v5";
 const PRE = ["/static/img/icon-192.png", "/static/img/icon-512.png"];
 
 self.addEventListener("install", (event) => {

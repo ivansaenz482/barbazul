@@ -54,6 +54,13 @@ class Config:
     # Ej: https://novasyst-production.up.railway.app
     PUBLIC_URL = os.getenv("PUBLIC_URL", "").strip()
 
+    # Asistente IA (opcional). Sin AI_API_KEY funciona en modo local (reglas).
+    AI_API_KEY = os.getenv("AI_API_KEY", "").strip()
+    AI_BASE_URL = os.getenv("AI_BASE_URL", "https://api.openai.com/v1").strip() or "https://api.openai.com/v1"
+    AI_MODEL = os.getenv("AI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
+    AI_MAX_TOKENS = int(os.getenv("AI_MAX_TOKENS", "700"))
+    AI_LIMITE_DIARIO = int(os.getenv("AI_LIMITE_DIARIO", "60"))
+
     # Datos de la empresa emisora. Se usan como valores por defecto en los
     # comprobantes y reportes; si existe configuracion SRI, esa tiene prioridad.
     EMPRESA_NOMBRE = os.getenv("EMPRESA_NOMBRE", "SALINAS ESCOBAR IRMA LILIANA")
