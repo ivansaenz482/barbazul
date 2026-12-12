@@ -193,5 +193,91 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
     if (location.hash === '#megan') {
         new bootstrap.Offcanvas(panel).show();
     }
+
+    // --- Globo arrastrable ---
+    const fab = document.querySelector('.ia-fab');
+    if (fab) {
+        const CLAVE_POS = 'megan_fab_pos';
+        let arrastrando = false;
+        let movido = false;
+        let inicioX = 0, inicioY = 0, offsetX = 0, offsetY = 0;
+
+        function limitarYColocar(x, y) {
+            const r = fab.getBoundingClientRect();
+            const ancho = r.width || 70;
+            const alto = r.height || 90;
+            x = Math.min(Math.max(6, x), window.innerWidth - ancho - 6);
+            y = Math.min(Math.max(6, y), window.innerHeight - alto - 6);
+            fab.style.left = x + 'px';
+            fab.style.top = y + 'px';
+            fab.style.right = 'auto';
+            fab.style.bottom = 'auto';
+            return { x: x, y: y };
+        }
+
+        function guardarPosicion() {
+            const r = fab.getBoundingClientRect();
+            try {
+                localStorage.setItem(CLAVE_POS, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) }));
+            } catch (e) { /* sin permiso de almacenamiento */ }
+        }
+
+        // Restaurar la posición guardada
+        try {
+            const guardada = JSON.parse(localStorage.getItem(CLAVE_POS) || 'null');
+            if (guardada && typeof guardada.x === 'number' && typeof guardada.y === 'number') {
+                requestAnimationFrame(function () { limitarYColocar(guardada.x, guardada.y); });
+            }
+        } catch (e) { /* datos inválidos */ }
+
+        fab.addEventListener('pointerdown', function (evento) {
+            if (evento.button !== undefined && evento.button !== 0) return;
+            const r = fab.getBoundingClientRect();
+            arrastrando = true;
+            movido = false;
+            inicioX = evento.clientX;
+            inicioY = evento.clientY;
+            offsetX = evento.clientX - r.left;
+            offsetY = evento.clientY - r.top;
+            fab.classList.add('arrastrando');
+            try { fab.setPointerCapture(evento.pointerId); } catch (e) { /* ignorar */ }
+        });
+
+        fab.addEventListener('pointermove', function (evento) {
+            if (!arrastrando) return;
+            const dx = evento.clientX - inicioX;
+            const dy = evento.clientY - inicioY;
+            if (!movido && Math.sqrt(dx * dx + dy * dy) > 5) {
+                movido = true;
+            }
+            if (!movido) return;
+            evento.preventDefault();
+            limitarYColocar(evento.clientX - offsetX, evento.clientY - offsetY);
+        });
+
+        function terminarArrastre() {
+            if (!arrastrando) return;
+            arrastrando = false;
+            fab.classList.remove('arrastrando');
+            if (movido) guardarPosicion();
+        }
+        fab.addEventListener('pointerup', terminarArrastre);
+        fab.addEventListener('pointercancel', terminarArrastre);
+
+        // Si hubo arrastre, no abrir el panel; si fue un clic normal, sí.
+        fab.addEventListener('click', function (evento) {
+            if (movido) {
+                evento.preventDefault();
+                evento.stopPropagation();
+                movido = false;
+            }
+        }, true);
+
+        window.addEventListener('resize', function () {
+            if (!fab.style.left) return;
+            const r = fab.getBoundingClientRect();
+            limitarYColocar(r.left, r.top);
+        });
+    }
 })();
 </script>

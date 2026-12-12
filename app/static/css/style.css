@@ -594,8 +594,13 @@ body {
     padding: 0;
     background: transparent;
     transition: transform .15s ease;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
 }
 .ia-fab:hover { transform: translateY(-2px); }
+.ia-fab.arrastrando { cursor: grabbing; transition: none; transform: none; }
 .ia-fab-core {
     position: relative;
     width: 62px;

@@ -38,6 +38,8 @@ Cada respuesta tiene un enlace **“Enseñar”** para guardar la respuesta corr
 - Escribe la pregunta en el panel y pulsa enviar (o Enter).
 - Atajos: **F2** vuelve al buscador de la caja; dentro de MEGAN solo se usa el texto.
 - El micrófono se retiró para evitar problemas de permisos del navegador.
+- **El globo de MEGAN se puede arrastrar**: tómalo y muévelo a otra esquina si estorba.
+  La posición se recuerda en ese navegador.
 
 ---
 
