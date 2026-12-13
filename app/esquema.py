@@ -92,6 +92,7 @@ def asegurar_columnas_asistencia(log=print, crear_indice=True):
 def asegurar_columnas_compras(log=print):
     """Agrega subtotal/IVA a las facturas de compra y rellena las anteriores."""
     agregadas = _agregar_columnas(COLUMNAS_COMPRAS, log)
+    _ampliar_costo_unitario(log)
     try:
         # Facturas antiguas: se asume que el total ya era el total con IVA.
         db.session.execute(text(
@@ -110,6 +111,27 @@ def asegurar_columnas_compras(log=print):
         log(f"  ! compras, valores por defecto: {error}")
     return agregadas
 
+
+
+def _ampliar_costo_unitario(log=print):
+    """Permite 4 decimales en el costo unitario de compras (XML del SRI)."""
+    if db.engine.dialect.name != "mysql":
+        return
+    try:
+        columnas = {c["name"]: c for c in inspect(db.engine).get_columns("purchase_invoice_details")}
+        columna = columnas.get("unit_cost")
+        if not columna:
+            return
+        if getattr(columna["type"], "scale", None) == 4:
+            return
+        db.session.execute(text(
+            "ALTER TABLE purchase_invoice_details MODIFY unit_cost DECIMAL(12,4) NOT NULL"
+        ))
+        db.session.commit()
+        log("  + purchase_invoice_details.unit_cost -> DECIMAL(12,4)")
+    except Exception as error:  # noqa: BLE001
+        db.session.rollback()
+        log(f"  ! no se pudo ampliar unit_cost: {error}")
 
 
 def crear_indice_unico(log=print):
@@ -138,7 +160,7 @@ def aplicar_ajustes_al_arrancar(app):
         log = lambda mensaje: app.logger.info("esquema%s", mensaje)  # noqa: E731
         try:
             # Crea tablas nuevas que falten (por ejemplo, facturas recibidas por correo).
-            import app.models  # noqa: F401
+            from app import models as _modelos  # noqa: F401
             db.create_all()
         except Exception as error:  # noqa: BLE001
             app.logger.warning("No se pudo crear tablas nuevas: %s", error)

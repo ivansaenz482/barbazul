@@ -14,6 +14,9 @@ a NovaSysT. El XML trae los valores exactos: sin OCR, sin errores de decimales.
    Normalmente se descarga un **ZIP** con todas las facturas.
 4. No hace falta descargar los PDF: el sistema solo necesita los XML.
 
+> El SRI entrega el XML **dentro de `<autorizacion>`** (con la factura en
+> `<comprobante>`). NovaSysT lo acepta tal cual, sin convertirlo.
+
 ---
 
 ## 2. Importar en NovaSysT
@@ -64,7 +67,11 @@ Al terminar verás el resultado con enlaces a:
 - **Cantidades con decimales:** el inventario maneja unidades enteras. Si el
   proveedor facturó 1,5 kg, se ajusta a 2 unidades y se recalcula el costo unitario
   para que el total de la línea coincida con el XML. Queda una advertencia visible.
-- **Descuentos por línea:** se reflejan en el costo unitario.
+- **Descuentos por línea:** se reflejan en el costo unitario (se guardan hasta 4
+  decimales para que las líneas cuadren con el XML).
+- **Diferencia de 1 centavo:** algunos proveedores tienen una diferencia de redondeo
+  entre la suma de líneas y el subtotal. Se usa el **subtotal del SRI** y el detalle
+  muestra un aviso con la diferencia.
 - **ICE, propina o moneda distinta:** se muestran como advertencia; el total del SRI
   manda.
 - **Notas de crédito o retenciones:** se ignoran en esta pantalla (solo facturas 01).

@@ -88,6 +88,28 @@ def parsear_xml(data):
         raise XmlInvalido(f"XML dañado: {error}") from error
     root = _sin_namespaces(root)
 
+    # El SRI entrega los comprobantes autorizados dentro de <autorizacion>,
+    # con la factura real en <comprobante><![CDATA[...]]></comprobante>.
+    if root.tag == "autorizacion":
+        estado = _texto(root, "estado").upper()
+        if estado and estado != "AUTORIZADO":
+            raise XmlInvalido(f"El comprobante no está autorizado (estado: {estado}).")
+        comprobante = root.find("comprobante")
+        if comprobante is None:
+            raise XmlInvalido("La autorización no contiene el comprobante.")
+        interior = (comprobante.text or "").strip()
+        if interior:
+            try:
+                root = ET.fromstring(interior.encode("utf-8"))
+            except ET.ParseError as error:
+                raise XmlInvalido(f"El comprobante interno está dañado: {error}") from error
+            root = _sin_namespaces(root)
+        else:
+            hijos = list(comprobante)
+            if not hijos:
+                raise XmlInvalido("El comprobante interno está vacío.")
+            root = _sin_namespaces(hijos[0])
+
     if root.tag != "factura":
         raise XmlInvalido(f"El comprobante es '{root.tag}', no una factura (01).")
 
@@ -118,17 +140,32 @@ def parsear_xml(data):
     iva = Decimal("0")
     tarifas = []
     otros_impuestos = []
+    mapa_iva = {"0": Decimal("0"), "2": Decimal("12"), "3": Decimal("14"),
+                "4": Decimal("15"), "5": Decimal("5"), "6": Decimal("0"),
+                "7": Decimal("0")}
     for imp in info_fact.findall("totalConImpuestos/totalImpuesto"):
         codigo = _texto(imp, "codigo")
         valor = _a_decimal(_texto(imp, "valor"))
-        tarifa = _a_decimal(_texto(imp, "tarifa"))
+        base = _a_decimal(_texto(imp, "baseImponible"))
+        tarifa_txt = _texto(imp, "tarifa", "")
         if codigo == "2":
             iva += valor
+            if tarifa_txt:
+                tarifa = _a_decimal(tarifa_txt)
+            elif base > 0:
+                tarifa = (valor / base * 100).quantize(Decimal("0.01"))
+            else:
+                tarifa = mapa_iva.get(_texto(imp, "codigoPorcentaje"), Decimal("0"))
             tarifas.append(tarifa)
         else:
             otros_impuestos.append(codigo)
 
     iva_pct = max(tarifas) if tarifas else Decimal("0")
+    # Normalizar tarifas que quedan a centésimas por redondeo (ej. 15.05 -> 15)
+    for estandar in (Decimal("0"), Decimal("5"), Decimal("12"), Decimal("14"), Decimal("15")):
+        if abs(iva_pct - estandar) <= Decimal("0.1"):
+            iva_pct = estandar
+            break
 
     # Plazo de pago (si el XML lo informa)
     plazo = 0
@@ -171,7 +208,7 @@ def parsear_xml(data):
             )
 
         costo_unitario = (total_linea / cantidad_entera) if cantidad_entera else precio
-        costo_unitario = redondear(costo_unitario)
+        costo_unitario = redondear(costo_unitario, 4)
 
         detalles.append({
             "codigo": _texto(d, "codigoPrincipal") or _texto(d, "codigoAuxiliar"),

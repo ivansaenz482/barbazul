@@ -134,7 +134,7 @@
                                 {% endif %}
                             </td>
                             <td class="text-end">{{ d.quantity }}</td>
-                            <td class="text-end">${{ "%.2f"|format(d.unit_cost) }}</td>
+                            <td class="text-end">${{ d.costo_label() }}</td>
                             <td class="text-end">${{ "%.2f"|format(d.subtotal) }}</td>
                         </tr>
                         {% endfor %}
@@ -156,6 +156,15 @@
                         </tr>
                     </tfoot>
                 </table>
+                {% set suma_lineas = invoice.details|sum(attribute='subtotal') %}
+                {% set diferencia = invoice.subtotal_lineas() - suma_lineas %}
+                {% if diferencia|abs > 0.005 %}
+                <div class="small text-muted px-3 py-2 border-top">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Diferencia de redondeo del proveedor: ${{ "%.2f"|format(diferencia) }}.
+                    Se usa el subtotal informado por el SRI.
+                </div>
+                {% endif %}
             </div>
         </div>
     </div>

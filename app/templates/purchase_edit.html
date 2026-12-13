@@ -82,7 +82,7 @@
                         </select>
                     </td>
                     <td><input type="number" name="quantity[]" min="1" class="form-control tot-qty" value="{{ d.quantity }}" required></td>
-                    <td><input type="number" step="0.01" min="0" name="unit_cost[]" class="form-control tot-cost" value="{{ "%.2f"|format(d.unit_cost) }}" required></td>
+                    <td><input type="number" step="0.0001" min="0" name="unit_cost[]" class="form-control tot-cost" value="{{ d.costo_label() }}" required></td>
                     <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)">✕</button></td>
                 </tr>
                 {% endfor %}

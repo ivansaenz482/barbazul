@@ -734,7 +734,7 @@ def purchase_edit(invoice_id):
             except (TypeError, ValueError):
                 continue
             costo = parsear_monto(cost)
-            unit_cost = redondear(costo) if costo is not None else None
+            unit_cost = redondear(costo, 4) if costo is not None else None
             if not product or quantity <= 0 or unit_cost is None or unit_cost < 0:
                 continue
             line_items.append((product, quantity, unit_cost))

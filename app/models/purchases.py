@@ -75,15 +75,23 @@ class PurchaseInvoiceDetail(db.Model):
     invoice_id = db.Column(db.Integer, db.ForeignKey("purchase_invoices.invoice_id"), nullable=False)
     product_id = db.Column(db.Integer, db.ForeignKey("products.product_id"), nullable=False)
     quantity = db.Column(db.Integer, nullable=False)
-    unit_cost = db.Column(db.Numeric(10, 2), nullable=False)
+    unit_cost = db.Column(db.Numeric(12, 4), nullable=False)
 
     product = db.relationship("Product")
 
     @property
     def subtotal(self):
         """Importe de la linea redondeado al centavo (cantidad x costo)."""
-        from app.dinero import redondear
-        return float(redondear(redondear(self.unit_cost) * self.quantity))
+        from app.dinero import a_decimal, redondear
+        return float(redondear(a_decimal(self.unit_cost) * self.quantity))
+
+    def costo_label(self):
+        """Muestra 4 decimales solo cuando el costo los necesita."""
+        from app.dinero import a_decimal
+        valor = float(a_decimal(self.unit_cost))
+        if abs(valor * 100 - round(valor * 100)) > 0.0001:
+            return f"{valor:.4f}"
+        return f"{valor:.2f}"
 
 
 class SupplierPayment(db.Model):
