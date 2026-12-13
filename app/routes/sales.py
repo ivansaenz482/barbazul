@@ -6,6 +6,7 @@ from app.models import Product, Customer, Sale, SaleDetail, Payment, InventoryMo
 from app.audit import registrar
 from app.utils import role_required, perm_required
 from app.dinero import redondear, parsear_monto, como_float
+from app.impuestos import iva_porcentaje_actual
 
 sales_bp = Blueprint("sales", __name__, url_prefix="/ventas")
 
@@ -168,6 +169,7 @@ def _ejecutar_entrega(sale, descontar_stock=True, marcar_pagada=True, payment_me
 
     sale.total_amount = total_amount
     sale.total_cost = total_cost
+    sale.iva_porcentaje = iva_porcentaje_actual() if sale.document_type == "factura" else 0
 
     if sale.payment_type == "credito":
         days = int(sale.customer.credit_term_days) if sale.customer.credit_term_days and sale.customer.credit_term_days != "0" else 30
@@ -297,6 +299,7 @@ def sale_new():
                                                redondear(0)))
             sale.total_cost = como_float(sum((redondear(redondear(product.cost_price) * quantity) for product, quantity, _ in line_items),
                                              redondear(0)))
+            sale.iva_porcentaje = 0
             sale.liquidada = False
             db.session.commit()
             flash(f"Proforma #{sale.sale_id} guardada. No afecta el inventario; al autorizarla se convertirá en venta real.", "info")
@@ -409,6 +412,7 @@ def sale_edit(sale_id):
         sale.customer_id = customer.customer_id
         sale.payment_type = payment_type
         sale.document_type = document_type
+        sale.iva_porcentaje = iva_porcentaje_actual() if document_type == "factura" else 0
         sale.bodega = bodega
         vendedor_id = request.form.get("vendedor_id") or None
         sale.vendedor_id = int(vendedor_id) if vendedor_id else None

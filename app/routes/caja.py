@@ -6,6 +6,7 @@ from app.models import Product, Customer, Sale, SaleDetail, Branch
 from app.routes.sales import _validar_line_items, _ejecutar_entrega, _permite_venta_sin_stock, _avisar_stock_bajo
 from app.utils import generar_barcode_svg, role_required, perm_required
 from app.etiquetas import TAMANOS, TAMANO_DEFAULT, obtener_tamano, codigo_de, precio_de
+from app.impuestos import iva_porcentaje_actual
 
 caja_bp = Blueprint("caja", __name__, url_prefix="/caja")
 
@@ -103,7 +104,8 @@ def caja_index():
     ultima_venta_id = request.args.get("imprimir", type=int)
     return render_template("caja_index.html", productos=productos_data, clientes=clientes,
                            ventas_hoy=ventas_hoy, total_hoy=total_hoy,
-                           ultima_venta_id=ultima_venta_id, bodega=_bodega_caja())
+                           ultima_venta_id=ultima_venta_id, bodega=_bodega_caja(),
+                           iva_pct=iva_porcentaje_actual())
 
 
 @caja_bp.route("/recibo/<int:sale_id>")

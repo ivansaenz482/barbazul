@@ -110,6 +110,16 @@
 
         <div class="sep"></div>
 
+        {% if sale.desglosa_iva() %}
+        <div class="row texto">
+            <span>Subtotal</span>
+            <span>${{ "%.2f"|format(sale.subtotal_sin_iva()) }}</span>
+        </div>
+        <div class="row texto">
+            <span>IVA {{ "%.0f"|format(sale.iva_pct()) }}%</span>
+            <span>${{ "%.2f"|format(sale.iva_monto()) }}</span>
+        </div>
+        {% endif %}
         <div class="row total">
             <span>TOTAL</span>
             <span>${{ "%.2f"|format(sale.total_amount) }}</span>

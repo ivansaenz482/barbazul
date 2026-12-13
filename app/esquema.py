@@ -37,6 +37,13 @@ COLUMNAS_COMPRAS = {
     ],
 }
 
+# IVA con el que se emitio cada factura de venta
+COLUMNAS_VENTAS = {
+    "sales": [
+        ("iva_porcentaje", "DECIMAL(5,2) NULL DEFAULT 0"),
+    ],
+}
+
 
 def _columnas_existentes(tabla):
     try:
@@ -112,6 +119,11 @@ def asegurar_columnas_compras(log=print):
     return agregadas
 
 
+def asegurar_columnas_ventas(log=print):
+    """Agrega el % de IVA a las ventas (solo se usa en facturas)."""
+    return _agregar_columnas(COLUMNAS_VENTAS, log)
+
+
 
 def _ampliar_costo_unitario(log=print):
     """Permite 4 decimales en el costo unitario de compras (XML del SRI)."""
@@ -167,6 +179,7 @@ def aplicar_ajustes_al_arrancar(app):
         try:
             agregadas = asegurar_columnas_asistencia(log=log)
             agregadas += asegurar_columnas_compras(log=log)
+            agregadas += asegurar_columnas_ventas(log=log)
             if agregadas:
                 app.logger.warning("Esquema: %s columna(s) agregadas", agregadas)
         except Exception as error:  # noqa: BLE001

@@ -204,6 +204,11 @@
             </div>
             <div class="totales">
                 <div class="fila"><span>Artículos</span><span id="sub-unidades">0</span></div>
+                <div class="fila iva-desglose d-none"><span>Subtotal</span><span id="subtotal-label">$0.00</span></div>
+                <div class="fila iva-desglose d-none">
+                    <span>IVA <span id="iva-pct-label">{{ "%.0f"|format(iva_pct) }}</span>%</span>
+                    <span id="iva-label">$0.00</span>
+                </div>
                 <div class="total"><span>TOTAL</span><span id="total-label">$0.00</span></div>
             </div>
         </div>
@@ -331,6 +336,7 @@ let LISTA = "contado";
 
 const $ = (id) => document.getElementById(id);
 const money = (n) => '$' + (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
+const IVA_PCT = {{ iva_pct|float }};
 
 function precioLista(p) {
     if (LISTA === 'credito' && p.price_credito) return Number(p.price_credito);
@@ -431,7 +437,21 @@ function pintarCarrito() {
     $('btn-total').textContent = money(t);
     if ($('bar-items')) $('bar-items').textContent = CART.length;
     if ($('bar-total')) $('bar-total').textContent = money(t);
+    actualizarDesglose(t);
     actualizarPago();
+}
+
+function actualizarDesglose(total) {
+    const select = document.querySelector('select[name="document_type"]');
+    const factura = select && select.value === 'factura';
+    document.querySelectorAll('.iva-desglose').forEach(function (elemento) {
+        elemento.classList.toggle('d-none', !factura);
+    });
+    if (!factura || IVA_PCT <= 0) return;
+    const subtotal = Math.round((total / (1 + IVA_PCT / 100)) * 100) / 100;
+    const iva = Math.round((total - subtotal) * 100) / 100;
+    if ($('subtotal-label')) $('subtotal-label').textContent = money(subtotal);
+    if ($('iva-label')) $('iva-label').textContent = money(iva);
 }
 
 function irACobrar() {
@@ -527,6 +547,11 @@ input.addEventListener('keydown', (e) => {
 });
 
 $('lista-precios').addEventListener('change', function () { LISTA = this.value; pintarGrid(); });
+
+const documentoSelect = document.querySelector('select[name="document_type"]');
+if (documentoSelect) {
+    documentoSelect.addEventListener('change', function () { actualizarDesglose(totalCarrito()); });
+}
 
 /* ---------------- Atajos ---------------- */
 document.addEventListener('keydown', (e) => {

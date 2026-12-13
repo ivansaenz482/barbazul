@@ -146,6 +146,10 @@
                     <p class="mb-1">Registrado por: {{ sale.seller.full_name }}</p>
                     <p class="mb-1">Bodega: <strong>{{ ubicacion_label(sale.bodega) }}</strong></p>
                     {% if sale.vendedor %}<p class="mb-1">Vendedor: <strong>{{ sale.vendedor.name }}</strong></p>{% endif %}
+                    {% if sale.desglosa_iva() %}
+                    <p class="mb-1">Subtotal: <strong>${{ "%.2f"|format(sale.subtotal_sin_iva()) }}</strong></p>
+                    <p class="mb-1">IVA ({{ "%.0f"|format(sale.iva_pct()) }} %): <strong>${{ "%.2f"|format(sale.iva_monto()) }}</strong></p>
+                    {% endif %}
                     <p class="mb-1">Total: <strong>${{ "%.2f"|format(sale.total_amount) }}</strong></p>
                     <p class="mb-0">
                         Estado:
@@ -190,6 +194,16 @@
                 {% endfor %}
             </tbody>
             <tfoot>
+                {% if sale.desglosa_iva() %}
+                <tr class="table-light">
+                    <th colspan="4" class="text-end fw-normal">Subtotal</th>
+                    <th class="fw-normal">${{ "%.2f"|format(sale.subtotal_sin_iva()) }}</th>
+                </tr>
+                <tr class="table-light">
+                    <th colspan="4" class="text-end fw-normal">IVA ({{ "%.0f"|format(sale.iva_pct()) }} %)</th>
+                    <th class="fw-normal">${{ "%.2f"|format(sale.iva_monto()) }}</th>
+                </tr>
+                {% endif %}
                 <tr class="table-light">
                     <th colspan="4" class="text-end">Total</th>
                     <th>${{ "%.2f"|format(sale.total_amount) }}</th>
@@ -197,6 +211,9 @@
             </tfoot>
         </table>
     </div>
+    {% if sale.desglosa_iva() %}
+    <p class="small text-muted">Precios unitarios incluyen IVA. Desglose calculado con la tarifa {{ "%.0f"|format(sale.iva_pct()) }} %.</p>
+    {% endif %}
 
     {% if sale.payment_type == "credito" %}
     <div class="table-responsive mb-3">

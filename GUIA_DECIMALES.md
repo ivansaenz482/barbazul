@@ -63,7 +63,26 @@ así los saldos y pagos anteriores no cambian.
 
 ---
 
-## 3. Caja: apertura y cierre
+## 3. IVA en ventas: factura vs nota de venta
+
+Los precios de venta del sistema **ya incluyen IVA**. El desglose se muestra
+**solo en la factura**:
+
+- **Factura:** Subtotal = total ÷ (1 + % IVA/100); IVA = total − subtotal; Total.
+- **Nota de venta / pedido / proforma:** solo el total, sin desglose.
+
+El porcentaje se toma de **SRI → Configuración** en el momento de emitir y se
+guarda con la venta, para que no cambie si luego se modifica la tarifa.
+
+Se muestra en:
+- **Caja**, al seleccionar el documento **Factura** (subtotal, IVA y total).
+- **Detalle de la venta** y su impresión.
+- **Recibo de caja**.
+- **RIDE del SRI** (que ya incluía el desglose).
+
+---
+
+## 4. Caja: apertura y cierre
 
 **Cajas → (fecha) → Guardar caja**
 
@@ -88,7 +107,7 @@ así los saldos y pagos anteriores no cambian.
 
 ---
 
-## 4. Migración
+## 5. Migración
 
 `migrar_compras_totales.py` agrega `subtotal`, `iva_porcentaje` e `iva_amount` a
 `purchase_invoices` y rellena las compras anteriores. La app también lo aplica sola

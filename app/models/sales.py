@@ -21,6 +21,8 @@ class Sale(db.Model):
     due_date = db.Column(db.Date)
     total_amount = db.Column(db.Numeric(12, 2), default=0)
     total_cost = db.Column(db.Numeric(12, 2), default=0)
+    # % de IVA con el que se emitio la factura (0 en notas de venta y proformas)
+    iva_porcentaje = db.Column(db.Numeric(5, 2), default=0)
     status = db.Column(db.Enum("pendiente", "pagado", "vencido"), default="pendiente")
     liquidada = db.Column(db.Boolean, default=True)
     liquidated_by = db.Column(db.Integer, db.ForeignKey("users.user_id"))
@@ -46,6 +48,28 @@ class Sale(db.Model):
 
     def saldo_pendiente(self):
         return round(float(self.total_amount) - self.pagado_total(), 2)
+
+    def desglosa_iva(self):
+        """Solo la factura muestra el IVA desglosado."""
+        return self.document_type == "factura"
+
+    def iva_pct(self):
+        if not self.desglosa_iva():
+            return 0.0
+        from app.impuestos import iva_porcentaje_actual
+        return float(self.iva_porcentaje or 0) or iva_porcentaje_actual()
+
+    def subtotal_sin_iva(self):
+        if not self.desglosa_iva():
+            return float(self.total_amount or 0)
+        from app.impuestos import desglose_iva
+        return float(desglose_iva(self.total_amount, self.iva_porcentaje or None)[0])
+
+    def iva_monto(self):
+        if not self.desglosa_iva():
+            return 0.0
+        from app.impuestos import desglose_iva
+        return float(desglose_iva(self.total_amount, self.iva_porcentaje or None)[1])
 
     def document_type_label(self):
         return {
