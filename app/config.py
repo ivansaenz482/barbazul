@@ -74,6 +74,13 @@ class Config:
     IMAP_MAX = int(os.getenv("IMAP_MAX", "40"))
     IMAP_MARCAR_LEIDO = os.getenv("IMAP_MARCAR_LEIDO", "1") != "0"
 
+    # Token para el endpoint /api/metricas que consulta el Panel Maestro.
+    # Si se deja vacio, el endpoint responde 503 (deshabilitado).
+    METRICAS_TOKEN = os.getenv("METRICAS_TOKEN", "").strip()
+
+    # Version visible en el Panel Maestro (opcional)
+    APP_VERSION = os.getenv("APP_VERSION", "2026.12").strip() or "2026.12"
+
     # Datos de la empresa emisora. Se usan como valores por defecto en los
     # comprobantes y reportes; si existe configuracion SRI, esa tiene prioridad.
     EMPRESA_NOMBRE = os.getenv("EMPRESA_NOMBRE", "SALINAS ESCOBAR IRMA LILIANA")
