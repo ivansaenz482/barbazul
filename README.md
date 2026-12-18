@@ -74,18 +74,12 @@ python run.py
 
 ## Desplegar en Railway (recomendado)
 
-1. Crea un **repositorio Git nuevo** para este panel (no lo mezcles con el repo del sistema de clientes):
-   ```powershell
-   git init
-   git add .
-   git commit -m "Panel Maestro NovaSysT - version inicial"
-   git branch -M main
-   git remote add origin https://github.com/TU-USUARIO/novasyst-panel.git
-   git push -u origin main
-   ```
-2. En Railway: **New Project → Deploy from GitHub repo** → elige `novasyst-panel`.
-3. Agrega una base de datos MySQL al proyecto: **+ New → Database → MySQL**.
-4. En las **Variables** del servicio web configura:
+El panel ya está publicado como la rama **`panel-maestro`** dentro del repositorio `ivansaenz482/barbazul` (rama independiente, no afecta la rama `main` del sistema de clientes).
+
+1. En Railway: crea un **proyecto nuevo** (o un servicio nuevo dentro del proyecto actual) → **Deploy from GitHub repo** → elige `ivansaenz482/barbazul`.
+2. En el servicio del panel, cambia la rama de origen: **Settings → Source → Branch → `panel-maestro`** (o selecciónala al crear el servicio). El código del panel queda en la raíz de esa rama, por lo que Railway usa directamente su `Procfile`/`railway.json`.
+3. Agrega una base de datos MySQL: **+ New → Database → MySQL** (o reutiliza la MySQL existente creando una base separada `panel_novasyst` y su usuario).
+4. En las **Variables** del servicio web del panel configura:
    - `SECRET_KEY`: una cadena larga y aleatoria (por ejemplo salida de `python -c "import secrets; print(secrets.token_urlsafe(48))"`).
    - `DATABASE_URL`: referencia a la URL privada de tu MySQL, por ejemplo `${{ MySQL.MYSQL_PRIVATE_URL }}` (ajusta el nombre del servicio de base de datos).
    - `BEHIND_PROXY=1`
