@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Error {{ codigo }}{% endblock %}
+
+{% block page_title %}Error {{ codigo }}{% endblock %}
+{% block content_guest %}
+<div class="error-page">
+  <div class="error-card">
+    <img src="{{ url_for('static', filename='img/logo_novasyst_square.png') }}" alt="NovaSysT" width="56">
+    <span class="error-code">{{ codigo }}</span>
+    <h1>{{ mensaje }}</h1>
+    <a class="btn btn-primary" href="{{ url_for('auth.login') }}">Volver al inicio</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="card empty-card">
+  <div class="empty-ico">{{ icon('alert', 28) }}</div>
+  <h3>{{ mensaje }}</h3>
+  <p class="muted">Código {{ codigo }}</p>
+  <a class="btn btn-primary" href="{{ url_for('dashboard.panel') }}">Ir al dashboard</a>
+</div>
+{% endblock %}

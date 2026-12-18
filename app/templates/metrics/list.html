@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Métricas{% endblock %}
+{% block page_title %}Métricas de sistemas{% endblock %}
+{% block page_subtitle %}Monitoreo del estado de cada instalación de cliente{% endblock %}
+
+{% block topbar_actions %}
+  <form method="post" action="{{ url_for('metrics.sync_all') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-primary">{{ icon('refresh', 17) }} Sincronizar todos</button>
+  </form>
+{% endblock %}
+
+{% block content %}
+<div class="kpi-grid kpi-grid-4">
+  <div class="kpi-card kpi-card-compact">
+    <div class="kpi-head"><span class="kpi-label">Sistemas monitoreados</span><span class="kpi-ico kpi-ico-violet">{{ icon('server', 19) }}</span></div>
+    <div class="kpi-value">{{ total }}</div>
+  </div>
+  <div class="kpi-card kpi-card-compact">
+    <div class="kpi-head"><span class="kpi-label">En línea</span><span class="kpi-ico kpi-ico-green">{{ icon('check', 19) }}</span></div>
+    <div class="kpi-value">{{ online }}</div>
+  </div>
+  <div class="kpi-card kpi-card-compact">
+    <div class="kpi-head"><span class="kpi-label">Sin conexión</span><span class="kpi-ico kpi-ico-red">{{ icon('alert', 19) }}</span></div>
+    <div class="kpi-value">{{ offline }}</div>
+  </div>
+  <div class="kpi-card kpi-card-compact">
+    <div class="kpi-head"><span class="kpi-label">Sin datos / desactualizados</span><span class="kpi-ico kpi-ico-amber">{{ icon('clock', 19) }}</span></div>
+    <div class="kpi-value">{{ sin_datos }}</div>
+  </div>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h3>Estado de los sistemas</h3>
+      <p class="muted">La sincronización consulta <code>/api/metricas</code> en cada instalación</p>
+    </div>
+  </div>
+
+  {% if filas %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Cliente</th>
+          <th>Estado</th>
+          <th>Última captura</th>
+          <th>Usuarios</th>
+          <th class="ta-right">Ventas mes</th>
+          <th class="ta-right">Facturas</th>
+          <th class="ta-right">Stock bajo</th>
+          <th>Certificado SRI</th>
+          <th class="ta-right">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in filas %}
+        {% set c = f.cliente %}
+        {% set m = f.metrica %}
+        <tr>
+          <td>
+            <a class="client-cell" href="{{ url_for('clients.detail', cliente_id=c.id) }}">
+              <span class="avatar avatar-sm" style="background: {{ c.color }}">{{ c.iniciales }}</span>
+              <span>
+                <strong>{{ c.nombre_comercial }}</strong>
+                <small>{{ c.app_url or 'Sin URL configurada' }}</small>
+              </span>
+            </a>
+          </td>
+          <td>
+            <span class="sys sys-{{ c.estado_sistema }}"><i class="dot"></i> {{ c.estado_sistema_label }}</span>
+            {% if m and not m.ok and m.mensaje_error %}<small class="cell-error">{{ m.mensaje_error }}</small>{% endif %}
+          </td>
+          <td>
+            {% if m %}
+            <div class="cell-stack">
+              <span>{{ m.capturada_en|fecha_hora }}</span>
+              <small>{{ m.capturada_en|hace }}{% if m.latencia_ms is not none %} · {{ m.latencia_ms }} ms{% endif %}</small>
+            </div>
+            {% else %}—{% endif %}
+          </td>
+          <td>{{ m.usuarios_activos if m and m.ok and m.usuarios_activos is not none else '—' }}</td>
+          <td class="ta-right">{% if m and m.ok %}<strong>{{ m.ventas_mes|money }}</strong>{% else %}—{% endif %}</td>
+          <td class="ta-right">{{ (m.facturas_mes ~ ' / ' ~ (m.notas_venta_mes or 0)) if m and m.ok else '—' }}</td>
+          <td class="ta-right">
+            {% if m and m.ok %}
+              {% if m.productos_stock_bajo and m.productos_stock_bajo > 0 %}<span class="badge badge-warning">{{ m.productos_stock_bajo }}</span>{% else %}0{% endif %}
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            {% if m and m.ok %}
+              <div class="cell-stack">
+                <span>{{ m.certificado_vence|fecha }}</span>
+                {% if m.certificado_estado == 'vencido' %}<small class="text-danger">Vencido</small>
+                {% elif m.certificado_estado == 'por_vencer' %}<small class="text-warning">Por vencer</small>
+                {% elif m.sri_ambiente %}<small>SRI: {{ m.sri_ambiente }}</small>{% endif %}
+              </div>
+            {% else %}—{% endif %}
+          </td>
+          <td class="cell-actions">
+            <form method="post" action="{{ url_for('clients.sincronizar', cliente_id=c.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="icon-btn" type="submit" title="Sincronizar ahora">{{ icon('refresh', 17) }}</button>
+            </form>
+            <a class="icon-btn" href="{{ url_for('clients.detail', cliente_id=c.id) }}" title="Ver ficha">{{ icon('eye', 17) }}</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-inline">
+    <div class="empty-ico">{{ icon('activity', 26) }}</div>
+    <h4>No hay clientes para monitorear</h4>
+    <p class="muted">Crea un cliente y configura su URL y token para empezar a recibir métricas.</p>
+    <a class="btn btn-primary" href="{{ url_for('clients.nuevo') }}">{{ icon('plus', 17) }} Nuevo cliente</a>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Clientes{% endblock %}
+{% block page_title %}Clientes{% endblock %}
+{% block page_subtitle %}{{ clientes|length }} de {{ plan_total }} clientes registrados{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn-primary" href="{{ url_for('clients.nuevo') }}">{{ icon('plus', 18) }} Nuevo cliente</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form class="filters" method="get" action="{{ url_for('clients.index') }}">
+    <div class="search-box">
+      <span class="input-ico">{{ icon('search', 18) }}</span>
+      <input type="search" name="q" value="{{ q }}" placeholder="Buscar por negocio, RUC, contacto o correo...">
+    </div>
+    <select name="estado" class="select-sm">
+      <option value="">Todos los estados</option>
+      {% for k, v in estados.items() %}
+      <option value="{{ k }}" {% if estado == k %}selected{% endif %}>{{ v }}</option>
+      {% endfor %}
+    </select>
+    <select name="plan" class="select-sm">
+      <option value="">Todos los planes</option>
+      {% for k, v in planes.items() %}
+      <option value="{{ k }}" {% if plan == k %}selected{% endif %}>{{ v }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn btn-secondary" type="submit">{{ icon('filter', 16) }} Filtrar</button>
+    {% if q or estado or plan %}
+    <a class="btn btn-ghost" href="{{ url_for('clients.index') }}">Limpiar</a>
+    {% endif %}
+  </form>
+
+  {% if clientes %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Cliente</th>
+          <th>Contacto</th>
+          <th>Plan</th>
+          <th>Precio</th>
+          <th>Próximo pago</th>
+          <th>Estado</th>
+          <th>Sistema</th>
+          <th class="ta-right">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in clientes %}
+        <tr>
+          <td>
+            <a class="client-cell" href="{{ url_for('clients.detail', cliente_id=c.id) }}">
+              <span class="avatar avatar-sm" style="background: {{ c.color }}">{{ c.iniciales }}</span>
+              <span>
+                <strong>{{ c.nombre_comercial }}</strong>
+                <small>{{ c.ruc or 'Sin RUC' }}{% if c.razon_social %} · {{ c.razon_social }}{% endif %}</small>
+              </span>
+            </a>
+          </td>
+          <td>
+            <div class="cell-stack">
+              <span>{{ c.contacto_nombre or '—' }}</span>
+              <small>{{ c.contacto_email or c.contacto_telefono or '' }}</small>
+            </div>
+          </td>
+          <td><span class="badge badge-neutral">{{ c.plan_label }}</span></td>
+          <td><strong>{{ c.precio|money }}</strong>{% if c.plan == 'mensual' %}<small class="muted"> /mes</small>{% elif c.plan == 'anual' %}<small class="muted"> /año</small>{% endif %}</td>
+          <td>
+            <div class="cell-stack">
+              <span>{{ c.proximo_pago|fecha }}</span>
+              {% if c.estado_pago == 'vencido' %}<small class="text-danger">Vencido hace {{ -c.dias_para_pago }} d</small>
+              {% elif c.estado_pago == 'por_vencer' %}<small class="text-warning">Vence en {{ c.dias_para_pago }} d</small>
+              {% endif %}
+            </div>
+          </td>
+          <td>
+            {% if c.estado == 'activo' %}<span class="badge badge-success"><i class="dot"></i> Activo</span>
+            {% elif c.estado == 'prueba' %}<span class="badge badge-info"><i class="dot"></i> Prueba</span>
+            {% elif c.estado == 'suspendido' %}<span class="badge badge-warning"><i class="dot"></i> Suspendido</span>
+            {% else %}<span class="badge badge-neutral"><i class="dot"></i> Cancelado</span>{% endif %}
+          </td>
+          <td>
+            <span class="sys sys-{{ c.estado_sistema }}"><i class="dot"></i> {{ c.estado_sistema_label }}</span>
+          </td>
+          <td class="cell-actions">
+            {% if c.app_url %}
+            <a class="icon-btn" href="{{ c.app_url }}" target="_blank" rel="noopener" title="Abrir sistema">{{ icon('external', 17) }}</a>
+            {% endif %}
+            <a class="icon-btn" href="{{ url_for('clients.detail', cliente_id=c.id) }}" title="Ver ficha">{{ icon('eye', 17) }}</a>
+            <a class="icon-btn" href="{{ url_for('clients.editar', cliente_id=c.id) }}" title="Editar">{{ icon('edit', 17) }}</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-inline">
+    <div class="empty-ico">{{ icon('users', 28) }}</div>
+    <h4>No se encontraron clientes</h4>
+    <p class="muted">{% if q or estado or plan %}Prueba con otros filtros o limpia la búsqueda.{% else %}Crea tu primer cliente para empezar.{% endif %}</p>
+    {% if q or estado or plan %}
+    <a class="btn btn-secondary" href="{{ url_for('clients.index') }}">Limpiar filtros</a>
+    {% else %}
+    <a class="btn btn-primary" href="{{ url_for('clients.nuevo') }}">{{ icon('plus', 17) }} Nuevo cliente</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

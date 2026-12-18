@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Iniciar sesión{% endblock %}
+{% block body_class %}auth-body{% endblock %}
+
+{% block content_guest %}
+<div class="auth-layout">
+  <section class="auth-hero">
+    <div class="hero-grid"></div>
+    <div class="hero-orb hero-orb-1"></div>
+    <div class="hero-orb hero-orb-2"></div>
+
+    <div class="auth-brand">
+      <img src="{{ url_for('static', filename='img/logo_novasyst_square.png') }}" alt="NovaSysT">
+      <div>
+        <strong>NovaSysT</strong>
+        <span>Panel Maestro</span>
+      </div>
+    </div>
+
+    <div class="hero-content">
+      <span class="eyebrow">{{ icon('sparkles', 15) }} Plataforma de administración</span>
+      <h1>Controla todo tu ecosistema <span>NovaSysT</span> desde un solo lugar.</h1>
+      <p>Gestiona clientes, planes, pagos y el estado de cada sistema en tiempo real, con una vista ejecutiva clara y profesional.</p>
+      <ul class="hero-points">
+        <li>{{ icon('check', 16) }} Clientes, planes y vencimientos centralizados</li>
+        <li>{{ icon('check', 16) }} Ingresos recurrentes y cobros bajo control</li>
+        <li>{{ icon('check', 16) }} Métricas en vivo de cada instalación</li>
+        <li>{{ icon('check', 16) }} Alertas de pagos, certificados y respaldos</li>
+      </ul>
+    </div>
+
+    <div class="hero-footer">
+      <span>© {{ anio_actual }} NovaSysT</span>
+      <span>novasystec.pro</span>
+    </div>
+  </section>
+
+  <section class="auth-panel">
+    <div class="auth-card">
+      <div class="auth-card-head">
+        <h2>Bienvenido de nuevo</h2>
+        <p>Ingresa con tu cuenta de administrador para continuar.</p>
+      </div>
+
+      {% include "partials/flashes.html" %}
+
+      <form method="post" class="form-stack" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field">
+          <label for="email">Correo electrónico</label>
+          <div class="input-wrap">
+            <span class="input-ico">{{ icon('mail', 18) }}</span>
+            <input id="email" name="email" type="email" autocomplete="username" required
+                   placeholder="admin@novasystec.pro" autofocus>
+          </div>
+        </div>
+        <div class="field">
+          <label for="password">Contraseña</label>
+          <div class="input-wrap">
+            <span class="input-ico">{{ icon('lock', 18) }}</span>
+            <input id="password" name="password" type="password" autocomplete="current-password" required
+                   placeholder="••••••••">
+            <button type="button" class="input-action" data-toggle-password="#password" aria-label="Mostrar contraseña">
+              {{ icon('eye', 18) }}
+            </button>
+          </div>
+        </div>
+
+        <label class="check-line">
+          <input type="checkbox" name="recordar">
+          <span>Mantener mi sesión iniciada</span>
+        </label>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg">
+          Iniciar sesión {{ icon('chevron-right', 18) }}
+        </button>
+      </form>
+
+      {% if not hay_admin %}
+      <div class="auth-note">
+        ¿Es la primera vez? <a href="{{ url_for('auth.setup') }}">Crear cuenta de administrador</a>
+      </div>
+      {% endif %}
+
+      <div class="auth-secure">
+        {{ icon('shield', 16) }} Conexión protegida · Acceso exclusivo de administradores
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

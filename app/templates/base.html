@@ -1,0 +1,108 @@
+{% from "partials/icons.html" import icon %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0B2B3D">
+  <title>{% block title %}Panel{% endblock %} · NovaSysT</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo_novasyst_square.png') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/panel.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}app-body{% endblock %}">
+
+{% if current_user.is_authenticated %}
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="{{ url_for('dashboard.panel') }}">
+      <img class="brand-logo" src="{{ url_for('static', filename='img/logo_novasyst_square.png') }}" alt="NovaSysT">
+      <span class="brand-text">
+        <strong>NovaSysT</strong>
+        <small>Panel Maestro</small>
+      </span>
+    </a>
+
+    <nav class="nav">
+      <span class="nav-label">Principal</span>
+      <a class="nav-link {% if request.endpoint == 'dashboard.panel' %}active{% endif %}" href="{{ url_for('dashboard.panel') }}">
+        {{ icon('dashboard', 19) }}<span>Dashboard</span>
+      </a>
+      <a class="nav-link {% if request.endpoint and request.endpoint.startswith('clients.') %}active{% endif %}" href="{{ url_for('clients.index') }}">
+        {{ icon('users', 19) }}<span>Clientes</span>
+      </a>
+      <a class="nav-link {% if request.endpoint and request.endpoint.startswith('payments.') %}active{% endif %}" href="{{ url_for('payments.index') }}">
+        {{ icon('card', 19) }}<span>Pagos</span>
+      </a>
+      <a class="nav-link {% if request.endpoint and request.endpoint.startswith('metrics.') %}active{% endif %}" href="{{ url_for('metrics.index') }}">
+        {{ icon('activity', 19) }}<span>Métricas</span>
+      </a>
+
+      <span class="nav-label nav-label-space">Sistema</span>
+      <a class="nav-link {% if request.endpoint and request.endpoint.startswith('settings.') %}active{% endif %}" href="{{ url_for('settings.index') }}">
+        {{ icon('settings', 19) }}<span>Configuración</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="panel-status">
+        <span class="pulse-dot"></span>
+        <div>
+          <strong>Panel operativo</strong>
+          <small>novasystec.pro</small>
+        </div>
+      </div>
+      <div class="user-box">
+        <div class="avatar avatar-sm">{{ current_user.iniciales }}</div>
+        <div class="user-info">
+          <strong>{{ current_user.nombre }}</strong>
+          <small>{{ current_user.email }}</small>
+        </div>
+        <form method="post" action="{{ url_for('auth.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="icon-btn icon-btn-light" type="submit" title="Cerrar sesión" aria-label="Cerrar sesión">
+            {{ icon('logout', 18) }}
+          </button>
+        </form>
+      </div>
+    </div>
+  </aside>
+
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+  <div class="main-area">
+    <header class="topbar">
+      <button type="button" class="icon-btn menu-btn" id="menuBtn" aria-label="Abrir menú">
+        {{ icon('menu', 22) }}
+      </button>
+      <div class="topbar-title">
+        <h1>{% block page_title %}Panel{% endblock %}</h1>
+        <p>{% block page_subtitle %}{% endblock %}</p>
+      </div>
+      <div class="topbar-actions">
+        {% block topbar_actions %}{% endblock %}
+      </div>
+    </header>
+
+    <main class="content">
+      {% include "partials/flashes.html" %}
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer">
+      <span>{{ app_name }} · v{{ app_version }}</span>
+      <span>© {{ anio_actual }} NovaSysT · novasystec.pro</span>
+    </footer>
+  </div>
+</div>
+{% else %}
+  {% block content_guest %}{% endblock %}
+{% endif %}
+
+{% block scripts %}{% endblock %}
+<script src="{{ url_for('static', filename='js/panel.js') }}"></script>
+</body>
+</html>

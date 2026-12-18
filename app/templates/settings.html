@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Configuración{% endblock %}
+{% block page_title %}Configuración{% endblock %}
+{% block page_subtitle %}Tu cuenta de administrador y datos del panel{% endblock %}
+
+{% block content %}
+<div class="settings-grid">
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h3>Perfil de administrador</h3>
+        <p class="muted">Datos de tu cuenta principal</p>
+      </div>
+    </div>
+    <form method="post" class="form-stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="accion" value="perfil">
+      <div class="field">
+        <label for="nombre">Nombre completo</label>
+        <input id="nombre" name="nombre" type="text" value="{{ current_user.nombre }}" required minlength="3">
+      </div>
+      <div class="field">
+        <label for="email">Correo electrónico</label>
+        <input id="email" name="email" type="email" value="{{ current_user.email }}" required>
+      </div>
+      <button type="submit" class="btn btn-primary">Guardar perfil</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h3>Cambiar contraseña</h3>
+        <p class="muted">Mínimo 8 caracteres</p>
+      </div>
+    </div>
+    <form method="post" class="form-stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="accion" value="password">
+      <div class="field">
+        <label for="actual">Contraseña actual</label>
+        <input id="actual" name="actual" type="password" required autocomplete="current-password">
+      </div>
+      <div class="field">
+        <label for="nueva">Nueva contraseña</label>
+        <input id="nueva" name="nueva" type="password" required minlength="8" autocomplete="new-password">
+      </div>
+      <div class="field">
+        <label for="confirmar">Confirmar nueva contraseña</label>
+        <input id="confirmar" name="confirmar" type="password" required minlength="8" autocomplete="new-password">
+      </div>
+      <button type="submit" class="btn btn-secondary">Actualizar contraseña</button>
+    </form>
+  </section>
+</div>
+
+<div class="settings-grid settings-grid-info">
+  <section class="card info-card">
+    <span class="tip-ico">{{ icon('server', 20) }}</span>
+    <h3>Resumen del panel</h3>
+    <div class="info-stats">
+      <div><strong>{{ total_clientes }}</strong><small>Clientes</small></div>
+      <div><strong>{{ total_pagos }}</strong><small>Pagos</small></div>
+      <div><strong>{{ total_metricas }}</strong><small>Capturas de métricas</small></div>
+    </div>
+    <p class="muted small-note">Versión del panel: <strong>{{ app_version }}</strong></p>
+  </section>
+
+  <section class="card info-card">
+    <span class="tip-ico">{{ icon('activity', 20) }}</span>
+    <h3>Integración de métricas</h3>
+    <p class="small-note">Cada sistema de cliente debe exponer <code>GET /api/metricas</code> con el header:</p>
+    <pre class="code-block">X-Metricas-Token: &lt;token del cliente&gt;</pre>
+    <p class="muted small-note">En el sistema del cliente configura la variable de entorno <code>METRICAS_TOKEN</code> con el mismo token que aparece en su ficha.</p>
+  </section>
+</div>
+{% endblock %}

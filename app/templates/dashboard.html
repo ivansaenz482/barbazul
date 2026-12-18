@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_subtitle %}Resumen ejecutivo de NovaSysT · {{ hoy.strftime('%d/%m/%Y') }}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn-ghost hide-sm" href="{{ url_for('metrics.index') }}">{{ icon('activity', 18) }} Ver métricas</a>
+  <a class="btn btn-primary" href="{{ url_for('clients.nuevo') }}">{{ icon('plus', 18) }} Nuevo cliente</a>
+{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <article class="kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Ingreso mensual recurrente</span>
+      <span class="kpi-ico kpi-ico-teal">{{ icon('trend', 20) }}</span>
+    </div>
+    <div class="kpi-value">{{ resumen.mrr|money }}</div>
+    <div class="kpi-foot"><span class="pill pill-success">{{ resumen.activos }} activos</span><span>MRR estimado</span></div>
+  </article>
+
+  <article class="kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Ingresos del mes</span>
+      <span class="kpi-ico kpi-ico-blue">{{ icon('wallet', 20) }}</span>
+    </div>
+    <div class="kpi-value">{{ ingresos_mes|money }}</div>
+    <div class="kpi-foot"><span>{{ pagos_mes_count }} pago{{ 's' if pagos_mes_count != 1 else '' }} este mes</span></div>
+  </article>
+
+  <article class="kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Clientes</span>
+      <span class="kpi-ico kpi-ico-violet">{{ icon('users', 20) }}</span>
+    </div>
+    <div class="kpi-value">{{ resumen.total }}</div>
+    <div class="kpi-foot">
+      <span class="pill pill-info">{{ resumen.prueba }} en prueba</span>
+      {% if resumen.suspendidos %}<span class="pill pill-warning">{{ resumen.suspendidos }} suspendidos</span>{% endif %}
+    </div>
+  </article>
+
+  <article class="kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Sistemas en línea</span>
+      <span class="kpi-ico kpi-ico-green">{{ icon('server', 20) }}</span>
+    </div>
+    <div class="kpi-value">{{ estados_sistema.online }}<span class="kpi-sub">/ {{ estados_sistema.online + estados_sistema.offline + estados_sistema.desactualizado + estados_sistema.sin_datos }}</span></div>
+    <div class="kpi-foot">
+      {% if estados_sistema.offline %}<span class="pill pill-danger">{{ estados_sistema.offline }} caído{{ 's' if estados_sistema.offline != 1 else '' }}</span>{% endif %}
+      {% if estados_sistema.sin_datos %}<span class="pill pill-neutral">{{ estados_sistema.sin_datos }} sin datos</span>{% endif %}
+      {% if not estados_sistema.offline and not estados_sistema.sin_datos %}<span class="pill pill-success">Todo operativo</span>{% endif %}
+    </div>
+  </article>
+</div>
+
+<div class="grid-2-1">
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h3>Ingresos de los últimos 6 meses</h3>
+        <p class="muted">Pagos registrados por mes</p>
+      </div>
+      <span class="chip">{{ icon('calendar', 15) }} Histórico</span>
+    </div>
+    <div class="chart-wrap chart-wrap-lg">
+      <canvas id="ingresosChart"></canvas>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h3>Distribución de planes</h3>
+        <p class="muted">Clientes activos y en prueba</p>
+      </div>
+    </div>
+    <div class="chart-wrap chart-wrap-donut">
+      <canvas id="planesChart"></canvas>
+    </div>
+    <div class="legend">
+      <span><i class="dot dot-teal"></i> Mensual <strong>{{ planes.mensual }}</strong></span>
+      <span><i class="dot dot-blue"></i> Anual <strong>{{ planes.anual }}</strong></span>
+      <span><i class="dot dot-violet"></i> Personalizado <strong>{{ planes.personalizado }}</strong></span>
+    </div>
+  </section>
+</div>
+
+<div class="grid-2-1">
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h3>Clientes</h3>
+        <p class="muted">Estado de cuenta y sistema</p>
+      </div>
+      <a class="link-more" href="{{ url_for('clients.index') }}">Ver todos {{ icon('chevron-right', 15) }}</a>
+    </div>
+
+    {% if clientes %}
+    <div class="table-wrap">
+      <table class="table table-compact">
+        <thead>
+          <tr>
+            <th>Cliente</th>
+            <th>Plan</th>
+            <th>Próximo pago</th>
+            <th>Estado</th>
+            <th>Sistema</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in clientes %}
+          <tr>
+            <td>
+              <a class="client-cell" href="{{ url_for('clients.detail', cliente_id=c.id) }}">
+                <span class="avatar avatar-sm" style="background: {{ c.color }}">{{ c.iniciales }}</span>
+                <span>
+                  <strong>{{ c.nombre_comercial }}</strong>
+                  <small>{{ c.ruc or 'Sin RUC' }}</small>
+                </span>
+              </a>
+            </td>
+            <td><span class="badge badge-neutral">{{ c.plan_label }}</span></td>
+            <td>
+              <div class="cell-stack">
+                <span>{{ c.proximo_pago|fecha }}</span>
+                {% if c.estado_pago == 'vencido' %}<small class="text-danger">Vencido hace {{ -c.dias_para_pago }} d</small>
+                {% elif c.estado_pago == 'por_vencer' %}<small class="text-warning">Vence en {{ c.dias_para_pago }} d</small>
+                {% endif %}
+              </div>
+            </td>
+            <td>
+              {% if c.estado == 'activo' %}<span class="badge badge-success"><i class="dot"></i> Activo</span>
+              {% elif c.estado == 'prueba' %}<span class="badge badge-info"><i class="dot"></i> Prueba</span>
+              {% elif c.estado == 'suspendido' %}<span class="badge badge-warning"><i class="dot"></i> Suspendido</span>
+              {% else %}<span class="badge badge-neutral"><i class="dot"></i> Cancelado</span>{% endif %}
+            </td>
+            <td>
+              <span class="sys sys-{{ c.estado_sistema }}"><i class="dot"></i> {{ c.estado_sistema_label }}</span>
+            </td>
+            <td class="cell-actions">
+              <a class="icon-btn" href="{{ url_for('clients.detail', cliente_id=c.id) }}" title="Ver ficha">{{ icon('eye', 17) }}</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-inline">
+      <div class="empty-ico">{{ icon('users', 26) }}</div>
+      <h4>Aún no tienes clientes</h4>
+      <p class="muted">Registra tu primer cliente para empezar a controlar su plan, pagos y métricas.</p>
+      <a class="btn btn-primary" href="{{ url_for('clients.nuevo') }}">{{ icon('plus', 17) }} Nuevo cliente</a>
+    </div>
+    {% endif %}
+  </section>
+
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h3>Alertas y cobros</h3>
+          <p class="muted">Requieren tu atención</p>
+        </div>
+        {% if vencidos or por_vencer or offline %}
+        <span class="chip chip-warning">{{ vencidos|length + por_vencer|length + offline|length }}</span>
+        {% endif %}
+      </div>
+
+      {% if vencidos or por_vencer or offline %}
+      <div class="alert-list">
+        {% for c in vencidos[:4] %}
+        <a class="alert-row alert-danger" href="{{ url_for('clients.detail', cliente_id=c.id) }}">
+          <span class="alert-row-ico">{{ icon('alert', 17) }}</span>
+          <span class="alert-row-body">
+            <strong>{{ c.nombre_comercial }}</strong>
+            <small>Pago vencido hace {{ -c.dias_para_pago }} día{{ 's' if -c.dias_para_pago != 1 else '' }} · {{ c.precio|money }}</small>
+          </span>
+          {{ icon('chevron-right', 16) }}
+        </a>
+        {% endfor %}
+        {% for c in por_vencer[:4] %}
+        <a class="alert-row alert-warning" href="{{ url_for('clients.detail', cliente_id=c.id) }}">
+          <span class="alert-row-ico">{{ icon('clock', 17) }}</span>
+          <span class="alert-row-body">
+            <strong>{{ c.nombre_comercial }}</strong>
+            <small>Vence en {{ c.dias_para_pago }} día{{ 's' if c.dias_para_pago != 1 else '' }} · {{ c.proximo_pago|fecha }}</small>
+          </span>
+          {{ icon('chevron-right', 16) }}
+        </a>
+        {% endfor %}
+        {% for c in offline[:3] %}
+        <a class="alert-row alert-danger" href="{{ url_for('clients.detail', cliente_id=c.id) }}">
+          <span class="alert-row-ico">{{ icon('server', 17) }}</span>
+          <span class="alert-row-body">
+            <strong>{{ c.nombre_comercial }}</strong>
+            <small>Sistema sin conexión en la última sincronización</small>
+          </span>
+          {{ icon('chevron-right', 16) }}
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-inline empty-compact">
+        <div class="empty-ico empty-ico-green">{{ icon('check', 22) }}</div>
+        <h4>Todo al día</h4>
+        <p class="muted">Sin pagos vencidos ni sistemas caídos.</p>
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h3>Actividad reciente</h3>
+          <p class="muted">Bitácora del panel</p>
+        </div>
+      </div>
+      {% if actividad %}
+      <div class="timeline">
+        {% for a in actividad[:6] %}
+        <div class="timeline-item">
+          <span class="timeline-dot"></span>
+          <div>
+            <strong>{{ a.detalle or a.accion }}</strong>
+            <small>{{ a.creado_en|fecha_hora }} · {{ a.admin_nombre or 'Sistema' }}</small>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="muted small-note">Sin actividad registrada todavía.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+{% if pagos_recientes %}
+<section class="card card-gap">
+  <div class="card-head">
+    <div>
+      <h3>Últimos pagos registrados</h3>
+      <p class="muted">Los movimientos más recientes</p>
+    </div>
+    <a class="link-more" href="{{ url_for('payments.index') }}">Ver todos {{ icon('chevron-right', 15) }}</a>
+  </div>
+  <div class="table-wrap">
+    <table class="table table-compact">
+      <thead>
+        <tr><th>Cliente</th><th>Fecha</th><th>Periodo</th><th>Método</th><th class="ta-right">Monto</th></tr>
+      </thead>
+      <tbody>
+        {% for p in pagos_recientes %}
+        <tr>
+          <td>
+            <a class="client-cell" href="{{ url_for('clients.detail', cliente_id=p.cliente.id) }}">
+              <span class="avatar avatar-xs" style="background: {{ p.cliente.color }}">{{ p.cliente.iniciales }}</span>
+              <strong>{{ p.cliente.nombre_comercial }}</strong>
+            </a>
+          </td>
+          <td>{{ p.fecha_pago|fecha }}</td>
+          <td class="muted">{{ p.periodo_desde|fecha }} — {{ p.periodo_hasta|fecha }}</td>
+          <td><span class="badge badge-neutral">{{ p.metodo_label }}</span></td>
+          <td class="ta-right"><strong class="money">{{ p.monto|money }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/chart.umd.min.js') }}"></script>
+<script>
+  window.PANEL_CHARTS = {
+    labels: {{ labels_grafica|tojson }},
+    ingresos: {{ datos_grafica|tojson }},
+    planes: {{ planes|tojson }}
+  };
+</script>
+{% endblock %}

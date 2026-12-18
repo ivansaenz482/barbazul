@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+instance/
+*.db
+*.sqlite3
+__pycache__/
+*.pyc
+.venv/
+venv/
+venv_win/
+.idea/
+.vscode/
+*.log

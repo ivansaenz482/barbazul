@@ -1,0 +1,358 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}{{ cliente.nombre_comercial }}{% endblock %}
+{% block page_title %}{{ cliente.nombre_comercial }}{% endblock %}
+{% block page_subtitle %}{{ cliente.razon_social or cliente.nombre_comercial }}{% if cliente.ruc %} · RUC {{ cliente.ruc }}{% endif %}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn-ghost hide-sm" href="{{ url_for('clients.index') }}">{{ icon('arrow-left', 17) }} Clientes</a>
+  <a class="btn btn-secondary" href="{{ url_for('clients.editar', cliente_id=cliente.id) }}">{{ icon('edit', 17) }} Editar</a>
+  {% if cliente.app_url %}
+  <a class="btn btn-primary" href="{{ cliente.app_url }}" target="_blank" rel="noopener">{{ icon('external', 17) }} Abrir sistema</a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="card profile-card">
+  <div class="profile-main">
+    <div class="avatar avatar-lg" style="background: {{ cliente.color }}">{{ cliente.iniciales }}</div>
+    <div class="profile-info">
+      <div class="profile-title">
+        <h2>{{ cliente.nombre_comercial }}</h2>
+        {% if cliente.estado == 'activo' %}<span class="badge badge-success"><i class="dot"></i> Activo</span>
+        {% elif cliente.estado == 'prueba' %}<span class="badge badge-info"><i class="dot"></i> Prueba</span>
+        {% elif cliente.estado == 'suspendido' %}<span class="badge badge-warning"><i class="dot"></i> Suspendido</span>
+        {% else %}<span class="badge badge-neutral"><i class="dot"></i> Cancelado</span>{% endif %}
+        <span class="sys sys-{{ cliente.estado_sistema }}"><i class="dot"></i> {{ cliente.estado_sistema_label }}</span>
+      </div>
+      <div class="profile-meta">
+        {% if cliente.razon_social %}<span>{{ icon('building', 15) }} {{ cliente.razon_social }}</span>{% endif %}
+        {% if cliente.ruc %}<span>{{ icon('card', 15) }} {{ cliente.ruc }}</span>{% endif %}
+        {% if cliente.contacto_nombre %}<span>{{ icon('users', 15) }} {{ cliente.contacto_nombre }}</span>{% endif %}
+        {% if cliente.contacto_email %}<span>{{ icon('mail', 15) }} {{ cliente.contacto_email }}</span>{% endif %}
+        {% if cliente.contacto_telefono %}<span>{{ icon('phone', 15) }} {{ cliente.contacto_telefono }}</span>{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="profile-stats">
+    <div>
+      <small>Plan</small>
+      <strong>{{ cliente.plan_label }}</strong>
+    </div>
+    <div>
+      <small>Precio</small>
+      <strong>{{ cliente.precio|money }}</strong>
+    </div>
+    <div>
+      <small>Próximo pago</small>
+      <strong class="{% if cliente.estado_pago == 'vencido' %}text-danger{% elif cliente.estado_pago == 'por_vencer' %}text-warning{% endif %}">{{ cliente.proximo_pago|fecha }}</strong>
+    </div>
+    <div>
+      <small>Cliente desde</small>
+      <strong>{{ cliente.fecha_inicio|fecha }}</strong>
+    </div>
+  </div>
+</section>
+
+{% if cliente.estado_pago == 'vencido' %}
+<div class="notice notice-danger">
+  {{ icon('alert', 18) }} <span>El pago está vencido hace <strong>{{ -cliente.dias_para_pago }} día{{ 's' if -cliente.dias_para_pago != 1 else '' }}</strong>. Registra el pago para actualizar el próximo vencimiento.</span>
+</div>
+{% elif cliente.estado_pago == 'por_vencer' %}
+<div class="notice notice-warning">
+  {{ icon('clock', 18) }} <span>El próximo pago vence en <strong>{{ cliente.dias_para_pago }} día{{ 's' if cliente.dias_para_pago != 1 else '' }}</strong> ({{ cliente.proximo_pago|fecha }}).</span>
+</div>
+{% endif %}
+
+<div class="detail-grid">
+  <div class="detail-main">
+    <div class="mini-kpi-grid">
+      <div class="mini-kpi">
+        <span class="mini-ico">{{ icon('users', 18) }}</span>
+        <small>Usuarios activos</small>
+        <strong>{% if ultima and ultima.ok and ultima.usuarios_activos is not none %}{{ ultima.usuarios_activos }}{% else %}—{% endif %}</strong>
+      </div>
+      <div class="mini-kpi">
+        <span class="mini-ico">{{ icon('trend', 18) }}</span>
+        <small>Ventas del mes</small>
+        <strong>{% if ultima and ultima.ok %}{{ ultima.ventas_mes|money }}{% else %}—{% endif %}</strong>
+      </div>
+      <div class="mini-kpi">
+        <span class="mini-ico">{{ icon('card', 18) }}</span>
+        <small>Facturas / notas</small>
+        <strong>{% if ultima and ultima.ok %}{{ ultima.facturas_mes or 0 }} / {{ ultima.notas_venta_mes or 0 }}{% else %}—{% endif %}</strong>
+      </div>
+      <div class="mini-kpi">
+        <span class="mini-ico">{{ icon('server', 18) }}</span>
+        <small>Productos con stock bajo</small>
+        <strong>{% if ultima and ultima.ok %}{{ ultima.productos_stock_bajo or 0 }}{% else %}—{% endif %}</strong>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h3>Estado del sistema y métricas</h3>
+          <p class="muted">
+            {% if ultima %}Última consulta: {{ ultima.capturada_en|fecha_hora }} ({{ ultima.capturada_en|hace }})
+            {% else %}Aún no se han consultado métricas{% endif %}
+          </p>
+        </div>
+        <form method="post" action="{{ url_for('clients.sincronizar', cliente_id=cliente.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-secondary btn-sm" type="submit">{{ icon('refresh', 16) }} Sincronizar ahora</button>
+        </form>
+      </div>
+
+      {% if ultima and ultima.ok %}
+      <div class="metric-status-grid">
+        <div class="metric-status-item">
+          <small>Estado</small>
+          <strong><span class="sys sys-online"><i class="dot"></i> En línea</span></strong>
+        </div>
+        <div class="metric-status-item">
+          <small>Latencia</small>
+          <strong>{{ ultima.latencia_ms or '—' }} ms</strong>
+        </div>
+        <div class="metric-status-item">
+          <small>Versión</small>
+          <strong>{{ ultima.version or '—' }}</strong>
+        </div>
+        <div class="metric-status-item">
+          <small>Último acceso</small>
+          <strong>{{ ultima.ultimo_acceso|fecha_hora }}</strong>
+        </div>
+        <div class="metric-status-item">
+          <small>Productos</small>
+          <strong>{{ ultima.productos_total if ultima.productos_total is not none else '—' }}</strong>
+        </div>
+        <div class="metric-status-item">
+          <small>Certificado SRI vence</small>
+          <strong>{{ ultima.certificado_vence|fecha }}
+            {% if ultima.certificado_estado == 'vencido' %}<span class="pill pill-danger">Vencido</span>
+            {% elif ultima.certificado_estado == 'por_vencer' %}<span class="pill pill-warning">Por vencer</span>{% endif %}
+          </strong>
+        </div>
+        <div class="metric-status-item">
+          <small>Ambiente SRI</small>
+          <strong>{{ ultima.sri_ambiente or '—' }}</strong>
+        </div>
+        <div class="metric-status-item">
+          <small>Último respaldo</small>
+          <strong>{{ ultima.ultimo_respaldo|fecha }}</strong>
+        </div>
+      </div>
+      {% elif ultima and not ultima.ok %}
+      <div class="empty-inline empty-compact">
+        <div class="empty-ico empty-ico-red">{{ icon('alert', 24) }}</div>
+        <h4>No se pudo obtener las métricas</h4>
+        <p class="muted">{{ ultima.mensaje_error or 'Error desconocido al consultar el sistema.' }}</p>
+        {% if ultima.codigo_http %}<p class="muted small-note">Código HTTP: {{ ultima.codigo_http }}</p>{% endif %}
+      </div>
+      {% else %}
+      <div class="empty-inline empty-compact">
+        <div class="empty-ico">{{ icon('activity', 24) }}</div>
+        <h4>Sin métricas todavía</h4>
+        {% if cliente.app_url %}
+        <p class="muted">Pulsa «Sincronizar ahora» para consultar el estado del sistema del cliente.</p>
+        {% else %}
+        <p class="muted">Agrega la URL del sistema y el token de métricas en la ficha del cliente.</p>
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('clients.editar', cliente_id=cliente.id) }}">{{ icon('edit', 16) }} Editar cliente</a>
+        {% endif %}
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h3>Historial de pagos</h3>
+          <p class="muted">{{ pagos|length }} pago{{ 's' if pagos|length != 1 else '' }} registrado{{ 's' if pagos|length != 1 else '' }} · Total {{ total_pagado|money }}</p>
+        </div>
+      </div>
+      {% if pagos %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>Fecha</th><th>Periodo cubierto</th><th>Método</th><th>Referencia</th><th class="ta-right">Monto</th></tr>
+          </thead>
+          <tbody>
+            {% for p in pagos %}
+            <tr>
+              <td>{{ p.fecha_pago|fecha }}</td>
+              <td class="muted">{{ p.periodo_desde|fecha }} — {{ p.periodo_hasta|fecha }}</td>
+              <td><span class="badge badge-neutral">{{ p.metodo_label }}</span></td>
+              <td>{{ p.referencia or '—' }}</td>
+              <td class="ta-right"><strong>{{ p.monto|money }}</strong></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="muted small-note">Aún no hay pagos registrados para este cliente.</p>
+      {% endif %}
+    </section>
+
+    {% if metricas %}
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h3>Historial de métricas</h3>
+          <p class="muted">Últimas {{ metricas[:8]|length }} capturas</p>
+        </div>
+        <a class="link-more" href="{{ url_for('metrics.index') }}">Ver todas {{ icon('chevron-right', 15) }}</a>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>Fecha</th><th>Estado</th><th>Latencia</th><th>Usuarios</th><th class="ta-right">Ventas mes</th><th class="ta-right">Facturas</th><th class="ta-right">Stock bajo</th></tr>
+          </thead>
+          <tbody>
+            {% for m in metricas[:8] %}
+            <tr>
+              <td>{{ m.capturada_en|fecha_hora }}</td>
+              <td>{% if m.ok %}<span class="sys sys-online"><i class="dot"></i> OK</span>{% else %}<span class="sys sys-offline"><i class="dot"></i> Error</span>{% endif %}</td>
+              <td>{{ m.latencia_ms or '—' }} ms</td>
+              <td>{{ m.usuarios_activos if m.usuarios_activos is not none else '—' }}</td>
+              <td class="ta-right">{{ m.ventas_mes|money if m.ok else '—' }}</td>
+              <td class="ta-right">{{ m.facturas_mes if m.facturas_mes is not none else '—' }}</td>
+              <td class="ta-right">{{ m.productos_stock_bajo if m.productos_stock_bajo is not none else '—' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
+  </div>
+
+  <aside class="detail-aside">
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h3>Registrar pago</h3>
+          <p class="muted">Actualiza el próximo vencimiento automáticamente</p>
+        </div>
+      </div>
+      <form method="post" action="{{ url_for('clients.registrar_pago_cliente', cliente_id=cliente.id) }}" class="form-stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field">
+          <label for="monto">Monto (USD)</label>
+          <div class="input-wrap">
+            <span class="input-prefix">$</span>
+            <input id="monto" name="monto" type="number" step="0.01" min="0.01" value="{{ '%.2f'|format(cliente.precio or 0) }}" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="fecha_pago">Fecha de pago</label>
+          <input id="fecha_pago" name="fecha_pago" type="date" value="{{ hoy.isoformat() }}" required>
+        </div>
+        <div class="field">
+          <label for="metodo">Método</label>
+          <select id="metodo" name="metodo">
+            <option value="transferencia">Transferencia</option>
+            <option value="efectivo">Efectivo</option>
+            <option value="tarjeta">Tarjeta</option>
+            <option value="paypal">PayPal</option>
+            <option value="otro">Otro</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="referencia">Referencia</label>
+          <input id="referencia" name="referencia" type="text" maxlength="120" placeholder="N° de transferencia o comprobante">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">{{ icon('check', 17) }} Registrar pago</button>
+        <p class="hint">Al registrar el pago, el próximo vencimiento se calcula según el plan {{ cliente.plan_label|lower }}.</p>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h3>Acceso y métricas</h3>
+          <p class="muted">Datos de conexión del sistema</p>
+        </div>
+      </div>
+      <div class="access-block">
+        <small>URL del sistema</small>
+        {% if cliente.app_url %}
+        <div class="token-box">
+          <a href="{{ cliente.app_url }}" target="_blank" rel="noopener" class="link-truncate">{{ cliente.app_url }}</a>
+          <button type="button" class="icon-btn" data-copy="{{ cliente.app_url }}" title="Copiar URL">{{ icon('copy', 16) }}</button>
+        </div>
+        {% else %}
+        <p class="muted small-note">Sin URL configurada</p>
+        {% endif %}
+      </div>
+      <div class="access-block">
+        <small>Token de métricas (METRICAS_TOKEN)</small>
+        {% if cliente.metricas_token %}
+        <div class="token-box">
+          <code id="tokenTexto" data-secret="{{ cliente.metricas_token }}" data-visible="0">••••••••••••••••</code>
+          <button type="button" class="icon-btn" id="tokenReveal" title="Mostrar / ocultar">{{ icon('eye', 16) }}</button>
+          <button type="button" class="icon-btn" data-copy="{{ cliente.metricas_token }}" title="Copiar token">{{ icon('copy', 16) }}</button>
+        </div>
+        {% else %}
+        <p class="muted small-note">Sin token generado</p>
+        {% endif %}
+        <form method="post" action="{{ url_for('clients.regenerar_token', cliente_id=cliente.id) }}"
+              data-confirm="¿Regenerar el token? Deberás actualizar METRICAS_TOKEN en el sistema del cliente.">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-ghost btn-sm">{{ icon('refresh', 15) }} Regenerar token</button>
+        </form>
+      </div>
+      {% if cliente.notas %}
+      <div class="access-block">
+        <small>Notas internas</small>
+        <p class="note-text">{{ cliente.notas }}</p>
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h3>Estado del cliente</h3>
+          <p class="muted">Controla el acceso comercial</p>
+        </div>
+      </div>
+      <form method="post" action="{{ url_for('clients.cambiar_estado', cliente_id=cliente.id) }}" class="form-stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field">
+          <label for="estadoSel">Cambiar estado a</label>
+          <select id="estadoSel" name="estado">
+            {% for k, v in estados.items() %}
+            <option value="{{ k }}" {% if cliente.estado == k %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-secondary btn-block">Actualizar estado</button>
+        <p class="hint">Suspender o cancelar no elimina los datos del cliente; solo cambia su estado comercial.</p>
+      </form>
+    </section>
+
+    {% if actividad %}
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h3>Actividad del cliente</h3>
+          <p class="muted">Últimos movimientos</p>
+        </div>
+      </div>
+      <div class="timeline">
+        {% for a in actividad[:8] %}
+        <div class="timeline-item">
+          <span class="timeline-dot"></span>
+          <div>
+            <strong>{{ a.detalle or a.accion }}</strong>
+            <small>{{ a.creado_en|fecha_hora }} · {{ a.admin_nombre or 'Sistema' }}</small>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

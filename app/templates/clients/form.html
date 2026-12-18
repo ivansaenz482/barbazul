@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}{{ 'Nuevo cliente' if es_nuevo else 'Editar cliente' }}{% endblock %}
+{% block page_title %}{{ 'Nuevo cliente' if es_nuevo else 'Editar cliente' }}{% endblock %}
+{% block page_subtitle %}{{ 'Registra un negocio para administrar su plan, pagos y sistema' if es_nuevo else cliente.nombre_comercial }}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn-ghost" href="{{ url_for('clients.index') if es_nuevo else url_for('clients.detail', cliente_id=cliente.id) }}">
+    {{ icon('arrow-left', 17) }} {{ 'Volver' if es_nuevo else 'Volver a la ficha' }}
+  </a>
+{% endblock %}
+
+{% block content %}
+<div class="form-layout">
+  <form method="post" class="card form-card" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-section">
+      <div class="form-section-head">
+        <span class="section-ico">{{ icon('building', 20) }}</span>
+        <div>
+          <h3>Datos del negocio</h3>
+          <p class="muted">Información fiscal y comercial del cliente.</p>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field span-2">
+          <label for="nombre_comercial">Nombre comercial <span class="req">*</span></label>
+          <input id="nombre_comercial" name="nombre_comercial" type="text" required maxlength="150"
+                 value="{{ valores.nombre_comercial }}" placeholder="Ej. E&S Motor Part's" autofocus>
+        </div>
+        <div class="field">
+          <label for="razon_social">Razón social</label>
+          <input id="razon_social" name="razon_social" type="text" maxlength="200"
+                 value="{{ valores.razon_social }}" placeholder="Ej. Salinas Escobar Irma Liliana">
+        </div>
+        <div class="field">
+          <label for="ruc">RUC / Cédula</label>
+          <input id="ruc" name="ruc" type="text" maxlength="20" value="{{ valores.ruc }}" placeholder="1803620234001">
+        </div>
+        <div class="field span-2">
+          <label for="direccion">Dirección</label>
+          <input id="direccion" name="direccion" type="text" maxlength="250"
+                 value="{{ valores.direccion }}" placeholder="Ciudad, sector, calle principal...">
+        </div>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <div class="form-section-head">
+        <span class="section-ico">{{ icon('users', 20) }}</span>
+        <div>
+          <h3>Contacto</h3>
+          <p class="muted">Persona responsable y canales de comunicación.</p>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="contacto_nombre">Nombre del contacto</label>
+          <input id="contacto_nombre" name="contacto_nombre" type="text" maxlength="120"
+                 value="{{ valores.contacto_nombre }}" placeholder="Ej. Irma Salinas">
+        </div>
+        <div class="field">
+          <label for="contacto_telefono">Teléfono / WhatsApp</label>
+          <input id="contacto_telefono" name="contacto_telefono" type="text" maxlength="30"
+                 value="{{ valores.contacto_telefono }}" placeholder="0999465162">
+        </div>
+        <div class="field span-2">
+          <label for="contacto_email">Correo electrónico</label>
+          <input id="contacto_email" name="contacto_email" type="email" maxlength="120"
+                 value="{{ valores.contacto_email }}" placeholder="cliente@correo.com">
+        </div>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <div class="form-section-head">
+        <span class="section-ico">{{ icon('card', 20) }}</span>
+        <div>
+          <h3>Plan y facturación</h3>
+          <p class="muted">Suscripción contratada, precio y fechas de cobro.</p>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="plan">Plan</label>
+          <select id="planSelect" name="plan">
+            {% for k, v in planes.items() %}
+            <option value="{{ k }}" data-precio="{{ '335' if k == 'anual' else '32' }}" {% if valores.plan == k %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="precio">Precio (USD)</label>
+          <div class="input-wrap">
+            <span class="input-prefix">$</span>
+            <input id="precio" name="precio" type="number" step="0.01" min="0" value="{{ valores.precio }}">
+          </div>
+          <small class="hint">Plan mensual $32 · anual $335 (IVA incluido).</small>
+        </div>
+        <div class="field">
+          <label for="fecha_inicio">Fecha de inicio</label>
+          <input id="fecha_inicio" name="fecha_inicio" type="date" value="{{ valores.fecha_inicio }}">
+        </div>
+        <div class="field">
+          <label for="proximo_pago">Próximo pago</label>
+          <input id="proximo_pago" name="proximo_pago" type="date" value="{{ valores.proximo_pago }}">
+          <small class="hint">Si lo dejas vacío se calcula según el plan.</small>
+        </div>
+        <div class="field">
+          <label for="estado">Estado del cliente</label>
+          <select id="estado" name="estado">
+            {% for k, v in estados.items() %}
+            <option value="{{ k }}" {% if valores.estado == k %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <div class="form-section-head">
+        <span class="section-ico">{{ icon('server', 20) }}</span>
+        <div>
+          <h3>Sistema y métricas</h3>
+          <p class="muted">URL de la instalación y token para consultar su estado.</p>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field span-2">
+          <label for="app_url">URL del sistema</label>
+          <input id="app_url" name="app_url" type="url" maxlength="250"
+                 value="{{ valores.app_url }}" placeholder="https://esmotorparts.novasystec.pro">
+          <small class="hint">Debe ser la URL pública de la instalación del cliente.</small>
+        </div>
+        <div class="field span-2">
+          <label for="metricas_token">Token de métricas</label>
+          <input id="metricas_token" name="metricas_token" type="text" maxlength="128"
+                 value="{{ valores.metricas_token }}" placeholder="Se genera automáticamente si lo dejas vacío"
+                 autocomplete="off" spellcheck="false">
+          <small class="hint">En el sistema del cliente debe configurarse la variable <code>METRICAS_TOKEN</code> con este mismo valor.</small>
+        </div>
+        <div class="field span-2">
+          <label>Color de identificación</label>
+          <div class="swatches">
+            {% for color in paleta %}
+            <label class="swatch" title="{{ color }}">
+              <input type="radio" name="color" value="{{ color }}" {% if valores.color == color %}checked{% endif %}>
+              <span style="background: {{ color }}"></span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <div class="form-section-head">
+        <span class="section-ico">{{ icon('edit', 20) }}</span>
+        <div>
+          <h3>Notas internas</h3>
+          <p class="muted">Detalles de la cuenta, acuerdos o pendientes.</p>
+        </div>
+      </div>
+      <div class="field">
+        <textarea name="notas" rows="4" placeholder="Ej. Cliente firmó plan anual, pendiente subir certificado SRI...">{{ valores.notas }}</textarea>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <a class="btn btn-ghost" href="{{ url_for('clients.index') if es_nuevo else url_for('clients.detail', cliente_id=cliente.id) }}">Cancelar</a>
+      <button type="submit" class="btn btn-primary btn-lg">
+        {{ icon('check', 18) }} {{ 'Crear cliente' if es_nuevo else 'Guardar cambios' }}
+      </button>
+    </div>
+  </form>
+
+  <aside class="form-aside">
+    <div class="card tip-card">
+      <span class="tip-ico">{{ icon('sparkles', 20) }}</span>
+      <h3>Buenas prácticas</h3>
+      <ul class="tip-list">
+        <li>Usa un subdominio propio por cliente, por ejemplo <code>esmotorparts.novasystec.pro</code>.</li>
+        <li>Asigna un <strong>token distinto</strong> a cada sistema para mantener el control de acceso.</li>
+        <li>Registra los pagos desde la ficha del cliente para actualizar su próximo vencimiento automáticamente.</li>
+        <li>Mantén el estado <strong>Prueba</strong> mientras el cliente aún no paga su primer mes.</li>
+      </ul>
+    </div>
+    {% if not es_nuevo and cliente.app_url %}
+    <div class="card tip-card tip-card-blue">
+      <span class="tip-ico">{{ icon('external', 20) }}</span>
+      <h3>Sistema del cliente</h3>
+      <p class="muted small-note">{{ cliente.app_url }}</p>
+      <a class="btn btn-secondary btn-block" href="{{ cliente.app_url }}" target="_blank" rel="noopener">Abrir sistema</a>
+    </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

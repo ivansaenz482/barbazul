@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Pagos{% endblock %}
+{% block page_title %}Pagos{% endblock %}
+{% block page_subtitle %}Control de ingresos y cobros · Total mostrado: {{ total|money }}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn-ghost hide-sm" href="{{ url_for('dashboard.panel') }}">{{ icon('dashboard', 17) }} Dashboard</a>
+{% endblock %}
+
+{% block content %}
+<div class="payments-layout">
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h3>Historial de pagos</h3>
+        <p class="muted">{{ pagos|length }} movimiento{{ 's' if pagos|length != 1 else '' }}</p>
+      </div>
+      <span class="chip">{{ icon('wallet', 15) }} {{ total|money }}</span>
+    </div>
+
+    <form class="filters" method="get" action="{{ url_for('payments.index') }}">
+      <div class="search-box">
+        <span class="input-ico">{{ icon('search', 18) }}</span>
+        <input type="search" name="q" value="{{ q }}" placeholder="Buscar cliente, RUC o referencia...">
+      </div>
+      <input type="month" name="mes" value="{{ mes }}" class="select-sm" aria-label="Mes">
+      <button class="btn btn-secondary" type="submit">{{ icon('filter', 16) }} Filtrar</button>
+      {% if q or mes %}<a class="btn btn-ghost" href="{{ url_for('payments.index') }}">Limpiar</a>{% endif %}
+    </form>
+
+    {% if pagos %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Cliente</th>
+            <th>Fecha pago</th>
+            <th>Periodo cubierto</th>
+            <th>Método</th>
+            <th>Referencia</th>
+            <th class="ta-right">Monto</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in pagos %}
+          <tr>
+            <td>
+              <a class="client-cell" href="{{ url_for('clients.detail', cliente_id=p.cliente.id) }}">
+                <span class="avatar avatar-xs" style="background: {{ p.cliente.color }}">{{ p.cliente.iniciales }}</span>
+                <span>
+                  <strong>{{ p.cliente.nombre_comercial }}</strong>
+                  <small>{{ p.cliente.ruc or p.cliente.plan_label }}</small>
+                </span>
+              </a>
+            </td>
+            <td>{{ p.fecha_pago|fecha }}</td>
+            <td class="muted">{{ p.periodo_desde|fecha }} — {{ p.periodo_hasta|fecha }}</td>
+            <td><span class="badge badge-neutral">{{ p.metodo_label }}</span></td>
+            <td>{{ p.referencia or '—' }}</td>
+            <td class="ta-right"><strong class="money">{{ p.monto|money }}</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-inline">
+      <div class="empty-ico">{{ icon('card', 26) }}</div>
+      <h4>No hay pagos registrados</h4>
+      <p class="muted">Registra el primer pago desde el formulario o desde la ficha de un cliente.</p>
+    </div>
+    {% endif %}
+  </section>
+
+  <aside class="form-aside">
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h3>Registrar pago</h3>
+          <p class="muted">Selecciona el cliente y el monto recibido</p>
+        </div>
+      </div>
+      {% if clientes %}
+      <form method="post" action="{{ url_for('payments.nuevo') }}" class="form-stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field">
+          <label for="cliente_id">Cliente</label>
+          <select id="cliente_id" name="cliente_id" required>
+            <option value="">Selecciona un cliente…</option>
+            {% for c in clientes %}
+            <option value="{{ c.id }}">{{ c.nombre_comercial }} · {{ c.plan_label }} ({{ c.precio|money }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="monto_pago">Monto (USD)</label>
+          <div class="input-wrap">
+            <span class="input-prefix">$</span>
+            <input id="monto_pago" name="monto" type="number" step="0.01" min="0.01" placeholder="32.00" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="fecha_pago_nuevo">Fecha de pago</label>
+          <input id="fecha_pago_nuevo" name="fecha_pago" type="date" value="{{ hoy }}" required>
+        </div>
+        <div class="field">
+          <label for="metodo_nuevo">Método</label>
+          <select id="metodo_nuevo" name="metodo">
+            {% for k, v in metodos.items() %}
+            <option value="{{ k }}">{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="referencia_nuevo">Referencia</label>
+          <input id="referencia_nuevo" name="referencia" type="text" maxlength="120" placeholder="N° de transferencia o comprobante">
+        </div>
+        <div class="field">
+          <label for="notas_nuevo">Notas</label>
+          <textarea id="notas_nuevo" name="notas" rows="2" placeholder="Opcional"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">{{ icon('check', 17) }} Registrar pago</button>
+        <p class="hint">El próximo pago del cliente se extiende automáticamente según su plan.</p>
+      </form>
+      {% else %}
+      <div class="empty-inline empty-compact">
+        <div class="empty-ico">{{ icon('users', 24) }}</div>
+        <h4>Primero crea un cliente</h4>
+        <a class="btn btn-primary btn-sm" href="{{ url_for('clients.nuevo') }}">{{ icon('plus', 16) }} Nuevo cliente</a>
+      </div>
+      {% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}
