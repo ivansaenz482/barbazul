@@ -192,6 +192,23 @@ Estados admitidos:
 - Revisa los registros de acceso de Railway y mantén respaldos de la base del panel.
 - El panel es la Fase 1: gestión de clientes, pagos, estados y métricas de lectura. Las acciones remotas sobre los sistemas de clientes (suspensión automática, backups remotos, actualizaciones) se pueden agregar como Fase 2 con endpoints firmados.
 
+## Recuperar acceso de administrador (contraseña olvidada)
+
+Las contraseñas se guardan con hash scrypt: **no se pueden leer**, solo se puede asignar una nueva. En Railway, abre el servicio del panel → pestaña **Console** y ejecuta:
+
+```bash
+python admin_tool.py
+# Muestra el correo/usuario y nombre de los administradores.
+
+python admin_tool.py reset --email "correo@dominio.com" --random
+# Genera una contraseña nueva aleatoria y la muestra UNA sola vez.
+# También puedes fijar una: --password "TuClaveSegura123" (mínimo 8 caracteres).
+```
+
+Si nunca se creó administrador: `python admin_tool.py crear --email correo@dominio.com --nombre "Tu Nombre" --random`.
+
+El script también funciona en local con `python admin_tool.py` (usa la misma base del `.env`). No está expuesto por internet.
+
 ## Próximos pasos sugeridos (Fase 3)
 
 1. Suspensión automática por vencimiento: días de gracia configurables, aviso previo por correo/WhatsApp y reactivación automática al registrar el pago.
