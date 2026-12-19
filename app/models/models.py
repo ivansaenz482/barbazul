@@ -31,6 +31,12 @@ PALETA = [
     "#EA580C", "#059669", "#0891B2", "#4F46E5",
 ]
 
+MODOS_SISTEMA = {
+    "activo": "Activo",
+    "solo_lectura": "Solo lectura",
+    "suspendido": "Suspendido",
+}
+
 
 class Admin(db.Model, UserMixin):
     __tablename__ = "panel_admins"
@@ -93,6 +99,14 @@ class Cliente(db.Model):
 
     app_url = db.Column(db.String(250))
     metricas_token = db.Column(db.String(128))
+
+    # Control remoto del sistema del cliente (Fase 2)
+    control_token = db.Column(db.String(128))
+    modo_sistema = db.Column(db.String(20), default="activo", nullable=False)
+    mensaje_suspension = db.Column(db.String(255))
+    ultimo_control_en = db.Column(db.DateTime)
+    ultimo_error_control = db.Column(db.String(255))
+
     color = db.Column(db.String(20), default="#0E7490")
     notas = db.Column(db.Text)
 
@@ -197,6 +211,17 @@ class Cliente(db.Model):
             "desactualizado": "Desactualizado",
             "sin_datos": "Sin datos",
         }.get(self.estado_sistema, "Sin datos")
+
+    # ------------------------------------------------------------------
+    # Control remoto (licencia) del sistema del cliente
+    # ------------------------------------------------------------------
+    @property
+    def modo_sistema_label(self):
+        return MODOS_SISTEMA.get(self.modo_sistema or "activo", self.modo_sistema or "Activo")
+
+    @property
+    def control_configurado(self):
+        return bool(self.app_url and self.control_token)
 
 
 class Pago(db.Model):

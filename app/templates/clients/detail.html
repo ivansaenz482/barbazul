@@ -23,6 +23,9 @@
         {% elif cliente.estado == 'prueba' %}<span class="badge badge-info"><i class="dot"></i> Prueba</span>
         {% elif cliente.estado == 'suspendido' %}<span class="badge badge-warning"><i class="dot"></i> Suspendido</span>
         {% else %}<span class="badge badge-neutral"><i class="dot"></i> Cancelado</span>{% endif %}
+        {% if cliente.modo_sistema == 'activo' %}<span class="badge badge-success"><i class="dot"></i> Sistema activo</span>
+        {% elif cliente.modo_sistema == 'solo_lectura' %}<span class="badge badge-warning"><i class="dot"></i> Solo lectura</span>
+        {% else %}<span class="badge badge-danger"><i class="dot"></i> Sistema suspendido</span>{% endif %}
         <span class="sys sys-{{ cliente.estado_sistema }}"><i class="dot"></i> {{ cliente.estado_sistema_label }}</span>
       </div>
       <div class="profile-meta">
@@ -302,12 +305,81 @@
           <button type="submit" class="btn btn-ghost btn-sm">{{ icon('refresh', 15) }} Regenerar token</button>
         </form>
       </div>
+      <div class="access-block">
+        <small>Token de control remoto (CONTROL_TOKEN)</small>
+        {% if cliente.control_token %}
+        <div class="token-box">
+          <code id="controlTokenTexto" data-secret="{{ cliente.control_token }}" data-visible="0">••••••••••••••••</code>
+          <button type="button" class="icon-btn" id="controlTokenReveal" title="Mostrar / ocultar">{{ icon('eye', 16) }}</button>
+          <button type="button" class="icon-btn" data-copy="{{ cliente.control_token }}" title="Copiar token de control">{{ icon('copy', 16) }}</button>
+        </div>
+        {% else %}
+        <p class="muted small-note">Sin token de control generado</p>
+        {% endif %}
+        <form method="post" action="{{ url_for('clients.regenerar_control_token', cliente_id=cliente.id) }}"
+              data-confirm="¿Regenerar el token de control? Deberás actualizar CONTROL_TOKEN en el sistema del cliente.">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-ghost btn-sm">{{ icon('refresh', 15) }} Regenerar token de control</button>
+        </form>
+      </div>
       {% if cliente.notas %}
       <div class="access-block">
         <small>Notas internas</small>
         <p class="note-text">{{ cliente.notas }}</p>
       </div>
       {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h3>Control del sistema</h3>
+          <p class="muted">Suspende, limita o reactiva su instalación</p>
+        </div>
+        {% if cliente.modo_sistema == 'activo' %}<span class="badge badge-success"><i class="dot"></i> Activo</span>
+        {% elif cliente.modo_sistema == 'solo_lectura' %}<span class="badge badge-warning"><i class="dot"></i> Solo lectura</span>
+        {% else %}<span class="badge badge-danger"><i class="dot"></i> Suspendido</span>{% endif %}
+      </div>
+
+      <div class="control-state">
+        <div>
+          <small>Modo actual</small>
+          <strong>{{ cliente.modo_sistema_label }}</strong>
+        </div>
+        <div>
+          <small>Último control</small>
+          <strong>{{ cliente.ultimo_control_en|fecha_hora if cliente.ultimo_control_en else 'Sin registrar' }}</strong>
+        </div>
+      </div>
+
+      {% if cliente.ultimo_error_control %}
+      <div class="notice notice-danger" style="margin-bottom:12px;font-size:12px;">
+        {{ icon('alert', 16) }} <span>Último intento falló: {{ cliente.ultimo_error_control }}</span>
+      </div>
+      {% endif %}
+
+      {% if not cliente.control_configurado %}
+      <p class="hint" style="margin-bottom:12px;">Configura la <strong>URL del sistema</strong> y el <strong>token de control</strong> en «Editar» para habilitar el control remoto.</p>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('clients.controlar', cliente_id=cliente.id) }}" class="form-stack"
+            data-confirm="¿Enviar esta orden al sistema del cliente?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field">
+          <label for="mensaje_control">Mensaje para el cliente (opcional)</label>
+          <input id="mensaje_control" name="mensaje" type="text" maxlength="200"
+                 placeholder="Ej. Suspensión temporal por pago pendiente">
+        </div>
+        <div class="control-actions">
+          <button type="submit" name="accion" value="reactivar" class="btn btn-success btn-sm"
+                  {% if not cliente.control_configurado %}disabled{% endif %}>{{ icon('check', 15) }} Reactivar</button>
+          <button type="submit" name="accion" value="solo_lectura" class="btn btn-warning btn-sm"
+                  {% if not cliente.control_configurado %}disabled{% endif %}>Solo lectura</button>
+          <button type="submit" name="accion" value="suspender" class="btn btn-danger btn-sm"
+                  {% if not cliente.control_configurado %}disabled{% endif %}>Suspender</button>
+        </div>
+      </form>
+      <p class="hint" style="margin-top:10px;">El sistema del cliente debe tener configurado <code>CONTROL_TOKEN</code> con el token de control de esta ficha. La suspensión no borra datos.</p>
     </section>
 
     <section class="card">

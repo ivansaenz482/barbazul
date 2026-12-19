@@ -37,6 +37,8 @@ def create_app(config_class=Config):
 
     with app.app_context():
         db.create_all()
+        from app.services.migraciones import asegurar_esquema_panel
+        asegurar_esquema_panel()
 
     @app.template_filter("money")
     def money_filter(valor):

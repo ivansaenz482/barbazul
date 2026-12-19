@@ -73,6 +73,8 @@
     <p class="small-note">Cada sistema de cliente debe exponer <code>GET /api/metricas</code> con el header:</p>
     <pre class="code-block">X-Metricas-Token: &lt;token del cliente&gt;</pre>
     <p class="muted small-note">En el sistema del cliente configura la variable de entorno <code>METRICAS_TOKEN</code> con el mismo token que aparece en su ficha.</p>
+    <p class="small-note" style="margin-top:12px;">Para el control remoto (suspender, solo lectura o reactivar) el sistema del cliente expone <code>POST /api/control</code> y usa la variable <code>CONTROL_TOKEN</code>:</p>
+    <pre class="code-block">X-Control-Token: &lt;token de control del cliente&gt;</pre>
   </section>
 </div>
 {% endblock %}

@@ -9,7 +9,7 @@ import requests
 from flask import current_app
 
 from app.extensions import db
-from app.models import Actividad, Cliente, Metrica, Pago
+from app.models import Actividad, Cliente, Metrica, MODOS_SISTEMA, Pago
 
 
 # ---------------------------------------------------------------------------
@@ -206,6 +206,106 @@ def sincronizar_cliente(cliente, timeout=None):
     db.session.add(m)
     db.session.commit()
     return m
+
+
+# ---------------------------------------------------------------------------
+# Control remoto del sistema del cliente (Fase 2)
+# ---------------------------------------------------------------------------
+ACCION_A_MODO = {
+    "activar": "activo",
+    "reactivar": "activo",
+    "activo": "activo",
+    "solo_lectura": "solo_lectura",
+    "sololectura": "solo_lectura",
+    "suspender": "suspendido",
+    "suspendido": "suspendido",
+}
+
+MENSAJES_CONTROL = {
+    "activo": "El sistema fue reactivado. Ya puedes operar con normalidad.",
+    "solo_lectura": (
+        "Sistema en modo solo lectura: puedes consultar y exportar información, "
+        "pero no guardar cambios ni emitir nuevas ventas."
+    ),
+    "suspendido": (
+        "Sistema suspendido. Contacta a NovaSysT para regularizar tu suscripción."
+    ),
+}
+
+
+def enviar_control(cliente, accion, mensaje="", admin=None, timeout=None):
+    """Ordena al sistema del cliente cambiar su estado de licencia.
+
+    Devuelve (ok, detalle). Si falla la comunicación, NO cambia el estado
+    local y guarda el error para mostrarlo en la ficha del cliente.
+    """
+    modo = ACCION_A_MODO.get((accion or "").strip().lower())
+    if not modo:
+        return False, "Acción no válida."
+    if not cliente.app_url:
+        return False, "El cliente no tiene URL del sistema configurada."
+    if not cliente.control_token:
+        return False, "El cliente no tiene token de control. Genera uno en la ficha."
+
+    mensaje_final = (mensaje or "").strip()[:250] or MENSAJES_CONTROL[modo]
+    url = cliente.app_url.rstrip("/") + "/api/control"
+    headers = {
+        "X-Control-Token": cliente.control_token,
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": "NovaSysT-Panel/2.0",
+    }
+    timeout = timeout or current_app.config.get("METRICAS_TIMEOUT", 8)
+
+    try:
+        r = requests.post(
+            url,
+            json={"estado": modo, "mensaje": mensaje_final},
+            headers=headers,
+            timeout=timeout,
+            allow_redirects=False,
+        )
+        if r.status_code == 200:
+            try:
+                data = r.json()
+            except ValueError:
+                data = {}
+            estado_remoto = data.get("estado")
+            cliente.modo_sistema = (
+                estado_remoto if estado_remoto in MODOS_SISTEMA else modo
+            )
+            cliente.mensaje_suspension = (
+                data.get("mensaje") or mensaje_final or None
+            )[:255]
+            cliente.ultimo_control_en = datetime.now()
+            cliente.ultimo_error_control = None
+            registrar_actividad(
+                admin, "control_sistema",
+                f"{cliente.nombre_comercial}: sistema → {cliente.modo_sistema_label}",
+                cliente_id=cliente.id,
+            )
+            db.session.commit()
+            return True, f"Orden aplicada: el sistema quedó en «{cliente.modo_sistema_label}»."
+
+        detalle = ""
+        try:
+            cuerpo = r.json()
+            detalle = cuerpo.get("error") or cuerpo.get("message") or ""
+        except ValueError:
+            detalle = (r.text or "")[:120]
+        error = f"HTTP {r.status_code}: {detalle}".strip()[:255]
+    except requests.Timeout:
+        error = "Tiempo de espera agotado al contactar el sistema del cliente."
+    except requests.RequestException as exc:
+        error = f"Sin conexión con el sistema del cliente: {type(exc).__name__}"
+
+    cliente.ultimo_error_control = error
+    registrar_actividad(
+        admin, "control_fallido",
+        f"{cliente.nombre_comercial}: {error}", cliente_id=cliente.id,
+    )
+    db.session.commit()
+    return False, error
 
 
 def resumen_clientes():

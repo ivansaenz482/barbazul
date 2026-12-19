@@ -100,15 +100,16 @@
   /* ------------------------------------------------------------------
      Revelar / ocultar token
      ------------------------------------------------------------------ */
-  const tokenTexto = $('#tokenTexto');
-  const tokenReveal = $('#tokenReveal');
-  if (tokenTexto && tokenReveal) {
+  [['#tokenTexto', '#tokenReveal'], ['#controlTokenTexto', '#controlTokenReveal']].forEach(([textoSel, botonSel]) => {
+    const tokenTexto = $(textoSel);
+    const tokenReveal = $(botonSel);
+    if (!tokenTexto || !tokenReveal) return;
     tokenReveal.addEventListener('click', () => {
       const visible = tokenTexto.getAttribute('data-visible') === '1';
       tokenTexto.textContent = visible ? '••••••••••••••••' : tokenTexto.getAttribute('data-secret');
       tokenTexto.setAttribute('data-visible', visible ? '0' : '1');
     });
-  }
+  });
 
   /* ------------------------------------------------------------------
      Confirmacion antes de enviar formularios

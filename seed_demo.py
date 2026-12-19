@@ -116,7 +116,9 @@ with app.app_context():
     for i, datos in enumerate(demo):
         m_info = datos.pop("metrica")
         cliente = Cliente(**datos, fecha_inicio=add_months(hoy, -5),
-                          metricas_token=secrets.token_urlsafe(32))
+                          metricas_token=secrets.token_urlsafe(32),
+                          control_token=secrets.token_urlsafe(32),
+                          modo_sistema="activo")
         db.session.add(cliente)
         db.session.flush()
 

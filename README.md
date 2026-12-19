@@ -4,7 +4,7 @@ Panel de administración empresarial para controlar todos los sistemas NovaSysT 
 
 > Proyecto independiente del sistema de facturación de cada cliente. Tiene su propia base de datos y su propio despliegue. Dominio principal: **novasystec.pro**.
 
-## Funcionalidades (Fase 1)
+## Funcionalidades (Fases 1 y 2)
 
 - Login seguro con contraseña cifrada (scrypt) y CSRF en todos los formularios.
 - Configuración inicial guiada: la primera vez que se abre el panel se crea la cuenta de administrador en `/setup` y luego esa ruta queda bloqueada.
@@ -13,7 +13,8 @@ Panel de administración empresarial para controlar todos los sistemas NovaSysT 
 - **Pagos**: registro por cliente o desde la sección Pagos; extiende automáticamente el próximo vencimiento según el plan y guarda historial con referencia y método.
 - **Métricas**: consulta `GET /api/metricas` de cada sistema, guarda historial y muestra usuarios activos, ventas del mes, facturas/notas, stock bajo, último acceso, vencimiento del certificado SRI, ambiente SRI, último respaldo y latencia.
 - **Estado del sistema por cliente**: En línea / Sin conexión / Desactualizado / Sin datos.
-- **Bitácora** de acciones del administrador.
+- **Control remoto del sistema (Fase 2)**: botones **Suspender**, **Solo lectura** y **Reactivar** en la ficha de cada cliente. La orden se envía por HTTPS a `POST /api/control` del sistema del cliente con un **token de control** independiente del de métricas.
+- **Bitácora** de acciones del administrador (incluye cambios y fallos de control).
 
 ## Tecnología
 
@@ -146,7 +147,41 @@ Campos que devuelve el endpoint del cliente:
 
 - Si `METRICAS_TOKEN` no está configurado en el cliente, el endpoint responde `503`.
 - Si el token no coincide, responde `401`.
-- El panel no guarda contraseñas de los sistemas de clientes; solo el token de lectura de métricas.
+- El panel no guarda contraseñas de los sistemas de clientes; solo los tokens de métricas y de control.
+
+## Control remoto del sistema (Fase 2)
+
+Cada cliente tiene en su ficha un **token de control remoto** (se genera automáticamente al crear el cliente; puede mostrarse, copiarse o regenerarse). En el sistema del cliente se configura la variable de entorno `CONTROL_TOKEN` con ese valor.
+
+### Qué se envía
+
+El panel llama a `POST {app_url}/api/control` con el header `X-Control-Token` y cuerpo JSON:
+
+```json
+{ "estado": "suspendido", "mensaje": "Suspensión por pago pendiente" }
+```
+
+Estados admitidos:
+
+| Estado | Comportamiento en el sistema del cliente |
+|---|---|
+| `activo` | Funcionamiento normal. |
+| `solo_lectura` | Permite consultar/exportar (GET), pero bloquea todas las escrituras (POST/PUT/PATCH/DELETE) con un aviso y banner de modo solo lectura. |
+| `suspendido` | Bloquea el sistema completo y muestra la pantalla "Sistema suspendido" con el mensaje. El login, logout, la pantalla de aviso y los endpoints `/api/metricas` y `/api/control` siguen disponibles. |
+
+- `GET /api/control` (con el mismo token) devuelve el estado actual, el mensaje y la fecha del último cambio.
+- Si `CONTROL_TOKEN` está vacío en el cliente, `/api/control` responde `503`; token incorrecto responde `401`. En ambos casos el panel informa el error en la ficha sin cambiar el modo guardado.
+- La suspensión **no borra datos**; es reversible y queda registrada en la auditoría de ambos sistemas.
+- Probar manualmente:
+  ```powershell
+  curl.exe -s -X POST https://esmotorparts.novasystec.pro/api/control `
+    -H "X-Control-Token: TOKEN_DE_CONTROL" -H "Content-Type: application/json" `
+    -d '{\"estado\":\"solo_lectura\"}'
+  ```
+  Para regresar a la normalidad envía `{"estado":"activo"}` (o usa el botón **Reactivar** del panel).
+- Seguridad: `CONTROL_TOKEN` y `METRICAS_TOKEN` deben ser distintos y secretos; usa HTTPS. El panel no permite controlar un sistema sin URL y token de control configurados.
+
+> La suspensión **automática por fecha de vencimiento** todavía no se ejecuta sola; por ahora el control es manual desde la ficha del cliente. Se puede agregar un programador (días de gracia configurables) en el siguiente paso.
 
 ## Seguridad recomendada
 
@@ -157,10 +192,11 @@ Campos que devuelve el endpoint del cliente:
 - Revisa los registros de acceso de Railway y mantén respaldos de la base del panel.
 - El panel es la Fase 1: gestión de clientes, pagos, estados y métricas de lectura. Las acciones remotas sobre los sistemas de clientes (suspensión automática, backups remotos, actualizaciones) se pueden agregar como Fase 2 con endpoints firmados.
 
-## Próximos pasos sugeridos (Fase 2)
+## Próximos pasos sugeridos (Fase 3)
 
-1. Sincronización automática programada (cron/scheduler diario) y alertas por correo de próximos vencimientos o sistemas caídos.
-2. Acciones remotas autorizadas: modo mantenimiento, respaldo remoto y bloqueo por falta de pago mediante un token de administración distinto al de lectura.
-3. Página pública/landing en `novasystec.pro` y portal para clientes.
-4. Roles y permisos dentro del panel (por ejemplo, un usuario de soporte con permisos limitados).
-5. Historial de auditoría exportable y reportes de ingresos por periodo.
+1. Suspensión automática por vencimiento: días de gracia configurables, aviso previo por correo/WhatsApp y reactivación automática al registrar el pago.
+2. Sincronización automática programada (cron/scheduler diario) de métricas y alertas de sistemas caídos o certificados por vencer.
+3. Respaldo remoto y modo mantenimiento programado.
+4. Página pública/landing en `novasystec.pro` y portal para clientes.
+5. Roles y permisos dentro del panel (por ejemplo, un usuario de soporte con permisos limitados).
+6. Historial de auditoría exportable y reportes de ingresos por periodo.

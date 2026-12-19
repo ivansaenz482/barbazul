@@ -141,6 +141,13 @@
           <small class="hint">En el sistema del cliente debe configurarse la variable <code>METRICAS_TOKEN</code> con este mismo valor.</small>
         </div>
         <div class="field span-2">
+          <label for="control_token">Token de control remoto</label>
+          <input id="control_token" name="control_token" type="text" maxlength="128"
+                 value="{{ valores.control_token }}" placeholder="Se genera automáticamente si lo dejas vacío"
+                 autocomplete="off" spellcheck="false">
+          <small class="hint">Permite suspender, poner en solo lectura o reactivar el sistema desde la ficha del cliente. Debe coincidir con la variable <code>CONTROL_TOKEN</code> de su sistema.</small>
+        </div>
+        <div class="field span-2">
           <label>Color de identificación</label>
           <div class="swatches">
             {% for color in paleta %}
