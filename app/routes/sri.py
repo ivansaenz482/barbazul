@@ -1,6 +1,6 @@
 import os
 import uuid
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 
 from flask import (Blueprint, render_template, request, redirect, url_for, flash,
                    Response, current_app)
@@ -24,6 +24,23 @@ sri_bp = Blueprint("sri", __name__, url_prefix="/sri")
 # =====================================================================
 # CONFIGURACION DEL SRI
 # =====================================================================
+
+def _validar_certificado_p12(datos, password):
+    """Carga un .p12/.pfx y devuelve el certificado si la clave y vigencia son validas."""
+    from cryptography.hazmat.primitives.serialization import pkcs12
+
+    clave, cert, _extras = pkcs12.load_key_and_certificates(
+        datos, (password or "").encode("utf-8")
+    )
+    if clave is None or cert is None:
+        raise ValueError("El archivo no contiene una clave privada y un certificado.")
+    vence = cert.not_valid_after_utc
+    if vence <= datetime.now(timezone.utc):
+        raise ValueError(
+            f"El certificado está vencido (venció el {vence.astimezone().strftime('%d/%m/%Y')})."
+        )
+    return cert
+
 
 @sri_bp.route("/config", methods=["GET", "POST"])
 @login_required
@@ -53,26 +70,82 @@ def sri_config():
             cfg.iva_porcentaje = 15
         cfg.ambiente = request.form.get("ambiente", "1") if request.form.get("ambiente") in ("1", "2") else "1"
 
-        # Certificado .p12 / .pfx
+        # Certificado .p12 / .pfx: se valida la contraseña y la vigencia ANTES de guardar.
+        pwd = request.form.get("cert_password", "").strip()
         archivo = request.files.get("certificado")
         if archivo and archivo.filename:
-            if archivo.filename.lower().endswith((".p12", ".pfx")):
-                os.makedirs(current_app.config["SRI_CERT_FOLDER"], exist_ok=True)
-                nombre = f"cert_{uuid.uuid4().hex}_{secure_filename(archivo.filename)}"
-                ruta = os.path.join(current_app.config["SRI_CERT_FOLDER"], nombre)
-                archivo.save(ruta)
-                if cfg.cert_path and os.path.exists(cfg.cert_path):
-                    try:
-                        os.remove(cfg.cert_path)
-                    except OSError:
-                        pass
-                cfg.cert_path = ruta
-            else:
+            if not archivo.filename.lower().endswith((".p12", ".pfx")):
                 flash("El certificado debe ser un archivo .p12 o .pfx.", "danger")
-
-        pwd = request.form.get("cert_password", "").strip()
-        if pwd:
-            cfg.cert_password = pwd
+            else:
+                datos = archivo.read()
+                pwd_cert = pwd or (cfg.cert_password or "")
+                if not datos:
+                    flash("El archivo del certificado está vacío.", "danger")
+                elif not pwd_cert:
+                    flash("Escribe la contraseña del certificado para poder validarlo.", "danger")
+                else:
+                    try:
+                        cert = _validar_certificado_p12(datos, pwd_cert)
+                    except ValueError as exc:
+                        msg = str(exc)
+                        if "password" in msg.lower() or "pkcs12" in msg.lower():
+                            flash(
+                                "No se pudo cargar el certificado: la contraseña es incorrecta "
+                                "o el archivo .p12 no es válido.",
+                                "danger",
+                            )
+                        else:
+                            flash(f"Certificado no válido: {msg[:180]}", "danger")
+                    except Exception:  # noqa: BLE001
+                        flash(
+                            "No se pudo leer el certificado .p12. Verifica que sea el archivo "
+                            "correcto y que la librería de firma esté instalada.",
+                            "danger",
+                        )
+                    else:
+                        try:
+                            os.makedirs(current_app.config["SRI_CERT_FOLDER"], exist_ok=True)
+                            nombre = f"cert_{uuid.uuid4().hex}_{secure_filename(archivo.filename)}"
+                            ruta = os.path.join(current_app.config["SRI_CERT_FOLDER"], nombre)
+                            with open(ruta, "wb") as salida:
+                                salida.write(datos)
+                        except OSError as exc:  # noqa: BLE001
+                            flash(f"No se pudo guardar el certificado en el servidor: {exc}", "danger")
+                        else:
+                            if cfg.cert_path and cfg.cert_path != ruta and os.path.exists(cfg.cert_path):
+                                try:
+                                    os.remove(cfg.cert_path)
+                                except OSError:
+                                    pass
+                            cfg.cert_path = ruta
+                            cfg.cert_password = pwd_cert
+                            vence = cert.not_valid_after_utc
+                            flash(
+                                "Certificado validado y cargado. Vence el "
+                                f"{vence.astimezone().strftime('%d/%m/%Y')}.",
+                                "success",
+                            )
+                            dias = (vence.date() - date.today()).days
+                            if dias <= 30:
+                                flash(f"Atención: el certificado vence en {dias} día(s).", "warning")
+        elif pwd:
+            if cfg.cert_path and os.path.exists(cfg.cert_path):
+                try:
+                    with open(cfg.cert_path, "rb") as entrada:
+                        datos_actuales = entrada.read()
+                    _validar_certificado_p12(datos_actuales, pwd)
+                except Exception:  # noqa: BLE001
+                    flash(
+                        "No se cambió la contraseña: no coincide con el certificado ya cargado.",
+                        "danger",
+                    )
+                else:
+                    cfg.cert_password = pwd
+            else:
+                flash(
+                    "La contraseña se guardará cuando subas el archivo .p12 del certificado.",
+                    "info",
+                )
 
         db.session.commit()
         flash("Configuración del SRI guardada.", "success")
