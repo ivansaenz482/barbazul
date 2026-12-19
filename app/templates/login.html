@@ -38,6 +38,33 @@
             border-color: #14a3b8;
             box-shadow: 0 0 0 0.22rem rgba(34, 211, 238, 0.22);
         }
+        .input-group > .form-control {
+            border-top-right-radius: 0;
+            border-bottom-right-radius: 0;
+        }
+        .password-toggle {
+            min-width: 46px;
+            border: 1px solid #d4dde4;
+            border-left: 0;
+            border-radius: 0 9px 9px 0 !important;
+            background: #ffffff;
+            color: #557080;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+        .password-toggle:hover,
+        .password-toggle:focus {
+            background: #eef7fa;
+            color: #0e7490;
+            border-color: #14a3b8;
+            box-shadow: none;
+        }
+        .password-toggle:focus-visible {
+            outline: 2px solid #14a3b8;
+            outline-offset: 1px;
+        }
         .login-brand-bar {
             height: 6px;
             background: linear-gradient(90deg, #22d3ee, #14b8a6, #f59e0b, #fb7185);
@@ -123,8 +150,16 @@
                     <input type="text" name="username" class="form-control" required autofocus>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label">Contraseña</label>
-                    <input type="password" name="password" class="form-control" required>
+                    <label class="form-label" for="loginPassword">Contraseña</label>
+                    <div class="input-group">
+                        <input type="password" name="password" id="loginPassword" class="form-control"
+                               autocomplete="current-password" required>
+                        <button type="button" class="btn password-toggle" id="toggleLoginPassword"
+                                aria-label="Mostrar contraseña" aria-controls="loginPassword" aria-pressed="false"
+                                title="Mostrar contraseña" tabindex="-1">
+                            <i class="bi bi-eye" id="toggleLoginPasswordIcon" aria-hidden="true"></i>
+                        </button>
+                    </div>
                 </div>
                 <button type="submit" class="btn btn-primary w-100 py-2">Entrar</button>
             </form>
@@ -137,6 +172,33 @@
             <span>© {{ current_year }} NovaSysT</span>
         </div>
     </footer>
+
+    <script>
+    (function () {
+        var boton = document.getElementById("toggleLoginPassword");
+        var campo = document.getElementById("loginPassword");
+        var icono = document.getElementById("toggleLoginPasswordIcon");
+        if (!boton || !campo || !icono) return;
+
+        function actualizarEstado() {
+            var visible = campo.type === "text";
+            icono.className = "bi " + (visible ? "bi-eye-slash" : "bi-eye");
+            boton.setAttribute("aria-label", visible ? "Ocultar contraseña" : "Mostrar contraseña");
+            boton.setAttribute("title", visible ? "Ocultar contraseña" : "Mostrar contraseña");
+            boton.setAttribute("aria-pressed", visible ? "true" : "false");
+        }
+
+        boton.addEventListener("click", function () {
+            campo.type = campo.type === "password" ? "text" : "password";
+            actualizarEstado();
+            campo.focus();
+            if (campo.type === "text" && typeof campo.setSelectionRange === "function") {
+                try { campo.setSelectionRange(campo.value.length, campo.value.length); } catch (e) {}
+            }
+        });
+        actualizarEstado();
+    })();
+    </script>
 
 </body>
 </html>
