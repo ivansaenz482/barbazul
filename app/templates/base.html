@@ -182,6 +182,13 @@
                 Los datos son ficticios; no es el sistema real del negocio.
             </div>
             {% endif %}
+            {% if licencia_modo == 'solo_lectura' %}
+            <div class="demo-banner no-print" style="background:#fff3cd;color:#664d03;border-bottom:1px solid #ffe69c;">
+                <i class="bi bi-lock-fill me-1"></i>
+                <strong>MODO SOLO LECTURA.</strong>
+                {{ licencia_mensaje or 'Puedes consultar y exportar informacion, pero no guardar cambios ni emitir nuevas ventas.' }}
+            </div>
+            {% endif %}
 
             {# ============ TOPBAR ============ #}
             <header class="topbar">

@@ -78,6 +78,10 @@ class Config:
     # Si se deja vacio, el endpoint responde 503 (deshabilitado).
     METRICAS_TOKEN = os.getenv("METRICAS_TOKEN", "").strip()
 
+    # Token para el endpoint /api/control (suspender / solo lectura / reactivar)
+    # que usa el Panel Maestro. Si esta vacio, el control remoto queda deshabilitado.
+    CONTROL_TOKEN = os.getenv("CONTROL_TOKEN", "").strip()
+
     # Version visible en el Panel Maestro (opcional)
     APP_VERSION = os.getenv("APP_VERSION", "2026.12").strip() or "2026.12"
 

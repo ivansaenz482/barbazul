@@ -44,6 +44,15 @@ COLUMNAS_VENTAS = {
     ],
 }
 
+# Estado de licencia / control remoto desde el Panel Maestro
+COLUMNAS_LICENCIA = {
+    "company_settings": [
+        ("licencia_estado", "VARCHAR(20) NULL DEFAULT 'activo'"),
+        ("licencia_mensaje", "VARCHAR(255) NULL"),
+        ("licencia_actualizada_en", "DATETIME NULL"),
+    ],
+}
+
 
 def _columnas_existentes(tabla):
     try:
@@ -124,6 +133,21 @@ def asegurar_columnas_ventas(log=print):
     return _agregar_columnas(COLUMNAS_VENTAS, log)
 
 
+def asegurar_columnas_licencia(log=print):
+    """Agrega las columnas del control remoto (estado de licencia)."""
+    agregadas = _agregar_columnas(COLUMNAS_LICENCIA, log)
+    try:
+        db.session.execute(text(
+            "UPDATE company_settings SET licencia_estado = 'activo' "
+            "WHERE licencia_estado IS NULL OR licencia_estado = ''"
+        ))
+        db.session.commit()
+    except Exception as error:  # noqa: BLE001
+        db.session.rollback()
+        log(f"  ! licencia, valor por defecto: {error}")
+    return agregadas
+
+
 
 def _ampliar_costo_unitario(log=print):
     """Permite 4 decimales en el costo unitario de compras (XML del SRI)."""
@@ -180,6 +204,7 @@ def aplicar_ajustes_al_arrancar(app):
             agregadas = asegurar_columnas_asistencia(log=log)
             agregadas += asegurar_columnas_compras(log=log)
             agregadas += asegurar_columnas_ventas(log=log)
+            agregadas += asegurar_columnas_licencia(log=log)
             if agregadas:
                 app.logger.warning("Esquema: %s columna(s) agregadas", agregadas)
         except Exception as error:  # noqa: BLE001

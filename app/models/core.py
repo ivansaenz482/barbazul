@@ -258,6 +258,12 @@ class CompanySetting(db.Model):
     cedula_api_token = db.Column(db.String(300))
     cedula_api_header = db.Column(db.String(60), default="Authorization")
 
+    # --- Licencia / control remoto desde el Panel Maestro ---
+    # Valores: activo | solo_lectura | suspendido
+    licencia_estado = db.Column(db.String(20), default="activo")
+    licencia_mensaje = db.Column(db.String(255))
+    licencia_actualizada_en = db.Column(db.DateTime)
+
     @classmethod
     def actual(cls):
         """Devuelve la fila unica de configuracion (o None si aun no existe)."""

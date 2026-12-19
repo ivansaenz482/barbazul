@@ -19,9 +19,34 @@ El **Panel Maestro** es la aplicación separada con la que administras a todos t
 
 Se agregó al sistema NovaSysT:
 
-- `app/routes/metricas.py` → ruta `GET /api/metricas`.
-- `app/config.py` → variables `METRICAS_TOKEN` y `APP_VERSION`.
+- `app/routes/metricas.py` → ruta `GET /api/metricas` (solo lectura de métricas).
+- `app/routes/control.py` → rutas `GET/POST /api/control` (control remoto) y `/licencia` (aviso de suspensión).
+- `app/licencia.py` → filtro que aplica el estado de licencia (`activo`, `solo_lectura`, `suspendido`).
+- `app/esquema.py` → agrega automáticamente las columnas `licencia_estado`, `licencia_mensaje` y `licencia_actualizada_en` en `company_settings`.
+- `app/config.py` → variables `METRICAS_TOKEN`, `CONTROL_TOKEN` y `APP_VERSION`.
 - `.env.example` → documentación de las variables.
+
+## Control remoto del sistema (Fase 2)
+
+Cada cliente tiene en el panel un **token de control** (se genera automático; visible en su ficha). En el sistema del cliente se configura:
+
+```
+CONTROL_TOKEN = <token de control del cliente>
+```
+
+Desde la ficha del cliente en el panel, la tarjeta **Control del sistema** permite:
+
+| Botón | Estado | Efecto en el sistema del cliente |
+|---|---|---|
+| **Reactivar** | `activo` | Operación normal |
+| **Solo lectura** | `solo_lectura` | Consultar/exportar sí; bloquea guardar cambios y nuevas ventas (banner amarillo) |
+| **Suspender** | `suspendido` | Bloquea todo y muestra pantalla "Sistema suspendido" con el mensaje; no borra datos |
+
+- `GET /api/control` con `X-Control-Token` devuelve el estado actual; `POST /api/control` cambia el estado (`{"estado":"solo_lectura","mensaje":"..."}`).
+- `/api/control` responde `503` si `CONTROL_TOKEN` está vacío y `401` si el token es incorrecto.
+- En estado `suspendido` siguen permitidos `/login`, `/logout`, `/licencia`, `/api/metricas` y `/api/control`; el resto se bloquea.
+- Todo cambio queda en `audit_logs` con usuario `Panel Maestro` y en la actividad del panel.
+- La suspensión automática por vencimiento aún no se ejecuta; el control es manual.
 
 Seguridad del endpoint:
 
