@@ -176,6 +176,20 @@ def _barcode_unico(base=None):
     return codigo
 
 
+def _stock_total_producto(product):
+    """Stock total del producto sumando local, matriz y todas las sucursales."""
+    from app.stock import listar_ubicaciones, stock_en
+    return sum(stock_en(product, clave) for clave, _ in listar_ubicaciones(solo_activas=False))
+
+
+def _productos_para_ajuste():
+    """Activos + archivados que aun tengan stock (para poder cuadrarlos a 0)."""
+    return [
+        p for p in Product.query.order_by(Product.name).all()
+        if p.active or _stock_total_producto(p) > 0
+    ]
+
+
 def _allowed_product_image(filename):
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     return ext in current_app.config["ALLOWED_PRODUCT_IMAGE_EXTENSIONS"]
@@ -275,8 +289,12 @@ def api_generar_barcode():
 @perm_required("can_view_inventario")
 def products_list():
     search = request.args.get("q", "").strip()
-    solo_pendientes = request.args.get("pendientes") == "1"
-    query = Product.query
+    ver_inactivos = request.args.get("inactivos") == "1"
+    solo_pendientes = request.args.get("pendientes") == "1" and not ver_inactivos
+    if ver_inactivos:
+        query = Product.query.filter(Product.active.is_(False))
+    else:
+        query = Product.query.filter(Product.active.is_(True))
     if search:
         # Busqueda por nombre, SKU o codigo de barras (permite ingresar por codigo)
         query = query.filter(
@@ -285,19 +303,20 @@ def products_list():
             | (Product.barcode.ilike(f"%{search}%"))
         )
     sin_precio_query = Product.query.filter(
-        Product.active == True,  # noqa: E712
+        Product.active.is_(True),
         (Product.sale_price.is_(None)) | (Product.sale_price <= 0),
     )
     if solo_pendientes:
         query = query.filter(
-            Product.active == True,  # noqa: E712
             (Product.sale_price.is_(None)) | (Product.sale_price <= 0),
         )
     products = query.order_by(Product.name).all()
     sin_precio = sin_precio_query.count()
+    inactivos_count = Product.query.filter(Product.active.is_(False)).count()
     return render_template(
         "products_list.html", products=products, search=search,
         solo_pendientes=solo_pendientes, sin_precio=sin_precio,
+        ver_inactivos=ver_inactivos, inactivos_count=inactivos_count,
     )
 
 
@@ -317,7 +336,11 @@ def product_new():
             return render_template("product_form.html", product=None, categories=categories, suppliers=suppliers)
 
         if sku and Product.query.filter_by(sku=sku).first():
-            flash(f"Ya existe un producto con el SKU '{sku}'.", "danger")
+            flash(
+                f"Ya existe un producto con el SKU '{sku}'. Si está archivado, puedes "
+                "reactivarlo desde Productos → Ver archivados o usar otro SKU.",
+                "danger",
+            )
             return render_template("product_form.html", product=None, categories=categories, suppliers=suppliers)
 
         product = Product(
@@ -356,6 +379,12 @@ def product_new():
 @perm_required("can_edit_stock")
 def product_edit(product_id):
     product = Product.query.get_or_404(product_id)
+    if not product.active:
+        flash(
+            "Este producto está archivado. Reactívalo primero si necesitas editarlo.",
+            "warning",
+        )
+        return redirect(url_for("products.products_list", inactivos=1))
     categories = Category.query.order_by(Category.name).all()
     suppliers = Supplier.query.order_by(Supplier.name).all()
 
@@ -363,7 +392,10 @@ def product_edit(product_id):
         precio_antes = float(product.sale_price or 0)
         sku = request.form.get("sku", "").strip() or None
         if sku and sku != product.sku and Product.query.filter_by(sku=sku).first():
-            flash(f"Ya existe otro producto con el SKU '{sku}'.", "danger")
+            flash(
+                f"Ya existe otro producto con el SKU '{sku}'. Si está archivado, usa otro SKU.",
+                "danger",
+            )
             return render_template("product_form.html", product=product, categories=categories, suppliers=suppliers)
 
         product.name = request.form.get("name", "").strip()
@@ -398,11 +430,57 @@ def product_edit(product_id):
 @login_required
 @perm_required("can_edit_stock")
 def product_delete(product_id):
+    """Archiva el producto SIN borrar historial y solo si su stock total es 0.
+
+    - Nunca se elimina fisicamente: ventas, compras, movimientos, guias, conteos
+      y kardex siguen apuntando al mismo producto y conservan su nombre.
+    - Si aun tiene stock (local, matriz o sucursales) se bloquea para no
+      descuadrar el inventario; primero debe ajustarse a 0 en Ajuste de Stock.
+    """
     product = Product.query.get_or_404(product_id)
-    product.active = False  # borrado logico: conserva historial de ventas/compras
+    if not product.active:
+        flash(f"El producto '{product.name}' ya está archivado.", "info")
+        return redirect(url_for("products.products_list", inactivos=1))
+
+    stock_total = _stock_total_producto(product)
+    if stock_total > 0:
+        flash(
+            f"No se puede eliminar '{product.name}': aún tiene {stock_total} unidad(es) "
+            "en stock. Ajusta primero su stock a 0 en Ajuste de Stock; así el inventario "
+            "no se descuadra y el historial se conserva.",
+            "danger",
+        )
+        return redirect(url_for("products.product_kardex", product_id=product.product_id))
+
+    product.active = False  # archivo logico: conserva todo el historial
     db.session.commit()
-    flash(f"Producto '{product.name}' desactivado.", "info")
-    registrar("producto_desactivado", detalle=f"Producto '{product.name}'", entidad="producto", entidad_id=product.product_id)
+    flash(
+        f"Producto '{product.name}' eliminado del catálogo. Su historial de compras, "
+        "ventas y movimientos quedó intacto.",
+        "success",
+    )
+    registrar(
+        "producto_archivado",
+        detalle=f"Producto '{product.name}' archivado (stock 0, historial conservado)",
+        entidad="producto", entidad_id=product.product_id,
+    )
+    return redirect(url_for("products.products_list"))
+
+
+@products_bp.route("/<int:product_id>/reactivar", methods=["POST"])
+@login_required
+@perm_required("can_edit_stock")
+def product_reactivate(product_id):
+    product = Product.query.get_or_404(product_id)
+    if not product.active:
+        product.active = True
+        db.session.commit()
+        flash(f"Producto '{product.name}' reactivado.", "success")
+        registrar(
+            "producto_reactivado",
+            detalle=f"Producto '{product.name}' reactivado",
+            entidad="producto", entidad_id=product.product_id,
+        )
     return redirect(url_for("products.products_list"))
 
 
@@ -498,7 +576,8 @@ def _historial_ajustes(limit=30):
 @login_required
 @perm_required("can_edit_stock")
 def stock_adjust():
-    products = Product.query.filter_by(active=True).order_by(Product.name).all()
+    # Incluye archivados con stock para poder cuadrarlos a 0 antes de eliminarlos.
+    products = _productos_para_ajuste()
 
     if request.method == "POST":
         product = Product.query.get(request.form.get("product_id")) if request.form.get("product_id") else None

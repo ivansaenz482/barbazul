@@ -28,7 +28,7 @@
                 <option value="">-- Selecciona --</option>
                 {% for p in products %}
                 <option value="{{ p.product_id }}" data-local="{{ p.current_stock or 0 }}" data-matriz="{{ p.stock_matriz or 0 }}" data-codigo="{{ p.sku or p.barcode or '' }}">
-                    {{ p.name }}{% if p.sku %} ({{ p.sku }}){% endif %}
+                    {{ p.name }}{% if p.sku %} ({{ p.sku }}){% endif %}{% if not p.active %} — archivado{% endif %}
                 </option>
                 {% endfor %}
             </select>

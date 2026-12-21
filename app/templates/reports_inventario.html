@@ -102,7 +102,7 @@
                         {% set stock_calc = stock_en(p, bodega) if bodega_simple else p.total_stock() %}
                         <tr>
                             <td><code>{{ p.sku or ('PROD-' ~ p.product_id) }}</code></td>
-                            <td>{{ p.name }}</td>
+                            <td>{{ p.name }}{% if not p.active %} <span class="badge bg-secondary">Archivado</span>{% endif %}</td>
                             <td>{{ p.unit_measure or "unidad" }}</td>
                             {% if bodega_simple %}
                             <td class="text-center fw-bold">{{ stock_en(p, bodega) }}</td>

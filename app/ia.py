@@ -202,8 +202,15 @@ def caja_hoy():
 
 
 def resumen_inventario():
-    """Cantidad de productos, unidades y valor del inventario."""
-    productos = Product.query.filter_by(active=True).all()
+    """Cantidad de productos, unidades y valor del inventario.
+
+    Incluye productos archivados que aun conserven stock para no descuadrar
+    el inventario al eliminar un producto del catalogo.
+    """
+    productos = [
+        p for p in Product.query.all()
+        if p.active or p.total_stock() > 0
+    ]
     unidades = sum(p.total_stock() for p in productos)
     costo = sum(p.total_stock() * float(p.cost_price or 0) for p in productos)
     venta = sum(p.total_stock() * float(p.sale_price or 0) for p in productos)

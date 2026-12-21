@@ -51,7 +51,11 @@ def conteo_nuevo():
         db.session.add(conteo)
         db.session.flush()
 
-        productos = Product.query.filter_by(active=True).order_by(Product.name).all()
+        # Incluye productos archivados que aun tengan stock en la ubicacion a contar.
+        productos = [
+            p for p in Product.query.order_by(Product.name).all()
+            if p.active or stock_en(p, ubicacion) > 0
+        ]
         for p in productos:
             db.session.add(ConteoDetalle(
                 conteo_id=conteo.id, product_id=p.product_id,

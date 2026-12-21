@@ -659,7 +659,13 @@ def purchase_new():
 def purchase_edit(invoice_id):
     invoice = PurchaseInvoice.query.get_or_404(invoice_id)
     suppliers = Supplier.query.order_by(Supplier.name).all()
-    products = Product.query.filter_by(active=True).order_by(Product.name).all()
+    # Activos + productos archivados que ya estan en esta factura (para poder
+    # editarla sin romper el historial de compras).
+    ids_factura = {d.product_id for d in invoice.details}
+    products = [
+        p for p in Product.query.order_by(Product.name).all()
+        if p.active or p.product_id in ids_factura
+    ]
 
     # Ubicacion original donde ingreso el stock
     bodega_actual = invoice.bodega_destino or "local"
@@ -735,7 +741,9 @@ def purchase_edit(invoice_id):
                 continue
             costo = parsear_monto(cost)
             unit_cost = redondear(costo, 4) if costo is not None else None
-            if not product or quantity <= 0 or unit_cost is None or unit_cost < 0:
+            if (not product
+                    or (not product.active and product.product_id not in ids_factura)
+                    or quantity <= 0 or unit_cost is None or unit_cost < 0):
                 continue
             line_items.append((product, quantity, unit_cost))
 

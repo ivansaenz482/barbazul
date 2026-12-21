@@ -77,11 +77,14 @@ def data_kpis_extra():
     total_ventas = float(db.session.query(func.coalesce(func.sum(Sale.total_amount), 0)).scalar())
     ticket_promedio = round(total_ventas / num_ventas, 2) if num_ventas else 0
 
-    # Valor del inventario actual, a precio de costo
+    # Valor del inventario actual, a precio de costo.
+    # Incluye TODOS los productos (activos y archivados con stock) y ambas bodegas
+    # (local + matriz), para que archivar/eliminar un producto no descuadre el total.
     valor_inventario = float(
-        db.session.query(func.coalesce(func.sum(Product.current_stock * Product.cost_price), 0))
-        .filter(Product.active == True)  # noqa: E712
-        .scalar()
+        db.session.query(func.coalesce(func.sum(
+            (func.coalesce(Product.current_stock, 0) + func.coalesce(Product.stock_matriz, 0))
+            * func.coalesce(Product.cost_price, 0)
+        ), 0)).scalar()
     )
 
     # Cliente con mayores compras historicas

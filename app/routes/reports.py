@@ -543,9 +543,9 @@ def _obtener_inventario_por_categorias():
     ver_valor_costo = request.args.get("ver_valor_costo", "0") == "1"
     ver_valor_venta = request.args.get("ver_valor_venta", "0") == "1"
 
+    # NO se filtra por Product.active: los productos archivados que aun tengan
+    # stock siguen formando parte del inventario y no deben descuadrar los totales.
     query = Product.query
-    if solo_con_stock:
-        query = query.filter(Product.active == True)  # noqa: E712
 
     if cats:
         try:
@@ -558,9 +558,15 @@ def _obtener_inventario_por_categorias():
 
     productos = query.order_by(Product.name).all()
 
-    # Filtrar "solo con stock" a nivel de python (activos + stock > 0 segun bodega)
     if solo_con_stock:
+        # Cualquier producto (activo o archivado) con stock mayor a 0 segun la bodega.
         productos = [p for p in productos if _stock_segun_bodega(p, bodega) > 0]
+    else:
+        # Activos (aunque esten en 0) + archivados solo si conservan stock.
+        productos = [
+            p for p in productos
+            if p.active or _stock_segun_bodega(p, bodega) > 0
+        ]
 
     # Agrupar por categoria
     grupos = {}

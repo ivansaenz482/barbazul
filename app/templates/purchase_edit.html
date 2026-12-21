@@ -77,7 +77,7 @@
                         <select name="product_id[]" class="form-select" required>
                             <option value="">-- Selecciona --</option>
                             {% for p in products %}
-                            <option value="{{ p.product_id }}" {% if d.product_id == p.product_id %}selected{% endif %}>{{ p.name }} {% if p.sku %}({{ p.sku }}){% endif %}</option>
+                            <option value="{{ p.product_id }}" {% if d.product_id == p.product_id %}selected{% endif %}>{{ p.name }} {% if p.sku %}({{ p.sku }}){% endif %}{% if not p.active %} — archivado{% endif %}</option>
                             {% endfor %}
                         </select>
                     </td>

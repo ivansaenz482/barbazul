@@ -11,19 +11,31 @@ from app.impuestos import iva_porcentaje_actual
 sales_bp = Blueprint("sales", __name__, url_prefix="/ventas")
 
 
-def _productos_vendibles():
+def _productos_vendibles(incluir_ids=None):
     """
     Productos activos que el usuario actual puede vender.
     El administrador y los vendedores sin restriccion ven todo.
     Un vendedor con categorias asignadas solo ve esas.
+
+    incluir_ids: productos (aunque esten archivados) que ya pertenecen a una
+    venta existente que se esta editando; asi el historial no se rompe.
     """
-    query = Product.query.filter_by(active=True)
+    incluir = set(incluir_ids or [])
+    if current_user.is_admin() or not current_user.allowed_categories:
+        categorias_permitidas = None
+    else:
+        categorias_permitidas = {c.category_id for c in current_user.allowed_categories}
 
-    if not current_user.is_admin() and current_user.allowed_categories:
-        categorias_permitidas = [c.category_id for c in current_user.allowed_categories]
-        query = query.filter(Product.category_id.in_(categorias_permitidas))
-
-    return query.order_by(Product.name).all()
+    resultado = []
+    for p in Product.query.order_by(Product.name).all():
+        if not p.active and p.product_id not in incluir:
+            continue
+        if (categorias_permitidas is not None
+                and p.product_id not in incluir
+                and p.category_id not in categorias_permitidas):
+            continue
+        resultado.append(p)
+    return resultado
 
 
 def _bodega_label(bodega):
@@ -86,12 +98,16 @@ def _avisar_stock_bajo(sale):
         flash("⚠️ Stock bajo: " + ", ".join(bajos) + ".", "warning")
 
 
-def _validar_line_items(product_ids, quantities, precios, bodega="local", validar_stock=True):
+def _validar_line_items(product_ids, quantities, precios, bodega="local",
+                        validar_stock=True, permitir_inactivos=None):
     """
     Valida stock (de la bodega indicada), permisos de categoria y precio.
     validar_stock=False omite la revision de stock (proformas o venta sin stock).
+    permitir_inactivos: ids de productos archivados que ya estaban en la venta
+    que se edita (para no romper el historial).
     Devuelve (line_items, error) -- si hay error, line_items es None.
     """
+    permitidos_inactivos = set(permitir_inactivos or [])
     line_items = []
     for pid, qty, precio_str in zip(product_ids, quantities, precios):
         if not pid or not qty:
@@ -100,7 +116,7 @@ def _validar_line_items(product_ids, quantities, precios, bodega="local", valida
         quantity = int(qty)
         if quantity <= 0:
             continue
-        if not product or not product.active:
+        if not product or (not product.active and product.product_id not in permitidos_inactivos):
             return None, "Uno de los productos seleccionados ya no está disponible."
         disponible = _stock_bodega(product, bodega)
         if validar_stock and quantity > disponible:
@@ -369,8 +385,11 @@ def _revertir_stock_venta(sale):
 @perm_required("can_edit_pedidos")
 def sale_edit(sale_id):
     sale = Sale.query.get_or_404(sale_id)
+    # Productos que ya estaban en la venta (aunque hoy esten archivados):
+    # se permiten para editar sin romper el historial.
+    ids_originales = {d.product_id for d in sale.details}
     customers = Customer.query.filter_by(active=True).order_by(Customer.full_name).all()
-    products = _productos_vendibles()
+    products = _productos_vendibles(incluir_ids=ids_originales)
     sellers = Seller.query.filter_by(active=True).order_by(Seller.name).all()
     from app.models import Employee
     mecanicos = Employee.query.filter_by(active=True, role="mecanico").order_by(Employee.name).all()
@@ -398,8 +417,11 @@ def sale_edit(sale_id):
         quantities = request.form.getlist("quantity[]")
         precios = request.form.getlist("unit_price[]")
 
-        line_items, error = _validar_line_items(product_ids, quantities, precios, bodega,
-                                                validar_stock=(document_type != "proforma" and not _permite_venta_sin_stock()))
+        line_items, error = _validar_line_items(
+            product_ids, quantities, precios, bodega,
+            validar_stock=(document_type != "proforma" and not _permite_venta_sin_stock()),
+            permitir_inactivos=ids_originales,
+        )
         if error:
             db.session.rollback()  # deshace la devolución de stock anterior
             flash(error, "danger")

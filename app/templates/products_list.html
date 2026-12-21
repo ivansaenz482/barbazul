@@ -2,20 +2,34 @@
 {% block title %}Productos{% endblock %}
 {% block content %}
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h2>📦 Productos</h2>
-    <div class="d-flex gap-2">
-        {% if sin_precio %}
-        <a href="{{ url_for('products.products_list', pendientes=1) }}"
-           class="btn {% if solo_pendientes %}btn-warning{% else %}btn-outline-warning{% endif %}">
-            ⚠ Precios pendientes ({{ sin_precio }})
-        </a>
-        {% endif %}
-        {% if current_user.can_edit_stock() %}
-        <a href="{{ url_for('products.product_new') }}" class="btn btn-primary">+ Nuevo Producto</a>
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2>📦 Productos{% if ver_inactivos %} archivados{% endif %}</h2>
+    <div class="d-flex gap-2 flex-wrap">
+        {% if ver_inactivos %}
+        <a href="{{ url_for('products.products_list') }}" class="btn btn-outline-secondary">← Ver productos activos</a>
+        {% else %}
+            {% if inactivos_count %}
+            <a href="{{ url_for('products.products_list', inactivos=1) }}" class="btn btn-outline-secondary">Ver archivados ({{ inactivos_count }})</a>
+            {% endif %}
+            {% if sin_precio %}
+            <a href="{{ url_for('products.products_list', pendientes=1) }}"
+               class="btn {% if solo_pendientes %}btn-warning{% else %}btn-outline-warning{% endif %}">
+                ⚠ Precios pendientes ({{ sin_precio }})
+            </a>
+            {% endif %}
+            {% if current_user.can_edit_stock() %}
+            <a href="{{ url_for('products.product_new') }}" class="btn btn-primary">+ Nuevo Producto</a>
+            {% endif %}
         {% endif %}
     </div>
 </div>
+
+{% if ver_inactivos %}
+<div class="alert alert-secondary py-2">
+    <i class="bi bi-archive me-1"></i>
+    Productos eliminados del catálogo. <strong>No se borra su historial</strong> de compras, ventas ni movimientos; puedes consultar su Kardex o reactivarlos.
+</div>
+{% endif %}
 
 {% if solo_pendientes %}
 <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -37,6 +51,7 @@
     <div class="input-group" style="max-width: 400px;">
         <input type="text" name="q" class="form-control" placeholder="Buscar producto..." value="{{ search }}">
         {% if solo_pendientes %}<input type="hidden" name="pendientes" value="1">{% endif %}
+        {% if ver_inactivos %}<input type="hidden" name="inactivos" value="1">{% endif %}
         <button class="btn btn-outline-secondary" type="submit">Buscar</button>
     </div>
 </form>
@@ -107,7 +122,7 @@
                 {% endif %}
                 <td>
                     {% if not p.active %}
-                        <span class="badge bg-secondary">Inactivo</span>
+                        <span class="badge bg-secondary">Archivado</span>
                     {% elif p.stock_status() == "bajo" %}
                         <span class="badge bg-danger">⚠ Bajo stock</span>
                     {% elif p.stock_status() == "sobre" %}
@@ -119,17 +134,21 @@
                 {% if current_user.can_edit_stock() %}
                 <td>
                     <a href="{{ url_for('products.product_kardex', product_id=p.product_id) }}" class="btn btn-sm btn-outline-secondary">Kardex</a>
-                    <a href="{{ url_for('products.product_edit', product_id=p.product_id) }}" class="btn btn-sm btn-outline-primary">Editar</a>
                     {% if p.active %}
-                    <form method="POST" action="{{ url_for('products.product_delete', product_id=p.product_id) }}" class="d-inline" onsubmit="return confirm('¿Desactivar este producto?');">
-                        <button type="submit" class="btn btn-sm btn-outline-danger">Desactivar</button>
+                    <a href="{{ url_for('products.product_edit', product_id=p.product_id) }}" class="btn btn-sm btn-outline-primary">Editar</a>
+                    <form method="POST" action="{{ url_for('products.product_delete', product_id=p.product_id) }}" class="d-inline" onsubmit="return confirm('¿Eliminar este producto del catálogo? Solo se permite si su stock está en 0; se conservará todo su historial de compras, ventas y movimientos.');">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Eliminar</button>
+                    </form>
+                    {% else %}
+                    <form method="POST" action="{{ url_for('products.product_reactivate', product_id=p.product_id) }}" class="d-inline" onsubmit="return confirm('¿Reactivar este producto?');">
+                        <button type="submit" class="btn btn-sm btn-outline-success">Reactivar</button>
                     </form>
                     {% endif %}
                 </td>
                 {% endif %}
             </tr>
             {% else %}
-            <tr><td colspan="11" class="text-center text-muted py-4">No hay productos registrados todavía.</td></tr>
+            <tr><td colspan="11" class="text-center text-muted py-4">{% if ver_inactivos %}No hay productos archivados.{% else %}No hay productos registrados todavía.{% endif %}</td></tr>
             {% endfor %}
         </tbody>
     </table>
