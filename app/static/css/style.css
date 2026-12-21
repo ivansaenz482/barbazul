@@ -583,72 +583,196 @@ body {
    ============================================================ */
 .ia-fab {
     position: fixed;
-    right: 22px;
-    bottom: 20px;
+    right: 18px;
+    bottom: 16px;
     z-index: 1055;
     display: inline-flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
-    border: 0;
-    padding: 0;
     background: transparent;
-    transition: transform .15s ease;
-    cursor: grab;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
 }
-.ia-fab:hover { transform: translateY(-2px); }
-.ia-fab.arrastrando { cursor: grabbing; transition: none; transform: none; }
+.ia-fab-main {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+    transition: transform .15s ease;
+}
+.ia-fab:hover .ia-fab-main { transform: translateY(-1px); }
+.ia-fab.arrastrando .ia-fab-main { cursor: grabbing; transition: none; transform: none; }
 .ia-fab-core {
     position: relative;
-    width: 62px;
-    height: 62px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.45rem;
+    font-size: 1.02rem;
     color: #04212b;
     background:
         radial-gradient(circle at 32% 26%, rgba(255,255,255,.55), rgba(255,255,255,0) 42%),
         conic-gradient(from 210deg, #06b6d4, #0d9488, #f59e0b, #ec4899, #7c3aed, #06b6d4);
-    box-shadow: 0 12px 28px rgba(4, 18, 31, .35), 0 0 0 3px rgba(255, 255, 255, .75);
+    box-shadow: 0 7px 18px rgba(4, 18, 31, .32), 0 0 0 2px rgba(255, 255, 255, .78);
     animation: ia-pulso 3s ease-in-out infinite;
 }
 .ia-fab-core::before {
     content: "";
     position: absolute;
-    inset: -9px;
+    inset: -6px;
     border-radius: 50%;
-    border: 2px solid rgba(34, 211, 238, .45);
+    border: 1.5px solid rgba(34, 211, 238, .42);
     animation: ia-onda 2.6s ease-out infinite;
 }
 .ia-fab-core i { filter: drop-shadow(0 1px 1px rgba(255,255,255,.6)); }
 .ia-fab-name {
-    font-size: .66rem;
+    font-size: .54rem;
     font-weight: 800;
-    letter-spacing: 1.2px;
+    letter-spacing: .8px;
     color: #0b3a4f;
     background: #fff;
     border-radius: 999px;
-    padding: .12rem .5rem;
-    box-shadow: 0 2px 8px rgba(4, 18, 31, .18);
+    padding: .06rem .38rem;
+    box-shadow: 0 2px 6px rgba(4, 18, 31, .16);
 }
 @keyframes ia-pulso {
-    0%, 100% { box-shadow: 0 12px 28px rgba(4,18,31,.35), 0 0 0 3px rgba(255,255,255,.75); }
-    50% { box-shadow: 0 12px 32px rgba(20,184,166,.5), 0 0 0 5px rgba(255,255,255,.9); }
+    0%, 100% { box-shadow: 0 7px 18px rgba(4,18,31,.32), 0 0 0 2px rgba(255,255,255,.78); }
+    50% { box-shadow: 0 7px 20px rgba(20,184,166,.48), 0 0 0 4px rgba(255,255,255,.9); }
 }
 @keyframes ia-onda {
     0% { transform: scale(.9); opacity: .8; }
-    70% { transform: scale(1.25); opacity: 0; }
+    70% { transform: scale(1.22); opacity: 0; }
     100% { opacity: 0; }
 }
-@media (max-width: 1199.98px) {
-    .ia-fab { bottom: 82px; }
-    .ia-fab-core { width: 54px; height: 54px; font-size: 1.25rem; }
+.ia-fab-tools {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 6px);
+    transform: translateX(-50%) translateY(4px);
+    display: flex;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 999px;
+    background: #fff;
+    border: 1px solid #dbe7ee;
+    box-shadow: 0 4px 14px rgba(4, 18, 31, .18);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .15s ease, transform .15s ease;
 }
+.ia-fab:hover .ia-fab-tools,
+.ia-fab:focus-within .ia-fab-tools,
+.ia-fab.arrastrando .ia-fab-tools {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(-50%) translateY(0);
+}
+.ia-fab-tool {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: #41627a;
+    font-size: .72rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+.ia-fab-tool:hover { background: #e6f4f6; color: #0e7490; }
+@media (hover: none) {
+    .ia-fab-tools { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
+}
+@media (max-width: 1199.98px) {
+    .ia-fab { bottom: 74px; }
+    .ia-fab-core { width: 38px; height: 38px; font-size: .9rem; }
+}
+
+/* Botones del encabezado del panel MEGAN */
+.ia-head-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, .25);
+    background: rgba(255, 255, 255, .10);
+    color: #fff;
+    font-size: .85rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease;
+}
+.ia-head-btn:hover { background: rgba(255, 255, 255, .22); color: #fff; border-color: rgba(255, 255, 255, .4); }
+
+/* Botón de MEGAN anclado en la barra superior */
+.megan-topbar-btn {
+    height: 34px;
+    margin-right: .65rem;
+    padding: 0 .7rem 0 .3rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, .35);
+    background: linear-gradient(135deg, rgba(34, 211, 238, .24), rgba(20, 184, 166, .24));
+    color: #fff;
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .3px;
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    cursor: pointer;
+    transition: background .15s ease, transform .15s ease;
+}
+.megan-topbar-btn:hover { background: linear-gradient(135deg, rgba(34, 211, 238, .38), rgba(20, 184, 166, .38)); color: #fff; transform: translateY(-1px); }
+.megan-topbar-dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: .7rem;
+    color: #04212b;
+    background:
+        radial-gradient(circle at 32% 26%, rgba(255,255,255,.55), rgba(255,255,255,0) 42%),
+        conic-gradient(from 210deg, #06b6d4, #0d9488, #f59e0b, #ec4899, #7c3aed, #06b6d4);
+}
+@media (max-width: 575.98px) {
+    .megan-topbar-btn { padding: 0 .35rem; margin-right: .35rem; }
+    .megan-topbar-btn .megan-topbar-label { display: none; }
+}
+
+/* Aviso flotante de MEGAN */
+.ia-toast {
+    position: fixed;
+    right: 18px;
+    bottom: 92px;
+    z-index: 1090;
+    max-width: 320px;
+    padding: .55rem .8rem;
+    border-radius: 10px;
+    background: #0b2b3d;
+    color: #fff;
+    font-size: .78rem;
+    line-height: 1.35;
+    box-shadow: 0 10px 28px rgba(4, 18, 31, .28);
+    opacity: 0;
+    transform: translateY(8px);
+    pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease;
+}
+.ia-toast.show { opacity: 1; transform: translateY(0); }
 
 .ia-offcanvas { width: 430px !important; border-left: 0; }
 @media (max-width: 575.98px) { .ia-offcanvas { width: 100% !important; } }

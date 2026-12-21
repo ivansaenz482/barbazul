@@ -1,9 +1,19 @@
 {# MEGAN: asistente flotante (solo administrador) #}
-<button type="button" class="ia-fab no-print" data-bs-toggle="offcanvas" data-bs-target="#ia-panel"
-        aria-controls="ia-panel" title="Hablar con MEGAN">
-    <span class="ia-fab-core"><i class="bi bi-stars"></i></span>
-    <span class="ia-fab-name">MEGAN</span>
-</button>
+<div class="ia-fab no-print" id="ia-fab" role="group" aria-label="Asistente MEGAN">
+    <div class="ia-fab-tools" role="group" aria-label="Opciones de MEGAN">
+        <button type="button" class="ia-fab-tool" id="ia-fab-anclar" title="Anclar a la barra superior" aria-label="Anclar MEGAN a la barra superior">
+            <i class="bi bi-pin-angle"></i>
+        </button>
+        <button type="button" class="ia-fab-tool" id="ia-fab-ocultar" title="Quitar de la pantalla" aria-label="Quitar MEGAN de la pantalla">
+            <i class="bi bi-eye-slash"></i>
+        </button>
+    </div>
+    <button type="button" class="ia-fab-main" data-bs-toggle="offcanvas" data-bs-target="#ia-panel"
+            aria-controls="ia-panel" title="Hablar con MEGAN">
+        <span class="ia-fab-core"><i class="bi bi-stars"></i></span>
+        <span class="ia-fab-name">MEGAN</span>
+    </button>
+</div>
 
 <div class="offcanvas offcanvas-end ia-offcanvas no-print" tabindex="-1" id="ia-panel"
      aria-labelledby="ia-panel-titulo">
@@ -17,6 +27,14 @@
         </div>
         <div class="ms-auto d-flex align-items-center gap-2">
             <span id="ia-modo" class="ia-badge-modo local">Modo local</span>
+            <button type="button" class="ia-head-btn" id="ia-head-anclar" title="Anclar a la barra superior"
+                    aria-label="Anclar MEGAN a la barra superior">
+                <i class="bi bi-pin-angle" id="ia-head-pin-icono"></i>
+            </button>
+            <button type="button" class="ia-head-btn" id="ia-head-ocultar" title="Quitar de la pantalla"
+                    aria-label="Quitar MEGAN de la pantalla">
+                <i class="bi bi-eye-slash"></i>
+            </button>
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
         </div>
     </div>
@@ -62,6 +80,136 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
     const modo = document.getElementById('ia-modo');
     const contador = document.getElementById('ia-contador');
     let cargando = false;
+
+    // ------------------------------------------------------------------
+    // Modo del globo: flotante | anclado (barra superior) | oculto
+    // ------------------------------------------------------------------
+    const fab = document.getElementById('ia-fab');
+    const CLAVE_MODO = 'megan_modo';
+    const CLAVE_POS = 'megan_fab_pos';
+    let modoActual = 'flotante';
+    try {
+        const guardado = localStorage.getItem(CLAVE_MODO);
+        if (guardado === 'flotante' || guardado === 'anclado' || guardado === 'oculto') {
+            modoActual = guardado;
+        }
+    } catch (e) { /* sin permiso de almacenamiento */ }
+    let topbarBoton = null;
+
+    function avisoMegan(texto) {
+        let el = document.getElementById('ia-aviso');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'ia-aviso';
+            el.className = 'ia-toast no-print';
+            el.setAttribute('role', 'status');
+            document.body.appendChild(el);
+        }
+        el.textContent = texto;
+        el.classList.add('show');
+        clearTimeout(avisoMegan._t);
+        avisoMegan._t = setTimeout(function () { el.classList.remove('show'); }, 3200);
+    }
+
+    function crearBotonTopbar() {
+        const slot = document.getElementById('megan-topbar-slot');
+        if (!slot) return null;
+        if (topbarBoton) return topbarBoton;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'megan-topbar-btn';
+        btn.className = 'megan-topbar-btn';
+        btn.title = 'Abrir asistente MEGAN';
+        btn.setAttribute('aria-label', 'Abrir asistente MEGAN');
+        btn.setAttribute('data-bs-toggle', 'offcanvas');
+        btn.setAttribute('data-bs-target', '#ia-panel');
+        btn.innerHTML = '<span class="megan-topbar-dot"><i class="bi bi-stars"></i></span>'
+            + '<span class="megan-topbar-label">MEGAN</span>';
+        slot.appendChild(btn);
+        topbarBoton = btn;
+        return btn;
+    }
+
+    function actualizarBotonesModo() {
+        const anclado = modoActual === 'anclado';
+        const pinIcono = document.getElementById('ia-head-pin-icono');
+        const titulo = anclado ? 'Volver a globo flotante' : 'Anclar a la barra superior';
+        ['ia-fab-anclar', 'ia-head-anclar'].forEach(function (id) {
+            const b = document.getElementById(id);
+            if (!b) return;
+            b.title = titulo;
+            b.setAttribute('aria-label', titulo);
+            b.setAttribute('aria-pressed', anclado ? 'true' : 'false');
+        });
+        if (pinIcono) pinIcono.className = 'bi ' + (anclado ? 'bi-pin-angle-fill' : 'bi-pin-angle');
+
+        const btnRestaurar = document.getElementById('megan-restaurar');
+        if (btnRestaurar) {
+            const li = btnRestaurar.closest('li');
+            if (li) li.style.display = (modoActual === 'oculto') ? '' : 'none';
+        }
+    }
+
+    function aplicarModo(nuevo) {
+        modoActual = (nuevo === 'anclado' || nuevo === 'oculto') ? nuevo : 'flotante';
+        try { localStorage.setItem(CLAVE_MODO, modoActual); } catch (e) { /* ignorar */ }
+        if (fab) fab.classList.toggle('d-none', modoActual !== 'flotante');
+        const btn = crearBotonTopbar();
+        if (btn) btn.classList.toggle('d-none', modoActual !== 'anclado');
+        actualizarBotonesModo();
+        if (modoActual === 'flotante' && fab) {
+            try {
+                const guardada = JSON.parse(localStorage.getItem(CLAVE_POS) || 'null');
+                if (guardada && typeof guardada.x === 'number' && typeof guardada.y === 'number') {
+                    requestAnimationFrame(function () {
+                        fab.dispatchEvent(new CustomEvent('megan:posicionar', { detail: guardada }));
+                    });
+                }
+            } catch (e) { /* ignorar */ }
+        }
+    }
+
+    function alternarAnclaje() {
+        const nuevo = modoActual === 'anclado' ? 'flotante' : 'anclado';
+        aplicarModo(nuevo);
+        avisoMegan(nuevo === 'anclado'
+            ? 'MEGAN anclado a la barra superior.'
+            : 'MEGAN volvió a flotar.');
+    }
+
+    function ocultarMegan() {
+        const inst = bootstrap.Offcanvas.getInstance(panel);
+        if (inst) inst.hide();
+        aplicarModo('oculto');
+        avisoMegan('MEGAN se ocultó. Puedes mostrarlo de nuevo desde tu menú de usuario.');
+    }
+
+    ['ia-fab-anclar', 'ia-head-anclar'].forEach(function (id) {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            alternarAnclaje();
+        });
+    });
+    ['ia-fab-ocultar', 'ia-head-ocultar'].forEach(function (id) {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            ocultarMegan();
+        });
+    });
+    const btnRestaurarMegan = document.getElementById('megan-restaurar');
+    if (btnRestaurarMegan) {
+        btnRestaurarMegan.addEventListener('click', function (e) {
+            e.preventDefault();
+            aplicarModo('flotante');
+            avisoMegan('MEGAN está visible de nuevo.');
+        });
+    }
 
     function agregar(rol, texto, extra) {
         const div = document.createElement('div');
@@ -182,12 +330,10 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
 
     panel.addEventListener('shown.bs.offcanvas', function () { input.focus(); });
     panel.addEventListener('show.bs.offcanvas', function () {
-        const fab = document.querySelector('.ia-fab');
-        if (fab) fab.classList.add('d-none');
+        if (fab && modoActual === 'flotante') fab.classList.add('d-none');
     });
     panel.addEventListener('hidden.bs.offcanvas', function () {
-        const fab = document.querySelector('.ia-fab');
-        if (fab) fab.classList.remove('d-none');
+        if (fab && modoActual === 'flotante') fab.classList.remove('d-none');
     });
 
     if (location.hash === '#megan') {
@@ -195,17 +341,15 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
     }
 
     // --- Globo arrastrable ---
-    const fab = document.querySelector('.ia-fab');
     if (fab) {
-        const CLAVE_POS = 'megan_fab_pos';
         let arrastrando = false;
         let movido = false;
         let inicioX = 0, inicioY = 0, offsetX = 0, offsetY = 0;
 
         function limitarYColocar(x, y) {
             const r = fab.getBoundingClientRect();
-            const ancho = r.width || 70;
-            const alto = r.height || 90;
+            const ancho = r.width || 54;
+            const alto = r.height || 70;
             x = Math.min(Math.max(6, x), window.innerWidth - ancho - 6);
             y = Math.min(Math.max(6, y), window.innerHeight - alto - 6);
             fab.style.left = x + 'px';
@@ -222,15 +366,13 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
             } catch (e) { /* sin permiso de almacenamiento */ }
         }
 
-        // Restaurar la posición guardada
-        try {
-            const guardada = JSON.parse(localStorage.getItem(CLAVE_POS) || 'null');
-            if (guardada && typeof guardada.x === 'number' && typeof guardada.y === 'number') {
-                requestAnimationFrame(function () { limitarYColocar(guardada.x, guardada.y); });
-            }
-        } catch (e) { /* datos inválidos */ }
+        fab.addEventListener('megan:posicionar', function (evento) {
+            const p = evento.detail || {};
+            if (typeof p.x === 'number' && typeof p.y === 'number') limitarYColocar(p.x, p.y);
+        });
 
         fab.addEventListener('pointerdown', function (evento) {
+            if (evento.target.closest && evento.target.closest('.ia-fab-tool')) return;
             if (evento.button !== undefined && evento.button !== 0) return;
             const r = fab.getBoundingClientRect();
             arrastrando = true;
@@ -266,6 +408,7 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
 
         // Si hubo arrastre, no abrir el panel; si fue un clic normal, sí.
         fab.addEventListener('click', function (evento) {
+            if (evento.target.closest && evento.target.closest('.ia-fab-tool')) return;
             if (movido) {
                 evento.preventDefault();
                 evento.stopPropagation();
@@ -274,10 +417,12 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
         }, true);
 
         window.addEventListener('resize', function () {
-            if (!fab.style.left) return;
+            if (modoActual !== 'flotante' || !fab.style.left) return;
             const r = fab.getBoundingClientRect();
             limitarYColocar(r.left, r.top);
         });
     }
+
+    aplicarModo(modoActual);
 })();
 </script>
