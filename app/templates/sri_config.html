@@ -88,7 +88,13 @@
         <div class="col-md-6">
             <label class="form-label">Archivo .p12 / .pfx</label>
             <input type="file" name="certificado" class="form-control" accept=".p12,.pfx">
-            {% if cfg and cfg.cert_path %}<div class="form-text text-success"><i class="bi bi-check-circle"></i> Certificado cargado.</div>{% endif %}
+            {% if cfg and cfg.cert_path %}
+                {% if cert_archivo_ok %}
+                <div class="form-text text-success"><i class="bi bi-check-circle"></i> Certificado cargado y disponible en el servidor.</div>
+                {% else %}
+                <div class="form-text text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill"></i> El archivo del certificado ya no está en el servidor (se perdió en un redeploy). Monta un volumen persistente en <code>/app/uploads</code> y vuelve a subir el .p12.</div>
+                {% endif %}
+            {% endif %}
         </div>
         <div class="col-md-6">
             <label class="form-label">Contraseña del certificado</label>

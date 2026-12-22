@@ -151,7 +151,8 @@ def sri_config():
         flash("Configuración del SRI guardada.", "success")
         return redirect(url_for("sri.sri_config"))
 
-    return render_template("sri_config.html", cfg=cfg)
+    cert_archivo_ok = bool(cfg and cfg.cert_path and os.path.isfile(cfg.cert_path))
+    return render_template("sri_config.html", cfg=cfg, cert_archivo_ok=cert_archivo_ok)
 
 
 # =====================================================================
