@@ -174,10 +174,6 @@ def caja_barcode(codigo):
 @login_required
 @perm_required("can_view_ventas")
 def caja_registrar():
-    clientes = Customer.query.filter_by(active=True).order_by(Customer.full_name).all()
-    productos = _productos_vendibles()
-    productos_data = [_info_producto(p) for p in productos]
-
     product_ids = request.form.getlist("product_id[]")
     quantities = request.form.getlist("quantity[]")
     precios = request.form.getlist("unit_price[]")

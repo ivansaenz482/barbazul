@@ -61,9 +61,11 @@
         <div class="d-flex align-items-center gap-4 mb-3">
             <div class="border rounded d-flex align-items-center justify-content-center bg-light"
                  style="width: 180px; height: 120px; overflow: hidden;">
-                {% if company and company.logo_path %}
+                {% if company_logo_disponible %}
                 <img src="{{ url_for('settings.company_logo') }}" alt="Logo actual"
                      style="max-width: 100%; max-height: 100%; object-fit: contain;">
+                {% elif company and company.logo_path %}
+                <span class="text-muted small text-center px-2">Logo no encontrado.<br>Vuelve a subirlo.</span>
                 {% else %}
                 <span class="text-muted small">Sin logo</span>
                 {% endif %}

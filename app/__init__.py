@@ -99,6 +99,7 @@ def create_app():
         from datetime import datetime
         from flask import url_for
         logo_url = url_for("static", filename="img/logo_novasyst_square.png")
+        logo_disponible = False
         system_name = "NovaSysT"
         try:
             from app.models import CompanySetting
@@ -106,6 +107,7 @@ def create_app():
             company = CompanySetting.actual()
             if company and resolver_ruta_upload(company.logo_path, app.config["LOGO_FOLDER"]):
                 logo_url = url_for("settings.company_logo")
+                logo_disponible = True
             if company and company.system_name:
                 system_name = company.system_name
         except Exception:
@@ -148,6 +150,7 @@ def create_app():
             ubicacion_label = lambda u: {"local": "Bodega Local", "matriz": "Bodega Matriz"}.get(u, u or "—")
             stock_en = lambda p, u: (p.current_stock or 0)
         return {"current_year": datetime.now().year, "company_logo_url": logo_url,
+                "company_logo_disponible": logo_disponible,
                 "system_name": system_name, "empresa": empresa, "ubicaciones": ubicaciones,
                 "ubicacion_label": ubicacion_label, "stock_en": stock_en}
 

@@ -2145,7 +2145,6 @@ def recordatorios_pago_enviar():
 @login_required
 @role_required("administrador")
 def mecanicos_reporte():
-    from app.models import Employee
     desde = request.args.get("desde", "").strip()
     hasta = request.args.get("hasta", "").strip()
     d = h = None

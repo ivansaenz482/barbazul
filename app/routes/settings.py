@@ -129,9 +129,10 @@ def logo_upload():
         company = CompanySetting()
         db.session.add(company)
 
-    if company.logo_path and os.path.exists(company.logo_path):
+    ruta_anterior = resolver_ruta_upload(company.logo_path, current_app.config["LOGO_FOLDER"])
+    if ruta_anterior and os.path.exists(ruta_anterior):
         try:
-            os.remove(company.logo_path)
+            os.remove(ruta_anterior)
         except OSError:
             pass
 
@@ -147,9 +148,10 @@ def logo_upload():
 def logo_delete():
     company = CompanySetting.actual()
     if company and company.logo_path:
-        if os.path.exists(company.logo_path):
+        ruta_actual = resolver_ruta_upload(company.logo_path, current_app.config["LOGO_FOLDER"])
+        if ruta_actual and os.path.exists(ruta_actual):
             try:
-                os.remove(company.logo_path)
+                os.remove(ruta_actual)
             except OSError:
                 pass
         company.logo_path = None
