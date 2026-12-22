@@ -7,7 +7,7 @@ Incluye:
   - Punto de entrada para FIRMAR (XAdES-BES) y ENVIAR al SRI, que se activan
     cuando exista el certificado digital (.p12/.pfx).
 
-Firma: XMLDSig RSA-SHA1 con lxml + cryptography (compatible con el SRI).
+Firma: XAdES-BES RSA-SHA1 con lxml + cryptography (ficha tecnica SRI).
 Envio: usa 'requests' contra los WebServices del SRI (pruebas/produccion).
 """
 from datetime import datetime
@@ -185,86 +185,31 @@ def generar_xml_factura(sale, config, secuencial):
 
 def firmar_xml(xml, config):
     """
-    Firma el XML con el certificado (.p12) usando XMLDSig enveloped RSA-SHA1
-    (C14N inclusivo), el formato que valida el SRI de Ecuador.
-
-    Se implementa directamente con lxml + cryptography para no depender de
-    versiones de signxml que bloquearon SHA1. Devuelve (xml_firmado, error).
+    Firma el XML con XAdES-BES (RSA-SHA1 / exc-c14n), formato exigido por el SRI
+    de Ecuador. Devuelve (xml_firmado, error).
     """
-    import base64
-    import hashlib
     import os
 
     try:
-        from lxml import etree
-        from cryptography.hazmat.primitives import hashes, serialization
-        from cryptography.hazmat.primitives.asymmetric import padding, rsa
-        from cryptography.hazmat.primitives.serialization import pkcs12
+        from app.xades import FirmaError, firmar_xml_xades
     except Exception:
-        return None, "Faltan las librerías de firma (lxml / cryptography)."
+        return None, "No se pudo cargar el modulo de firma XAdES-BES."
 
     try:
         if not config.cert_path or not os.path.isfile(config.cert_path):
             return None, "No hay certificado cargado en la configuración del SRI."
         with open(config.cert_path, "rb") as archivo:
             p12 = archivo.read()
-        password = (config.cert_password or "").encode("utf-8")
-        key, cert, _extras = pkcs12.load_key_and_certificates(p12, password)
-        if key is None or cert is None:
+        if isinstance(xml, bytes):
+            xml = xml.decode("utf-8")
+        firmado = firmar_xml_xades(xml, p12, config.cert_password or "")
+        return firmado, None
+    except FirmaError as e:
+        msg = str(e)
+        if "password" in msg.lower() or "pkcs12" in msg.lower():
             return None, "No se pudo leer la clave/certificado del .p12 (¿contraseña incorrecta?)."
-        if not isinstance(key, rsa.RSAPrivateKey):
-            return None, ("El certificado no usa una clave RSA; no es compatible con la firma "
-                          "RSA-SHA1 requerida por el SRI.")
-
-        DS = "http://www.w3.org/2000/09/xmldsig#"
-        C14N = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"
-
-        parser = etree.XMLParser(remove_blank_text=False, resolve_entities=False)
-        datos_xml = xml.encode("utf-8") if isinstance(xml, str) else xml
-        root = etree.fromstring(datos_xml, parser)
-
-        # Si el XML ya trajera una firma, se elimina antes de recalcular.
-        for previa in root.findall(f"{{{DS}}}Signature"):
-            root.remove(previa)
-
-        # 1) Digest SHA1 del comprobante canonicalizado (sin la firma).
-        canon_doc = etree.tostring(root, method="c14n", exclusive=False,
-                                   with_comments=False)
-        digest = base64.b64encode(hashlib.sha1(canon_doc).digest()).decode("ascii")
-
-        # 2) Construir SignedInfo (XMLDSig enveloped, RSA-SHA1, SHA1, C14N 1.0).
-        #    Se usa el prefijo ds: (estandar que validan signxml y el SRI).
-        signature = etree.SubElement(root, f"{{{DS}}}Signature", nsmap={"ds": DS})
-        signed_info = etree.SubElement(signature, f"{{{DS}}}SignedInfo")
-        etree.SubElement(signed_info, f"{{{DS}}}CanonicalizationMethod", Algorithm=C14N)
-        etree.SubElement(signed_info, f"{{{DS}}}SignatureMethod", Algorithm=f"{DS}rsa-sha1")
-        reference = etree.SubElement(signed_info, f"{{{DS}}}Reference", URI="")
-        transforms = etree.SubElement(reference, f"{{{DS}}}Transforms")
-        etree.SubElement(transforms, f"{{{DS}}}Transform", Algorithm=f"{DS}enveloped-signature")
-        etree.SubElement(transforms, f"{{{DS}}}Transform", Algorithm=C14N)
-        etree.SubElement(reference, f"{{{DS}}}DigestMethod", Algorithm=f"{DS}sha1")
-        etree.SubElement(reference, f"{{{DS}}}DigestValue").text = digest
-
-        # 3) Firmar el SignedInfo canonicalizado con RSA PKCS#1 v1.5 + SHA1.
-        canon_si = etree.tostring(signed_info, method="c14n", exclusive=False,
-                                  with_comments=False)
-        firma = key.sign(canon_si, padding.PKCS1v15(), hashes.SHA1())
-        etree.SubElement(signature, f"{{{DS}}}SignatureValue").text = base64.b64encode(firma).decode("ascii")
-
-        # 4) Certificado público en KeyInfo/X509Data.
-        key_info = etree.SubElement(signature, f"{{{DS}}}KeyInfo")
-        x509_data = etree.SubElement(key_info, f"{{{DS}}}X509Data")
-        etree.SubElement(x509_data, f"{{{DS}}}X509Certificate").text = base64.b64encode(
-            cert.public_bytes(serialization.Encoding.DER)
-        ).decode("ascii")
-
-        salida = etree.tostring(root, xml_declaration=True, encoding="UTF-8")
-        salida = salida.replace(
-            b"<?xml version='1.0' encoding='UTF-8'?>",
-            b'<?xml version="1.0" encoding="UTF-8"?>',
-        )
-        return salida.decode("utf-8"), None
-    except Exception as e:
+        return None, f"No se pudo firmar el XML: {msg}"
+    except Exception as e:  # noqa: BLE001
         return None, f"No se pudo firmar el XML: {e}"
 
 
