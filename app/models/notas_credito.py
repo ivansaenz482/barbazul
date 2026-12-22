@@ -21,6 +21,7 @@ class NotaCredito(db.Model):
     total = db.Column(db.Numeric(12, 2), default=0)
     observaciones = db.Column(db.String(255))
     sri_clave_acceso = db.Column(db.String(80))
+    sri_xml = db.Column(db.Text)
     sri_status = db.Column(db.Enum("pendiente", "autorizada", "rechazada"), default="pendiente")
     created_by = db.Column(db.Integer, db.ForeignKey("users.user_id"))
     created_at = db.Column(db.DateTime, default=datetime.now)

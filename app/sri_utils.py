@@ -60,11 +60,14 @@ def _e(valor):
     return escape(str(valor if valor is not None else ""))
 
 
-def generar_xml_factura(sale, config, secuencial):
+def generar_xml_factura(sale, config, secuencial, clave=None):
     """
     Genera el XML de la factura (sin firmar) segun la ficha tecnica del SRI.
     Se asume que los precios del sistema INCLUYEN IVA; el total sin impuestos
     se calcula dividiendo para (1 + iva).
+
+    Si se recibe ``clave`` se reutiliza esa clave de acceso (para reconstruir un
+    comprobante ya autorizado sin cambiarsela).
     """
     iva = int(config.iva_porcentaje or IVA_DEFAULT)
     factor = 1 + (iva / 100.0)
@@ -73,11 +76,12 @@ def generar_xml_factura(sale, config, secuencial):
     total_sin_imp = round(importe_total / factor, 2)
     valor_iva = round(importe_total - total_sin_imp, 2)
 
-    clave = generar_clave_acceso(
-        sale.sale_date.date() if sale.sale_date else datetime.now().date(),
-        config.ruc, config.ambiente, config.establecimiento, config.punto_emision,
-        secuencial, tipo_comprobante="01", tipo_emision=config.tipo_emision or "1",
-    )
+    if not clave:
+        clave = generar_clave_acceso(
+            sale.sale_date.date() if sale.sale_date else datetime.now().date(),
+            config.ruc, config.ambiente, config.establecimiento, config.punto_emision,
+            secuencial, tipo_comprobante="01", tipo_emision=config.tipo_emision or "1",
+        )
 
     tipo_id, num_id = tipo_identificacion(sale.customer)
     obligado = "SI" if config.obligado_contabilidad else "NO"
@@ -353,7 +357,7 @@ def _codigo_retencion_iva(porcentaje):
         return "10"
 
 
-def generar_xml_retencion(ret, config, secuencial):
+def generar_xml_retencion(ret, config, secuencial, clave=None):
     """Genera el XML del comprobante de retención (sin firmar)."""
     if ret.tipo == "emitida":
         sujeto = ret.supplier
@@ -365,10 +369,11 @@ def generar_xml_retencion(ret, config, secuencial):
         sujeto_id = sujeto.cedula if sujeto else ""
     tipo_id, num_id = _tipo_id_num(sujeto_id)
 
-    clave = generar_clave_acceso(
-        ret.fecha, config.ruc, config.ambiente, config.establecimiento, config.punto_emision,
-        secuencial, tipo_comprobante="07", tipo_emision=config.tipo_emision or "1",
-    )
+    if not clave:
+        clave = generar_clave_acceso(
+            ret.fecha, config.ruc, config.ambiente, config.establecimiento, config.punto_emision,
+            secuencial, tipo_comprobante="07", tipo_emision=config.tipo_emision or "1",
+        )
 
     periodo = ret.periodo_fiscal or ret.fecha.strftime("%m/%Y")
     obligado = "SI" if config.obligado_contabilidad else "NO"
@@ -546,7 +551,7 @@ def dia_vencimiento(ruc):
     return 18  # 9 o 0
 
 
-def generar_xml_nota_credito(nc, config, secuencial):
+def generar_xml_nota_credito(nc, config, secuencial, clave=None):
     """Genera el XML de la Nota de Crédito (codDoc 04)."""
     sale = nc.sale
     iva = int(config.iva_porcentaje or IVA_DEFAULT)
@@ -555,10 +560,11 @@ def generar_xml_nota_credito(nc, config, secuencial):
     total_sin_imp = round(total / factor, 2)
     valor_iva = round(total - total_sin_imp, 2)
 
-    clave = generar_clave_acceso(
-        nc.fecha, config.ruc, config.ambiente, config.establecimiento, config.punto_emision,
-        secuencial, tipo_comprobante="04", tipo_emision=config.tipo_emision or "1",
-    )
+    if not clave:
+        clave = generar_clave_acceso(
+            nc.fecha, config.ruc, config.ambiente, config.establecimiento, config.punto_emision,
+            secuencial, tipo_comprobante="04", tipo_emision=config.tipo_emision or "1",
+        )
     tipo_id, num_id = tipo_identificacion(nc.customer)
     num_doc_mod = f"{str(config.establecimiento).zfill(3)}-{str(config.punto_emision).zfill(3)}-{str(sale.sale_id).zfill(9)}"
     obligado = "SI" if config.obligado_contabilidad else "NO"
@@ -608,7 +614,7 @@ def generar_xml_nota_credito(nc, config, secuencial):
         f"    <numDocModificado>{num_doc_mod}</numDocModificado>\n"
         f"    <fechaEmisionDocSustento>{fecha_doc}</fechaEmisionDocSustento>\n"
         f"    <totalSinImpuestos>{total_sin_imp:.2f}</totalSinImpuestos>\n"
-        "    <valorModificacion>0.00</valorModificacion>\n"
+        f"    <valorModificacion>{total:.2f}</valorModificacion>\n"
         "    <moneda>DOLAR</moneda>\n"
         "    <totalConImpuestos>\n"
         "      <totalImpuesto>\n"

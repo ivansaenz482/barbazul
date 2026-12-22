@@ -53,6 +53,13 @@ COLUMNAS_LICENCIA = {
     ],
 }
 
+# XML del SRI guardado para reutilizarlo tal cual (no regenerar la clave)
+COLUMNAS_SRI_XML = {
+    "sales": [("sri_xml", "LONGTEXT NULL")],
+    "notas_credito": [("sri_xml", "LONGTEXT NULL")],
+    "retenciones": [("sri_xml", "LONGTEXT NULL")],
+}
+
 
 def _columnas_existentes(tabla):
     try:
@@ -133,6 +140,11 @@ def asegurar_columnas_ventas(log=print):
     return _agregar_columnas(COLUMNAS_VENTAS, log)
 
 
+def asegurar_columnas_xml_sri(log=print):
+    """Agrega las columnas que guardan el XML del SRI en facturas, notas y retenciones."""
+    return _agregar_columnas(COLUMNAS_SRI_XML, log)
+
+
 def asegurar_columnas_licencia(log=print):
     """Agrega las columnas del control remoto (estado de licencia)."""
     agregadas = _agregar_columnas(COLUMNAS_LICENCIA, log)
@@ -204,6 +216,7 @@ def aplicar_ajustes_al_arrancar(app):
             agregadas = asegurar_columnas_asistencia(log=log)
             agregadas += asegurar_columnas_compras(log=log)
             agregadas += asegurar_columnas_ventas(log=log)
+            agregadas += asegurar_columnas_xml_sri(log=log)
             agregadas += asegurar_columnas_licencia(log=log)
             if agregadas:
                 app.logger.warning("Esquema: %s columna(s) agregadas", agregadas)

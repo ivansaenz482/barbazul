@@ -66,6 +66,7 @@ class Retencion(db.Model):
     observaciones = db.Column(db.String(255))
     ambiente = db.Column(db.Enum("1", "2"), default="1")
     clave_acceso = db.Column(db.String(80))
+    sri_xml = db.Column(db.Text)
     estado = db.Column(db.Enum("borrador", "autorizada", "anulada"), default="borrador")
     created_by = db.Column(db.Integer, db.ForeignKey("users.user_id"))
     created_at = db.Column(db.DateTime, default=datetime.now)

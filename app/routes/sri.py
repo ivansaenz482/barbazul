@@ -186,11 +186,112 @@ def facturas_sri():
     )
 
 
+def _factura_xml_guardado(sale, cfg, regenerar=False):
+    """
+    Devuelve (clave, xml, error) para una factura.
+
+    - Si ya existe sale.sri_xml y no se pide regenerar, se reutiliza tal cual
+      (misma clave de acceso, mismo XML firmado).
+    - Si la factura ya fue autorizada y no habia XML guardado (registros
+      antiguos), se reconstruye con la MISMA clave autorizada.
+    - Si hay certificado configurado y el XML no esta firmado, lo firma.
+    """
+    if sale.sri_xml and not regenerar:
+        xml = sale.sri_xml
+        clave = sale.sri_clave_acceso
+        if "<ds:Signature" not in xml and cfg.cert_path:
+            firmado, error = firmar_xml(xml, cfg)
+            if firmado:
+                xml = firmado
+                sale.sri_xml = xml
+                db.session.commit()
+                return clave, xml, None
+            return clave, xml, error
+        return clave, xml, None
+
+    clave_existente = None
+    if sale.sri_status == "autorizada" and sale.sri_clave_acceso:
+        clave_existente = sale.sri_clave_acceso
+    clave, xml = generar_xml_factura(sale, cfg, secuencial=sale.sale_id, clave=clave_existente)
+    sale.sri_clave_acceso = clave
+
+    error = None
+    if cfg.cert_path:
+        firmado, error = firmar_xml(xml, cfg)
+        if firmado:
+            xml = firmado
+    sale.sri_xml = xml
+    db.session.commit()
+    return clave, xml, error
+
+
+def _retencion_xml_guardado(ret, cfg, regenerar=False):
+    """Devuelve (clave, xml, error) para una retencion, reutilizando el XML guardado."""
+    if ret.sri_xml and not regenerar:
+        xml = ret.sri_xml
+        clave = ret.clave_acceso
+        if "<ds:Signature" not in xml and cfg.cert_path:
+            firmado, error = firmar_xml(xml, cfg)
+            if firmado:
+                xml = firmado
+                ret.sri_xml = xml
+                db.session.commit()
+                return clave, xml, None
+            return clave, xml, error
+        return clave, xml, None
+
+    clave_existente = None
+    if ret.estado == "autorizada" and ret.clave_acceso:
+        clave_existente = ret.clave_acceso
+    clave, xml = generar_xml_retencion(ret, cfg, secuencial=ret.retencion_id, clave=clave_existente)
+    ret.clave_acceso = clave
+
+    error = None
+    if cfg.cert_path:
+        firmado, error = firmar_xml(xml, cfg)
+        if firmado:
+            xml = firmado
+    ret.sri_xml = xml
+    db.session.commit()
+    return clave, xml, error
+
+
+def _nota_credito_xml_guardado(nc, cfg, regenerar=False):
+    """Devuelve (clave, xml, error) para una nota de credito, reutilizando el XML guardado."""
+    if nc.sri_xml and not regenerar:
+        xml = nc.sri_xml
+        clave = nc.sri_clave_acceso
+        if "<ds:Signature" not in xml and cfg.cert_path:
+            firmado, error = firmar_xml(xml, cfg)
+            if firmado:
+                xml = firmado
+                nc.sri_xml = xml
+                db.session.commit()
+                return clave, xml, None
+            return clave, xml, error
+        return clave, xml, None
+
+    clave_existente = None
+    if nc.sri_status == "autorizada" and nc.sri_clave_acceso:
+        clave_existente = nc.sri_clave_acceso
+    clave, xml = generar_xml_nota_credito(nc, cfg, secuencial=nc.nc_id, clave=clave_existente)
+    nc.sri_clave_acceso = clave
+
+    error = None
+    if cfg.cert_path:
+        firmado, error = firmar_xml(xml, cfg)
+        if firmado:
+            xml = firmado
+    nc.sri_xml = xml
+    db.session.commit()
+    return clave, xml, error
+
+
 @sri_bp.route("/facturas/<int:sale_id>/xml")
 @login_required
 @role_required("administrador")
 def factura_xml(sale_id):
-    """Genera (y firma si hay certificado) el XML del comprobante y lo descarga."""
+    """Descarga el XML del comprobante (si ya se genero, devuelve el mismo)."""
     sale = Sale.query.get_or_404(sale_id)
     if sale.document_type != "factura":
         flash("Solo las facturas generan XML del SRI.", "danger")
@@ -201,21 +302,11 @@ def factura_xml(sale_id):
         flash("Primero configura los datos del SRI (RUC y razón social) en SRI → Configuración.", "danger")
         return redirect(url_for("sri.sri_config"))
 
-    clave, xml = generar_xml_factura(sale, cfg, secuencial=sale.sale_id)
-    sale.sri_clave_acceso = clave
+    _clave, xml, error = _factura_xml_guardado(sale, cfg)
+    if error:
+        flash(error, "warning")
 
-    firmado_ok = False
-    if cfg.cert_path:
-        firmado, error = firmar_xml(xml, cfg)
-        if firmado:
-            xml = firmado
-            firmado_ok = True
-        else:
-            flash(error, "warning")
-
-    db.session.commit()
-
-    if not firmado_ok:
+    if "<ds:Signature" not in xml:
         flash("El XML se generó SIN firmar (falta el certificado .p12 o las librerías de firma).", "info")
 
     nombre = f"factura_{sale.sale_id}.xml"
@@ -233,6 +324,8 @@ def factura_autorizar(sale_id):
         return redirect(url_for("sri.facturas_sri"))
 
     clave = request.form.get("clave_acceso", "").strip() or sale.sri_clave_acceso
+    if clave and clave != sale.sri_clave_acceso:
+        sale.sri_xml = None
     sale.sri_status = "autorizada"
     sale.sri_clave_acceso = clave
     sale.sri_autorizado_at = datetime.now()
@@ -262,6 +355,7 @@ def factura_revertir(sale_id):
     sale = Sale.query.get_or_404(sale_id)
     sale.sri_status = "pendiente"
     sale.sri_clave_acceso = None
+    sale.sri_xml = None
     sale.sri_autorizado_at = None
     sale.sri_autorizado_by = None
     db.session.commit()
@@ -288,13 +382,17 @@ def factura_enviar(sale_id):
               "Mientras tanto, puedes generar el XML con el botón 'XML'.", "warning")
         return redirect(url_for("sri.sri_config"))
 
-    clave, xml = generar_xml_factura(sale, cfg, secuencial=sale.sale_id)
-    sale.sri_clave_acceso = clave
+    if sale.sri_status == "autorizada":
+        flash(f"La factura #{sale.sale_id} ya está AUTORIZADA por el SRI "
+              f"(clave {sale.sri_clave_acceso}); no se reenvía.", "info")
+        return redirect(url_for("sri.facturas_sri"))
 
-    firmado, error = firmar_xml(xml, cfg)
-    if not firmado:
-        db.session.commit()
-        flash(error, "danger")
+    # Si fue rechazada, se regenera (nueva clave). Si esta pendiente o es nueva y
+    # ya tiene XML guardado, se reenvia exactamente el mismo comprobante.
+    regenerar = sale.sri_status == "rechazada" or not sale.sri_xml
+    clave, firmado, error = _factura_xml_guardado(sale, cfg, regenerar=regenerar)
+    if error or "<ds:Signature" not in firmado:
+        flash(error or "No se pudo firmar el XML de la factura.", "danger")
         return redirect(url_for("sri.facturas_sri"))
 
     estado, mensajes = enviar_al_sri(firmado, cfg)
@@ -523,9 +621,9 @@ def retencion_xml(ret_id):
     if not cfg or not cfg.ruc or not cfg.razon_social:
         flash("Configura primero los datos del SRI.", "danger")
         return redirect(url_for("sri.sri_config"))
-    clave, xml = generar_xml_retencion(ret, cfg, secuencial=ret.retencion_id)
-    ret.clave_acceso = clave
-    db.session.commit()
+    _clave, xml, error = _retencion_xml_guardado(ret, cfg)
+    if error:
+        flash(error, "warning")
     return Response(xml, mimetype="application/xml",
                     headers={"Content-Disposition": f"attachment; filename=retencion_{ret.retencion_id}.xml"})
 
@@ -555,12 +653,13 @@ def retencion_enviar(ret_id):
         flash("Para ENVIAR necesitas subir tu certificado digital (.p12). Mientras tanto, genera el XML.", "warning")
         return redirect(url_for("sri.sri_config"))
 
-    clave, xml = generar_xml_retencion(ret, cfg, secuencial=ret.retencion_id)
-    ret.clave_acceso = clave
-    firmado, error = firmar_xml(xml, cfg)
-    if not firmado:
-        db.session.commit()
-        flash(error, "danger")
+    if ret.estado == "autorizada":
+        flash(f"La retención #{ret.retencion_id} ya está AUTORIZADA por el SRI; no se reenvía.", "info")
+        return redirect(url_for("sri.retenciones"))
+
+    clave, firmado, error = _retencion_xml_guardado(ret, cfg, regenerar=not ret.sri_xml)
+    if error or "<ds:Signature" not in firmado:
+        flash(error or "No se pudo firmar el XML de la retención.", "danger")
         return redirect(url_for("sri.retenciones"))
 
     estado, mensajes = enviar_al_sri(firmado, cfg)
@@ -574,6 +673,9 @@ def retencion_enviar(ret_id):
             flash(f"Recibida por el SRI pero aún no autorizada. {'; '.join([m for m in mensajes_a if m][:3])}", "warning")
     else:
         ret.estado = "borrador"
+        # Rechazada: el siguiente intento generara un XML/clave nuevos.
+        ret.sri_xml = None
+        ret.clave_acceso = None
         flash(f"El SRI DEVOLVIÓ la retención: {'; '.join([m for m in mensajes if m][:3])}", "danger")
 
     db.session.commit()
@@ -800,9 +902,9 @@ def nota_credito_xml(nc_id):
     if not cfg or not cfg.ruc or not cfg.razon_social:
         flash("Configura primero los datos del SRI.", "danger")
         return redirect(url_for("sri.sri_config"))
-    clave, xml = generar_xml_nota_credito(nc, cfg, secuencial=nc.nc_id)
-    nc.sri_clave_acceso = clave
-    db.session.commit()
+    _clave, xml, error = _nota_credito_xml_guardado(nc, cfg)
+    if error:
+        flash(error, "warning")
     return Response(xml, mimetype="application/xml",
                     headers={"Content-Disposition": f"attachment; filename=nota_credito_{nc.nc_id}.xml"})
 
