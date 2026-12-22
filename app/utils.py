@@ -103,9 +103,22 @@ def perm_required(perm_check):
 
 
 def _digito_control_ean13(codigo12):
-    """Calcula el digito de control de un codigo EAN-13 (primeros 12 digitos)."""
-    total = sum((3 if i % 2 == 0 else 1) * int(c) for i, c in enumerate(codigo12))
+    """Calcula el digito de control de un codigo EAN-13 (primeros 12 digitos).
+
+    Los pesos van de izquierda a derecha 1, 3, 1, 3... (el ultimo digito del
+    cuerpo tiene peso 3). Antes estaban invertidos y generaba codigos invalidos.
+    """
+    total = sum((1 if i % 2 == 0 else 3) * int(c) for i, c in enumerate(codigo12))
     return (10 - total % 10) % 10
+
+
+def _ean13_valido(codigo):
+    """True si el codigo es un EAN-13 de 13 digitos con digito verificador correcto."""
+    return (
+        len(codigo) == 13
+        and codigo.isdigit()
+        and str(_digito_control_ean13(codigo[:12])) == codigo[12]
+    )
 
 
 def generar_ean13(base):
@@ -120,25 +133,86 @@ def generar_ean13(base):
     return codigo12 + str(_digito_control_ean13(codigo12))
 
 
-def generar_barcode_svg(codigo, incluir_texto=True, alto=12):
+def _svg_texto_alineado(svg, codigo, alto):
+    """Dibuja el numero dentro del SVG, justo debajo y del ancho exacto de las barras.
+
+    Asi los digitos quedan alineados con el codigo de barras sin importar como se
+    escale la etiqueta al imprimir.
+    """
+    import html as _html
+    import re as _re
+
+    rects = _re.findall(
+        r'<rect\s+x="([\d.]+)mm"\s+y="([\d.]+)mm"\s+width="([\d.]+)mm"\s+height="([\d.]+)mm"\s+style="fill:black;"',
+        svg,
+    )
+    if not rects:
+        return svg
+    x_min = min(float(x) for x, _y, _w, _h in rects)
+    x_max = max(float(x) + float(w) for x, _y, w, _h in rects)
+    y_max = max(float(y) + float(h) for _x, y, _w, h in rects)
+    ancho_barras = max(1.0, x_max - x_min)
+    centro = (x_min + x_max) / 2.0
+
+    fuente_mm = 2.15 if alto <= 9 else 3.0
+    separacion = 0.45
+    nueva_altura = y_max + separacion + fuente_mm + 0.35
+    y_texto = y_max + separacion + fuente_mm * 0.88
+
+    svg = _re.sub(
+        r'(<svg[^>]*\bheight=")[\d.]+(mm")',
+        lambda m: f"{m.group(1)}{nueva_altura:.3f}{m.group(2)}",
+        svg,
+        count=1,
+    )
+    texto = (
+        f'<text x="{centro:.3f}mm" y="{y_texto:.3f}mm" '
+        f'textLength="{ancho_barras:.3f}mm" lengthAdjust="spacing" '
+        f'style="fill:black;font-family:Arial,Helvetica,sans-serif;'
+        f'font-size:{fuente_mm:.2f}mm;font-weight:700;text-anchor:middle;">'
+        f'{_html.escape(str(codigo))}</text>'
+    )
+    if "</g>" in svg:
+        svg = svg.replace("</g>", texto + "\n</g>", 1)
+    else:
+        svg = svg.replace("</svg>", texto + "\n</svg>", 1)
+    return svg
+
+
+def generar_barcode_svg(codigo, incluir_texto=True, alto=12, texto_etiqueta=False, quiet_zone=None):
     """
     Genera la imagen SVG de un codigo de barras.
-    Usa EAN-13 si el codigo tiene 13 digitos validos; en caso contrario usa Code 128.
+    Usa EAN-13 SOLO si el codigo tiene 13 digitos y su digito verificador es correcto;
+    en cualquier otro caso usa Code 128 con el codigo literal (asi lo escaneado
+    siempre coincide con lo impreso).
+    texto_etiqueta=True dibuja el numero alineado al ancho exacto de las barras
+    (para etiquetas impresas).
     Devuelve el SVG como string (listo para embeder con |safe) o None si no se puede.
     """
     codigo = str(codigo or "").strip()
     if not codigo:
         return None
-    opciones = {"write_text": incluir_texto, "module_width": 0.22, "module_height": alto}
-    if len(codigo) == 13 and codigo.isdigit():
+    opciones = {
+        "write_text": bool(incluir_texto) and not bool(texto_etiqueta),
+        "module_width": 0.22,
+        "module_height": alto,
+    }
+    if quiet_zone is not None:
+        opciones["quiet_zone"] = quiet_zone
+
+    svg = None
+    if _ean13_valido(codigo):
         try:
-            svg = barcode.get("ean13", codigo, writer=SVGWriter()).render(opciones)
-            return svg.decode("utf-8")
+            svg = barcode.get("ean13", codigo, writer=SVGWriter()).render(opciones).decode("utf-8")
         except Exception:
-            pass
-    try:
-        svg = barcode.get("code128", codigo, writer=SVGWriter()).render(opciones)
-        return svg.decode("utf-8")
-    except Exception:
-        return None
+            svg = None
+    if svg is None:
+        try:
+            svg = barcode.get("code128", codigo, writer=SVGWriter()).render(opciones).decode("utf-8")
+        except Exception:
+            return None
+
+    if texto_etiqueta:
+        svg = _svg_texto_alineado(svg, codigo, alto)
+    return svg
 

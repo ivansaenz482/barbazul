@@ -55,12 +55,17 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            gap: .25mm;
             padding: .2mm 0;
         }
         .barras { width: 100%; display: flex; justify-content: center; align-items: center; min-height: 0; }
-        .barras svg { width: 100%; height: auto; max-height: {{ '8mm' if compacto else '15mm' }}; display: block; }
-        .codigo {
+        /* El SVG ya incluye los numeros justo debajo de las barras, alineados a su ancho */
+        .barras svg {
+            width: auto;
+            height: {{ '11.5mm' if compacto else '18mm' }};
+            max-width: 100%;
+            display: block;
+        }
+        .barras .codigo {
             font-family: "Courier New", Courier, monospace;
             font-size: {{ '6pt' if compacto else '8pt' }};
             font-weight: 700;
@@ -69,8 +74,6 @@
             text-align: center;
             color: #000;
             white-space: nowrap;
-            max-width: 100%;
-            overflow: hidden;
         }
         .pie {
             width: 100%;
@@ -129,9 +132,10 @@
                 <div class="barras">
                     {% if item.svg %}
                         {{ item.svg | safe }}
+                    {% else %}
+                        <span class="codigo">{{ item.codigo }}</span>
                     {% endif %}
                 </div>
-                <div class="codigo">{{ item.codigo }}</div>
             </div>
             {% if mostrar_precio and item.precio > 0 %}
             <div class="pie">

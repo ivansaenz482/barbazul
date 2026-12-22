@@ -294,7 +294,10 @@ def caja_etiquetas_imprimir():
             "qty": qty,
             "codigo": codigo,
             "precio": precio_de(product, lista),
-            "svg": generar_barcode_svg(codigo, incluir_texto=False, alto=alto_barras),
+            "svg": generar_barcode_svg(
+                codigo, incluir_texto=False, alto=alto_barras,
+                texto_etiqueta=True, quiet_zone=0.9,
+            ),
         })
     return render_template(
         "etiquetas_print.html", items=items, tamano=tamano,
