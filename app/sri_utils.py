@@ -111,6 +111,26 @@ def generar_xml_factura(sale, config, secuencial):
 
     forma_pago = "01" if sale.payment_type != "credito" else "19"
 
+    # Solo se agregan campos adicionales con valor: el SRI rechaza
+    # <campoAdicional> vacios (minLength 1). Si no hay ninguno, se omite
+    # por completo la seccion infoAdicional.
+    campos_adicionales = []
+    if sale.customer:
+        if sale.customer.email:
+            campos_adicionales.append(("Email", sale.customer.email))
+        if sale.customer.phone:
+            campos_adicionales.append(("Telefono", sale.customer.phone))
+    info_adicional = ""
+    if campos_adicionales:
+        info_adicional = (
+            "  <infoAdicional>\n"
+            + "".join(
+                f"    <campoAdicional nombre=\"{_e(nombre)}\">{_e(valor)}</campoAdicional>\n"
+                for nombre, valor in campos_adicionales
+            )
+            + "  </infoAdicional>\n"
+        )
+
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<factura id="comprobante" version="1.1.0">\n'
@@ -157,11 +177,8 @@ def generar_xml_factura(sale, config, secuencial):
         "  <detalles>\n"
         + "\n".join(lineas) + "\n"
         "  </detalles>\n"
-        "  <infoAdicional>\n"
-        f"    <campoAdicional nombre=\"Email\">{_e(sale.customer.email) if sale.customer and sale.customer.email else ''}</campoAdicional>\n"
-        f"    <campoAdicional nombre=\"Telefono\">{_e(sale.customer.phone) if sale.customer and sale.customer.phone else ''}</campoAdicional>\n"
-        "  </infoAdicional>\n"
-        "</factura>\n"
+        + info_adicional
+        + "</factura>\n"
     )
     return clave, xml
 
