@@ -468,6 +468,31 @@ def sale_edit(sale_id):
         sale.total_amount = total_amount
         sale.total_cost = total_cost
 
+        # Si el nuevo total es menor que lo ya cobrado, recortar los pagos
+        # (empezando por el mas reciente) para no dejar sobrepagos ni descuadrar
+        # caja/reportes. Si el nuevo total es mayor, se mantienen y queda saldo.
+        if sale.liquidada:
+            monto_total = redondear(sale.total_amount)
+            pagado = redondear(sale.pagado_total())
+            exceso = redondear(pagado - monto_total)
+            if exceso > 0:
+                pagos = sorted(
+                    list(sale.payments),
+                    key=lambda p: (p.payment_date or datetime.min, p.payment_id or 0),
+                    reverse=True,
+                )
+                for pago in pagos:
+                    if exceso <= 0:
+                        break
+                    disponible = redondear(pago.amount)
+                    recorte = min(disponible, exceso)
+                    restante = redondear(disponible - recorte)
+                    exceso = redondear(exceso - recorte)
+                    if restante <= 0:
+                        db.session.delete(pago)
+                    else:
+                        pago.amount = como_float(restante)
+
         # Recalcular estado de pago según los pagos ya registrados
         if sale.liquidada:
             if sale.payment_type == "credito":

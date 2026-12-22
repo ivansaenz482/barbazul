@@ -148,7 +148,7 @@ def caja_api_producto():
     # Busqueda exacta: codigo de barras, luego SKU, luego id numerico
     producto = Product.query.filter_by(active=True, barcode=q).first()
     if not producto:
-        producto = Product.query.filter(db.func.lower(Product.sku) == q.lower()).first()
+        producto = Product.query.filter(Product.active.is_(True), db.func.lower(Product.sku) == q.lower()).first()
     if not producto and q.isdigit():
         producto = Product.query.filter_by(active=True, product_id=int(q)).first()
 
