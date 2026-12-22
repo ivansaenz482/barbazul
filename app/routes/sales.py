@@ -2,9 +2,9 @@ from datetime import datetime, timedelta
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required, current_user
 from app.extensions import db
-from app.models import Product, Customer, Sale, SaleDetail, Payment, InventoryMovement, Seller
+from app.models import Product, Customer, Sale, SaleDetail, Payment, InventoryMovement, Seller, SriConfig
 from app.audit import registrar
-from app.utils import role_required, perm_required
+from app.utils import role_required, perm_required, datos_empresa_desde_sri
 from app.dinero import redondear, parsear_monto, como_float
 from app.impuestos import iva_porcentaje_actual
 
@@ -376,7 +376,11 @@ def sale_new():
 @perm_required("can_view_ventas")
 def sale_detail(sale_id):
     sale = Sale.query.get_or_404(sale_id)
-    return render_template("sale_detail.html", sale=sale)
+    cfg = sale.sri_emisor or SriConfig.actual()
+    contexto = {"sale": sale}
+    if cfg:
+        contexto["empresa"] = datos_empresa_desde_sri(cfg)
+    return render_template("sale_detail.html", **contexto)
 
 
 def _revertir_stock_venta(sale):

@@ -4,10 +4,10 @@ from flask_login import login_required, current_user
 from sqlalchemy import func
 from app.extensions import db
 from app.models import (Product, Customer, Sale, SaleDetail, Branch, Payment, Seller, Employee,
-                        MechanicPayment, Category)
+                        MechanicPayment, Category, SriConfig)
 from app.dinero import redondear, parsear_monto, como_float
 from app.routes.sales import _validar_line_items, _ejecutar_entrega, _permite_venta_sin_stock, _avisar_stock_bajo
-from app.utils import generar_barcode_svg, role_required, perm_required
+from app.utils import generar_barcode_svg, role_required, perm_required, datos_empresa_desde_sri
 from app.etiquetas import TAMANOS, TAMANO_DEFAULT, obtener_tamano, codigo_de, precio_de
 from app.impuestos import iva_porcentaje_actual
 
@@ -216,6 +216,7 @@ def caja_index():
     return render_template("caja_index.html",
                            productos_iniciales=productos_iniciales, total_productos=total_productos,
                            categorias_caja=categorias_caja, clientes=clientes,
+                           emisores=SriConfig.activos(),
                            ventas_hoy=ventas_hoy, total_hoy=total_hoy,
                            ultima_venta_id=ultima_venta_id, bodega=_bodega_caja(),
                            iva_pct=iva_porcentaje_actual(), frecuentes=frecuentes,
@@ -234,7 +235,11 @@ def caja_index():
 def caja_recibo(sale_id):
     """Recibo de la venta de caja, listo para imprimir."""
     sale = Sale.query.get_or_404(sale_id)
-    return render_template("caja_recibo.html", sale=sale)
+    cfg = sale.sri_emisor or SriConfig.actual()
+    contexto = {"sale": sale}
+    if cfg:
+        contexto["empresa"] = datos_empresa_desde_sri(cfg)
+    return render_template("caja_recibo.html", **contexto)
 
 
 @caja_bp.route("/api/productos")
@@ -346,6 +351,15 @@ def caja_registrar():
     if document_type not in TIPO_DOCUMENTOS:
         document_type = "nota_venta_autorizada"
 
+    # Emisor/RUC con el que se emite la factura (multi-RUC)
+    emisor = None
+    if document_type == "factura":
+        emisor_raw = (request.form.get("emisor_id") or "").strip()
+        if emisor_raw.isdigit():
+            emisor = SriConfig.query.filter_by(id=int(emisor_raw), activo=True).first()
+        if not emisor:
+            emisor = SriConfig.actual()
+
     marcar_pagada = request.form.get("marcar_pagada") == "on"
     payment_method = request.form.get("payment_method", "efectivo")
     receipt_number = request.form.get("receipt_number", "").strip() or None
@@ -374,6 +388,7 @@ def caja_registrar():
         vendedor_id=vendedor.seller_id if vendedor else None,
         mecanico_id=mecanico.employee_id if mecanico else None,
         mecanico_pago=mec_pago,
+        sri_emisor_id=emisor.id if emisor else None,
         bodega=_bodega_caja(),
         payment_type=payment_type,
         document_type=document_type,

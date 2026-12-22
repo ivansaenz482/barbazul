@@ -7,6 +7,12 @@ class SriConfig(db.Model):
     __tablename__ = "sri_config"
 
     id = db.Column(db.Integer, primary_key=True)
+    # Nombre corto del perfil/emisor (ej. "Irma", "Santiago") para elegirlo en Caja
+    alias = db.Column(db.String(80))
+    activo = db.Column(db.Boolean, default=True)
+    es_predeterminado = db.Column(db.Boolean, default=False)
+    # Siguiente numero de factura (secuencial SRI) para este emisor
+    secuencial_sri = db.Column(db.Integer, default=1)
     ruc = db.Column(db.String(13))
     razon_social = db.Column(db.String(200))
     nombre_comercial = db.Column(db.String(200))
@@ -27,14 +33,43 @@ class SriConfig(db.Model):
 
     @classmethod
     def actual(cls):
-        return cls.query.first()
+        """Emisor predeterminado activo (o el primero activo/existente)."""
+        return (
+            cls.query.filter_by(activo=True, es_predeterminado=True).order_by(cls.id).first()
+            or cls.query.filter_by(activo=True).order_by(cls.id).first()
+            or cls.query.order_by(cls.id).first()
+        )
+
+    @classmethod
+    def activos(cls):
+        """Emisores disponibles para facturar (predeterminado primero)."""
+        return cls.query.filter_by(activo=True).order_by(
+            cls.es_predeterminado.desc(), cls.id).all()
+
+    @classmethod
+    def por_id(cls, emisor_id):
+        try:
+            return cls.query.get(int(emisor_id)) if emisor_id else None
+        except (TypeError, ValueError):
+            return None
+
+    def etiqueta(self):
+        nombre = self.alias or self.nombre_comercial or self.razon_social or "Emisor"
+        partes = [nombre]
+        if self.ruc:
+            partes.append(f"RUC {self.ruc}")
+        if self.establecimiento and self.punto_emision:
+            partes.append(f"{self.establecimiento}-{self.punto_emision}")
+        if self.ambiente == "1":
+            partes.append("Pruebas")
+        return " · ".join(partes)
 
     def ambiente_label(self):
         return {"1": "Pruebas", "2": "Producción"}.get(self.ambiente, "Pruebas")
 
     def completo(self):
         """True si esta listo para emitir (faltan datos o certificado si no)."""
-        return bool(self.ruc and self.razon_social and self.cert_path)
+        return bool(self.activo and self.ruc and self.razon_social and self.cert_path)
 
 
 class Retencion(db.Model):

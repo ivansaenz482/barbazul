@@ -467,6 +467,22 @@
                     </div>
                 </div>
 
+                <div id="emisor-field" class="mt-2 d-none">
+                    {% if emisores %}
+                    <label class="form-label small mb-1">RUC para facturar *</label>
+                    <select name="emisor_id" id="emisor-select" class="form-select form-select-sm">
+                        {% for e in emisores %}
+                        <option value="{{ e.id }}">{{ e.alias or e.nombre_comercial or e.razon_social }} — RUC {{ e.ruc }} · {{ e.establecimiento }}-{{ e.punto_emision }}{% if e.ambiente == '1' %} · Pruebas{% endif %}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">Elige con qué RUC se emitirá la factura.</div>
+                    {% else %}
+                    <div class="alert alert-warning py-1 px-2 small mb-0">
+                        No hay RUC configurado. <a href="{{ url_for('sri.sri_config') }}">Configurar SRI</a>
+                    </div>
+                    {% endif %}
+                </div>
+
                 <div class="mt-2">
                     <label class="form-label small mb-1">Forma de pago</label>
                     <div class="metodos" id="metodos">
@@ -583,7 +599,10 @@
                                         {% if (s.mecanico_pago or 0) > 0 %}<div class="small text-muted">Aporte: ${{ "%.2f"|format(s.mecanico_pago) }}</div>{% endif %}
                                     {% else %}—{% endif %}
                                 </td>
-                                <td>{{ s.document_type_label() }}</td>
+                                <td>
+                                    {{ s.document_type_label() }}
+                                    {% if s.sri_emisor %}<div class="small text-muted">{{ s.sri_emisor.alias or s.sri_emisor.razon_social }} · RUC {{ s.sri_emisor.ruc }}</div>{% endif %}
+                                </td>
                                 <td class="text-end fw-bold">${{ "%.2f"|format(s.total_amount) }}</td>
                                 <td>
                                     {% if s.status == 'pagado' %}<span class="badge bg-success">Cancelada</span>
@@ -1146,6 +1165,16 @@ function actualizarDesglose(total) {
     if ($('iva-label')) $('iva-label').textContent = money(iva);
 }
 
+function actualizarEmisor() {
+    const select = document.querySelector('select[name="document_type"]');
+    const field = $('emisor-field');
+    if (!select || !field) return;
+    const esFactura = select.value === 'factura';
+    field.classList.toggle('d-none', !esFactura);
+    const em = $('emisor-select');
+    if (em) em.required = esFactura;
+}
+
 function irACobrar() {
     if (!CART.length) { avisar('Agrega al menos un producto.', true); enfocarBuscador(); return; }
     if (window.innerWidth < 1200) {
@@ -1331,7 +1360,10 @@ $('lista-precios').addEventListener('change', function () {
 
 const documentoSelect = document.querySelector('select[name="document_type"]');
 if (documentoSelect) {
-    documentoSelect.addEventListener('change', function () { actualizarDesglose(totalCarrito()); });
+    documentoSelect.addEventListener('change', function () {
+        actualizarDesglose(totalCarrito());
+        actualizarEmisor();
+    });
 }
 
 /* ---------------- Atajos ---------------- */
@@ -1379,6 +1411,7 @@ pintarGrid();
 pintarFrecuentes();
 pintarCarrito();
 actualizarMecanico();
+actualizarEmisor();
 enfocarBuscador();
 </script>
 

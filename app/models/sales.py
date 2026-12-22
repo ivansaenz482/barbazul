@@ -32,6 +32,9 @@ class Sale(db.Model):
     dispatch_id = db.Column(db.Integer, db.ForeignKey("dispatch_guides.dispatch_id"))
     sri_status = db.Column(db.Enum("pendiente", "autorizada", "rechazada"), default="pendiente")
     sri_clave_acceso = db.Column(db.String(80))
+    # Emisor/RUC con el que se emitio esta factura (multi-RUC) y su secuencial SRI
+    sri_emisor_id = db.Column(db.Integer, db.ForeignKey("sri_config.id"))
+    sri_secuencial = db.Column(db.Integer)
     # Ultimo XML generado/enviado (firmado). Se reutiliza tal cual para no
     # cambiar la clave de acceso de un comprobante ya autorizado o enviado.
     sri_xml = db.Column(db.Text)
@@ -42,6 +45,7 @@ class Sale(db.Model):
     seller = db.relationship("User", foreign_keys=[user_id], backref="sales")
     vendedor = db.relationship("Seller", foreign_keys=[vendedor_id], backref="sales")
     mecanico = db.relationship("Employee", foreign_keys=[mecanico_id])
+    sri_emisor = db.relationship("SriConfig", foreign_keys=[sri_emisor_id])
     liquidator = db.relationship("User", foreign_keys=[liquidated_by])
     details = db.relationship("SaleDetail", backref="sale", cascade="all, delete-orphan")
     payments = db.relationship("Payment", backref="sale", cascade="all, delete-orphan")

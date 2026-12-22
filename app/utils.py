@@ -55,6 +55,24 @@ def resolver_ruta_upload(ruta_guardada, carpeta_actual):
     return None
 
 
+def datos_empresa_desde_sri(cfg, base=None):
+    """Arma el diccionario de la empresa emisora para plantillas (recibo/detalle)."""
+    datos = dict(base or {})
+    if not cfg:
+        return datos
+    datos.update({
+        "nombre": cfg.razon_social or datos.get("nombre", ""),
+        "ruc": cfg.ruc or datos.get("ruc", ""),
+        "direccion": cfg.direccion_matriz or datos.get("direccion", ""),
+        "telefono": cfg.telefono or datos.get("telefono", ""),
+        "email": cfg.email or datos.get("email", ""),
+        "nombre_comercial": cfg.nombre_comercial or datos.get("nombre_comercial", ""),
+        "establecimiento": cfg.establecimiento or datos.get("establecimiento", "001"),
+        "punto_emision": cfg.punto_emision or datos.get("punto_emision", "001"),
+    })
+    return datos
+
+
 def role_required(*allowed_roles):
     """
     Uso:

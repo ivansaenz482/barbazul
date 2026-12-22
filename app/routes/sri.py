@@ -46,13 +46,17 @@ def _validar_certificado_p12(datos, password):
 @login_required
 @role_required("administrador")
 def sri_config():
-    cfg = SriConfig.actual()
+    emisores = SriConfig.query.order_by(SriConfig.es_predeterminado.desc(), SriConfig.id).all()
 
     if request.method == "POST":
-        if not cfg:
-            cfg = SriConfig()
+        emisor_id = (request.form.get("emisor_id") or "").strip()
+        cfg = SriConfig.query.get(int(emisor_id)) if emisor_id.isdigit() else None
+        es_nuevo = cfg is None
+        if es_nuevo:
+            cfg = SriConfig(activo=True, es_predeterminado=(len(emisores) == 0), secuencial_sri=1)
             db.session.add(cfg)
 
+        cfg.alias = request.form.get("alias", "").strip()[:80] or None
         cfg.ruc = request.form.get("ruc", "").strip() or None
         cfg.razon_social = request.form.get("razon_social", "").strip() or None
         cfg.nombre_comercial = request.form.get("nombre_comercial", "").strip() or None
@@ -69,6 +73,19 @@ def sri_config():
         except (TypeError, ValueError):
             cfg.iva_porcentaje = 15
         cfg.ambiente = request.form.get("ambiente", "1") if request.form.get("ambiente") in ("1", "2") else "1"
+        sec_txt = (request.form.get("secuencial_sri") or "").strip()
+        if sec_txt:
+            try:
+                cfg.secuencial_sri = max(1, int(sec_txt))
+            except ValueError:
+                pass
+        elif es_nuevo:
+            cfg.secuencial_sri = 1
+        if not cfg.alias:
+            cfg.alias = (cfg.nombre_comercial or cfg.razon_social or "Emisor")[:80]
+        cfg.activo = True
+        if es_nuevo and not any(e.es_predeterminado for e in emisores):
+            cfg.es_predeterminado = True
 
         # Certificado .p12 / .pfx: se valida la contraseña y la vigencia ANTES de guardar.
         pwd = request.form.get("cert_password", "").strip()
@@ -148,11 +165,51 @@ def sri_config():
                 )
 
         db.session.commit()
-        flash("Configuración del SRI guardada.", "success")
-        return redirect(url_for("sri.sri_config"))
+        flash(f"Configuración SRI guardada para {cfg.alias or cfg.ruc}.", "success")
+        return redirect(url_for("sri.sri_config", emisor_id=cfg.id))
 
+    if request.args.get("nuevo") == "1":
+        cfg = None
+    else:
+        emisor_id = (request.args.get("emisor_id") or "").strip()
+        cfg = SriConfig.query.get(int(emisor_id)) if emisor_id.isdigit() else SriConfig.actual()
     cert_archivo_ok = bool(cfg and cfg.cert_path and os.path.isfile(cfg.cert_path))
-    return render_template("sri_config.html", cfg=cfg, cert_archivo_ok=cert_archivo_ok)
+    return render_template("sri_config.html", cfg=cfg, emisores=emisores,
+                           cert_archivo_ok=cert_archivo_ok, es_nuevo=(cfg is None))
+
+
+@sri_bp.route("/config/<int:emisor_id>/predeterminar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def sri_config_predeterminar(emisor_id):
+    cfg = SriConfig.query.get_or_404(emisor_id)
+    for e in SriConfig.query.all():
+        e.es_predeterminado = (e.id == cfg.id)
+        if e.id == cfg.id:
+            e.activo = True
+    db.session.commit()
+    flash(f"Emisor «{cfg.alias or cfg.razon_social or cfg.ruc}» marcado como predeterminado.", "success")
+    return redirect(url_for("sri.sri_config", emisor_id=cfg.id))
+
+
+def _config_para_venta(sale):
+    """Emisor con el que se emitio la venta (o el predeterminado si no tiene)."""
+    if sale is not None and getattr(sale, "sri_emisor_id", None):
+        cfg = SriConfig.query.get(sale.sri_emisor_id)
+        if cfg:
+            return cfg
+    return SriConfig.actual()
+
+
+def _secuencial_desde_clave(clave):
+    """Extrae el secuencial (posiciones 31-39) de una clave de acceso SRI."""
+    try:
+        texto = str(clave or "")
+        if len(texto) >= 39:
+            return int(texto[30:39])
+    except (TypeError, ValueError):
+        pass
+    return None
 
 
 # =====================================================================
@@ -212,7 +269,24 @@ def _factura_xml_guardado(sale, cfg, regenerar=False):
     clave_existente = None
     if sale.sri_status == "autorizada" and sale.sri_clave_acceso:
         clave_existente = sale.sri_clave_acceso
-    clave, xml = generar_xml_factura(sale, cfg, secuencial=sale.sale_id, clave=clave_existente)
+
+    # Secuencial propio del emisor (independiente del sale_id)
+    secuencial = sale.sri_secuencial
+    if not secuencial and clave_existente:
+        secuencial = _secuencial_desde_clave(clave_existente)
+    if not secuencial:
+        try:
+            siguiente = int(cfg.secuencial_sri or 1)
+        except (TypeError, ValueError):
+            siguiente = 1
+        if siguiente < 1:
+            siguiente = 1
+        secuencial = siguiente
+        cfg.secuencial_sri = siguiente + 1
+    sale.sri_secuencial = int(secuencial)
+    if not sale.sri_emisor_id and cfg.id:
+        sale.sri_emisor_id = cfg.id
+    clave, xml = generar_xml_factura(sale, cfg, secuencial=int(secuencial), clave=clave_existente)
     sale.sri_clave_acceso = clave
 
     error = None
@@ -297,7 +371,7 @@ def factura_xml(sale_id):
         flash("Solo las facturas generan XML del SRI.", "danger")
         return redirect(url_for("sri.facturas_sri"))
 
-    cfg = SriConfig.actual()
+    cfg = _config_para_venta(sale)
     if not cfg or not cfg.ruc or not cfg.razon_social:
         flash("Primero configura los datos del SRI (RUC y razón social) en SRI → Configuración.", "danger")
         return redirect(url_for("sri.sri_config"))
@@ -356,6 +430,7 @@ def factura_revertir(sale_id):
     sale.sri_status = "pendiente"
     sale.sri_clave_acceso = None
     sale.sri_xml = None
+    sale.sri_secuencial = None
     sale.sri_autorizado_at = None
     sale.sri_autorizado_by = None
     db.session.commit()
@@ -373,7 +448,7 @@ def factura_enviar(sale_id):
         flash("Solo las facturas se envían al SRI.", "danger")
         return redirect(url_for("sri.facturas_sri"))
 
-    cfg = SriConfig.actual()
+    cfg = _config_para_venta(sale)
     if not cfg or not cfg.ruc or not cfg.razon_social:
         flash("Configura primero los datos del emisor en SRI → Configuración.", "danger")
         return redirect(url_for("sri.sri_config"))
@@ -422,10 +497,13 @@ def factura_enviar(sale_id):
 def factura_ride(sale_id):
     """RIDE imprimible de la factura (con clave de acceso y código de barras)."""
     sale = Sale.query.get_or_404(sale_id)
-    cfg = SriConfig.actual()
+    cfg = _config_para_venta(sale)
     iva = int(cfg.iva_porcentaje) if cfg and cfg.iva_porcentaje else 15
     base = round(float(sale.total_amount or 0) / (1 + iva / 100.0), 2)
+    secuencial = (sale.sri_secuencial or _secuencial_desde_clave(sale.sri_clave_acceso)
+                  or sale.sale_id)
     return render_template("sri_ride.html", sale=sale, cfg=cfg, iva=iva,
+                           secuencial=secuencial,
                            base=base, valor_iva=round(float(sale.total_amount or 0) - base, 2))
 
 
@@ -898,7 +976,7 @@ def nota_credito_ride(nc_id):
 @role_required("administrador")
 def nota_credito_xml(nc_id):
     nc = NotaCredito.query.get_or_404(nc_id)
-    cfg = SriConfig.actual()
+    cfg = _config_para_venta(nc.sale)
     if not cfg or not cfg.ruc or not cfg.razon_social:
         flash("Configura primero los datos del SRI.", "danger")
         return redirect(url_for("sri.sri_config"))

@@ -148,6 +148,9 @@
                     {% if sale.vendedor %}<p class="mb-1">Vendedor: <strong>{{ sale.vendedor.name }}</strong></p>{% endif %}
                     {% if sale.mecanico %}<p class="mb-1">Mecánico: <strong>{{ sale.mecanico.name }}</strong></p>{% endif %}
                     {% if sale.mecanico and (sale.mecanico_pago or 0) > 0 %}<p class="mb-1 no-print">Aporte / pago mecánico: <strong>${{ "%.2f"|format(sale.mecanico_pago) }}</strong></p>{% endif %}
+                    {% if sale.document_type == 'factura' and sale.sri_emisor %}
+                    <p class="mb-1">Emisor: <strong>{{ sale.sri_emisor.razon_social }}</strong> · RUC {{ sale.sri_emisor.ruc }} ({{ sale.sri_emisor.establecimiento }}-{{ sale.sri_emisor.punto_emision }})</p>
+                    {% endif %}
                     {% if sale.desglosa_iva() %}
                     <p class="mb-1">Subtotal: <strong>${{ "%.2f"|format(sale.subtotal_sin_iva()) }}</strong></p>
                     <p class="mb-1">IVA ({{ "%.0f"|format(sale.iva_pct()) }} %): <strong>${{ "%.2f"|format(sale.iva_monto()) }}</strong></p>

@@ -36,7 +36,7 @@
             <div class="col-md-5">
                 <table class="table table-sm table-bordered mb-0">
                     <tr><th>Fecha emisión</th><td>{{ sale.sale_date.strftime("%d/%m/%Y %H:%M") }}</td></tr>
-                    <tr><th>N° Factura</th><td>{{ '%03d-%03d-%09d'|format(1, 1, sale.sale_id) if not cfg else (('%s-%s-%09d')|format(cfg.establecimiento, cfg.punto_emision, sale.sale_id)) }}</td></tr>
+                    <tr><th>N° Factura</th><td>{{ '%03d-%03d-%09d'|format(1, 1, sale.sale_id) if not cfg else (('%s-%s-%09d')|format(cfg.establecimiento, cfg.punto_emision, secuencial or sale.sale_id)) }}</td></tr>
                     <tr><th>Ambiente</th><td>{{ cfg.ambiente_label() if cfg else "—" }}</td></tr>
                     <tr><th>Estado SRI</th><td>{{ sale.sri_status_label() }}</td></tr>
                 </table>

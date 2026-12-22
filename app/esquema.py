@@ -68,6 +68,20 @@ COLUMNAS_SRI_XML = {
     "retenciones": [("sri_xml", "LONGTEXT NULL")],
 }
 
+# Multi-emisor SRI: varios RUC/certificados y secuencial por emisor
+COLUMNAS_SRI_MULTI = {
+    "sri_config": [
+        ("alias", "VARCHAR(80) NULL"),
+        ("activo", "TINYINT(1) NULL DEFAULT 1"),
+        ("es_predeterminado", "TINYINT(1) NULL DEFAULT 0"),
+        ("secuencial_sri", "INT NULL DEFAULT 1"),
+    ],
+    "sales": [
+        ("sri_emisor_id", "INT NULL"),
+        ("sri_secuencial", "INT NULL"),
+    ],
+}
+
 
 def _columnas_existentes(tabla):
     try:
@@ -151,6 +165,46 @@ def asegurar_columnas_ventas(log=print):
 def asegurar_columnas_xml_sri(log=print):
     """Agrega las columnas que guardan el XML del SRI en facturas, notas y retenciones."""
     return _agregar_columnas(COLUMNAS_SRI_XML, log)
+
+
+def asegurar_columnas_sri_multi(log=print):
+    """Agrega columnas multi-emisor y deja un emisor predeterminado valido."""
+    agregadas = _agregar_columnas(COLUMNAS_SRI_MULTI, log)
+    try:
+        from app.models import SriConfig
+        emisores = SriConfig.query.order_by(SriConfig.id).all()
+        if emisores:
+            for e in emisores:
+                if e.activo is None:
+                    e.activo = True
+                if not e.alias:
+                    e.alias = (e.nombre_comercial or e.razon_social or f"Emisor {e.id}")[:80]
+                if not e.secuencial_sri or e.secuencial_sri < 1:
+                    e.secuencial_sri = 1
+            if not any(e.es_predeterminado for e in emisores):
+                emisores[0].es_predeterminado = True
+            # Evitar que el siguiente secuencial choque con una factura ya autorizada
+            # (solo al agregar las columnas por primera vez; despues cada emisor
+            # maneja su propio secuencial configurado).
+            if agregadas:
+                max_seq = 0
+                for (clave,) in db.session.execute(text(
+                        "SELECT sri_clave_acceso FROM sales WHERE sri_clave_acceso IS NOT NULL")).fetchall():
+                    clave_txt = str(clave or "")
+                    if len(clave_txt) >= 39:
+                        try:
+                            max_seq = max(max_seq, int(clave_txt[30:39]))
+                        except ValueError:
+                            pass
+                if max_seq > 0:
+                    for e in emisores:
+                        if (e.secuencial_sri or 1) <= max_seq:
+                            e.secuencial_sri = max_seq + 1
+            db.session.commit()
+    except Exception as error:  # noqa: BLE001
+        db.session.rollback()
+        log(f"  ! multi-emisor SRI, valores por defecto: {error}")
+    return agregadas
 
 
 def asegurar_columnas_apariencia(log=print):
@@ -241,6 +295,7 @@ def aplicar_ajustes_al_arrancar(app):
             agregadas += asegurar_columnas_ventas(log=log)
             agregadas += asegurar_columnas_apariencia(log=log)
             agregadas += asegurar_columnas_xml_sri(log=log)
+            agregadas += asegurar_columnas_sri_multi(log=log)
             agregadas += asegurar_columnas_licencia(log=log)
             if agregadas:
                 app.logger.warning("Esquema: %s columna(s) agregadas", agregadas)
