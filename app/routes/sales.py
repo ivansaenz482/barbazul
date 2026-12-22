@@ -492,6 +492,7 @@ def sale_edit(sale_id):
                         db.session.delete(pago)
                     else:
                         pago.amount = como_float(restante)
+                db.session.flush()
 
         # Recalcular estado de pago según los pagos ya registrados
         if sale.liquidada:
