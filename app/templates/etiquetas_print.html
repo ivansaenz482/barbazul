@@ -18,11 +18,11 @@
             width: var(--w);
             height: var(--h);
             box-sizing: border-box;
-            padding: {{ '1.1mm 1.4mm' if compacto else '1.6mm 2mm' }};
+            padding: {{ '1.0mm 1.4mm 1.0mm' if compacto else '1.5mm 2mm 1.5mm' }};
             display: flex;
             flex-direction: column;
             align-items: center;
-            justify-content: space-between;
+            justify-content: flex-start;
             overflow: hidden;
             background: #fff;
             page-break-after: always;
@@ -30,25 +30,57 @@
         }
         .etiqueta:last-child { page-break-after: auto; break-after: auto; }
         .nombre {
-            font-size: {{ '7pt' if compacto else '9pt' }};
-            font-weight: 700;
+            font-size: {{ '7.2pt' if compacto else '9.5pt' }};
+            font-weight: 800;
             text-align: center;
-            line-height: 1.08;
+            line-height: 1.05;
             width: 100%;
-            max-height: 2.3em;
+            max-height: 2.15em;
+            overflow: hidden;
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+            letter-spacing: .1px;
+            color: #000;
+        }
+        .nombre.nombre-medio { font-size: {{ '6.4pt' if compacto else '8.2pt' }}; }
+        .nombre.nombre-largo { font-size: {{ '5.8pt' if compacto else '7.2pt' }}; }
+        .barras-wrap {
+            width: 100%;
+            flex: 1 1 auto;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: .25mm;
+            padding: .2mm 0;
+        }
+        .barras { width: 100%; display: flex; justify-content: center; align-items: center; min-height: 0; }
+        .barras svg { width: 100%; height: auto; max-height: {{ '8mm' if compacto else '15mm' }}; display: block; }
+        .codigo {
+            font-family: "Courier New", Courier, monospace;
+            font-size: {{ '6pt' if compacto else '8pt' }};
+            font-weight: 700;
+            letter-spacing: .5px;
+            line-height: 1;
+            text-align: center;
+            color: #000;
+            white-space: nowrap;
+            max-width: 100%;
             overflow: hidden;
         }
-        .barras { width: 100%; display: flex; justify-content: center; align-items: center; }
-        .barras svg { width: 100%; height: auto; max-height: {{ '10mm' if compacto else '16mm' }}; }
         .pie {
             width: 100%;
             display: flex;
             align-items: flex-end;
-            justify-content: space-between;
+            justify-content: flex-end;
             gap: 1mm;
+            min-height: {{ '3.3mm' if compacto else '4.8mm' }};
         }
-        .codigo { font-size: {{ '6pt' if compacto else '7.5pt' }}; letter-spacing: .4px; color: #111; }
-        .precio { font-size: {{ '10pt' if compacto else '13pt' }}; font-weight: 800; white-space: nowrap; }
+        .precio { font-size: {{ '10pt' if compacto else '13pt' }}; font-weight: 800; white-space: nowrap; line-height: 1; }
         .acciones {
             position: sticky; top: 0; z-index: 10;
             display: flex; align-items: center; gap: .6rem;
@@ -90,21 +122,22 @@
 {% if items %}
     {% for item in items %}
         {% for _ in range(item.qty) %}
+        {% set nombre = item.product.name or '' %}
         <div class="etiqueta">
-            <div class="nombre">{{ item.product.name }}</div>
-            <div class="barras">
-                {% if item.svg %}
-                    {{ item.svg | safe }}
-                {% else %}
-                    <span class="codigo">{{ item.codigo }}</span>
-                {% endif %}
+            <div class="nombre{% if nombre|length > 44 %} nombre-largo{% elif nombre|length > 26 %} nombre-medio{% endif %}">{{ nombre }}</div>
+            <div class="barras-wrap">
+                <div class="barras">
+                    {% if item.svg %}
+                        {{ item.svg | safe }}
+                    {% endif %}
+                </div>
+                <div class="codigo">{{ item.codigo }}</div>
             </div>
+            {% if mostrar_precio and item.precio > 0 %}
             <div class="pie">
-                <span class="codigo">{{ item.codigo }}</span>
-                {% if mostrar_precio and item.precio > 0 %}
                 <span class="precio">${{ "%.2f"|format(item.precio) }}</span>
-                {% endif %}
             </div>
+            {% endif %}
         </div>
         {% endfor %}
     {% endfor %}

@@ -271,7 +271,7 @@ def caja_etiquetas_imprimir():
     tamano = obtener_tamano(request.args.get("size"))
     mostrar_precio = request.args.get("precio", "1") != "0"
     lista = request.args.get("lista", "contado")
-    alto_barras = 9 if tamano["alto"] <= 25 else 12
+    alto_barras = 8 if tamano["alto"] <= 25 else 12
 
     items = []
     for item in request.args.get("items", "").split(","):
