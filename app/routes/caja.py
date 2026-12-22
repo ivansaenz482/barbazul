@@ -1,6 +1,7 @@
 from datetime import datetime, date, time, timedelta
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, Response, abort
 from flask_login import login_required, current_user
+from sqlalchemy import func
 from app.extensions import db
 from app.models import Product, Customer, Sale, SaleDetail, Branch
 from app.routes.sales import _validar_line_items, _ejecutar_entrega, _permite_venta_sin_stock, _avisar_stock_bajo
@@ -102,10 +103,29 @@ def caja_index():
     total_hoy = sum(float(s.total_amount or 0) for s in ventas_hoy)
     productos_data = [_info_producto(p) for p in productos]
     ultima_venta_id = request.args.get("imprimir", type=int)
+
+    # Productos mas vendidos de los ultimos 30 dias (accesos rapidos para el cajero)
+    frecuentes = []
+    try:
+        desde = datetime.now() - timedelta(days=30)
+        filas = (
+            db.session.query(SaleDetail.product_id, func.sum(SaleDetail.quantity).label("uds"))
+            .join(Sale, SaleDetail.sale_id == Sale.sale_id)
+            .filter(Sale.sale_date >= desde)
+            .group_by(SaleDetail.product_id)
+            .order_by(func.sum(SaleDetail.quantity).desc())
+            .limit(12).all()
+        )
+        por_id = {p["product_id"]: p for p in productos_data}
+        frecuentes = [por_id[pid] for pid, _uds in filas if pid in por_id][:8]
+    except Exception:
+        db.session.rollback()
+        frecuentes = []
+
     return render_template("caja_index.html", productos=productos_data, clientes=clientes,
                            ventas_hoy=ventas_hoy, total_hoy=total_hoy,
                            ultima_venta_id=ultima_venta_id, bodega=_bodega_caja(),
-                           iva_pct=iva_porcentaje_actual())
+                           iva_pct=iva_porcentaje_actual(), frecuentes=frecuentes)
 
 
 @caja_bp.route("/recibo/<int:sale_id>")
