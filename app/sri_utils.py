@@ -233,7 +233,8 @@ def firmar_xml(xml, config):
         digest = base64.b64encode(hashlib.sha1(canon_doc).digest()).decode("ascii")
 
         # 2) Construir SignedInfo (XMLDSig enveloped, RSA-SHA1, SHA1, C14N 1.0).
-        signature = etree.SubElement(root, f"{{{DS}}}Signature", nsmap={None: DS})
+        #    Se usa el prefijo ds: (estandar que validan signxml y el SRI).
+        signature = etree.SubElement(root, f"{{{DS}}}Signature", nsmap={"ds": DS})
         signed_info = etree.SubElement(signature, f"{{{DS}}}SignedInfo")
         etree.SubElement(signed_info, f"{{{DS}}}CanonicalizationMethod", Algorithm=C14N)
         etree.SubElement(signed_info, f"{{{DS}}}SignatureMethod", Algorithm=f"{DS}rsa-sha1")
