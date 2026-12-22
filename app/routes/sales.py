@@ -285,11 +285,25 @@ def sale_new():
             flash(error, "danger")
             return render_template("sale_form.html", customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega)
 
+        total_lineas = como_float(sum((redondear(unit_price * quantity) for _, quantity, unit_price in line_items),
+                                     redondear(0)))
+        mec_raw = request.form.get("mecanico_id")
+        mecanico = None
+        if mec_raw and str(mec_raw).isdigit():
+            mecanico = Employee.query.filter_by(employee_id=int(mec_raw), active=True, role="mecanico").first()
+        mec_pago = parsear_monto(request.form.get("mecanico_pago")) if (mecanico and request.form.get("mecanico_pago")) else 0
+        mec_pago = como_float(redondear(mec_pago or 0))
+        if not mecanico or mec_pago < 0:
+            mec_pago = 0.0
+        elif mec_pago > total_lineas:
+            mec_pago = total_lineas
+
         sale = Sale(
             customer_id=customer.customer_id,
             user_id=current_user.user_id,
             vendedor_id=int(vendedor_id) if vendedor_id else None,
-            mecanico_id=int(request.form.get("mecanico_id")) if request.form.get("mecanico_id") else None,
+            mecanico_id=mecanico.employee_id if mecanico else None,
+            mecanico_pago=mec_pago,
             bodega=bodega,
             payment_type=payment_type,
             document_type=document_type,
@@ -439,7 +453,10 @@ def sale_edit(sale_id):
         vendedor_id = request.form.get("vendedor_id") or None
         sale.vendedor_id = int(vendedor_id) if vendedor_id else None
         _mec = request.form.get("mecanico_id")
-        sale.mecanico_id = int(_mec) if _mec else None
+        mecanico_edit = None
+        if _mec and str(_mec).isdigit():
+            mecanico_edit = Employee.query.filter_by(employee_id=int(_mec), active=True, role="mecanico").first()
+        sale.mecanico_id = mecanico_edit.employee_id if mecanico_edit else None
 
         total_amount = 0
         total_cost = 0
@@ -467,6 +484,13 @@ def sale_edit(sale_id):
 
         sale.total_amount = total_amount
         sale.total_cost = total_cost
+        _mec_pago = parsear_monto(request.form.get("mecanico_pago")) if (mecanico_edit and request.form.get("mecanico_pago")) else 0
+        _mec_pago = como_float(redondear(_mec_pago or 0))
+        if not mecanico_edit or _mec_pago < 0:
+            _mec_pago = 0.0
+        elif _mec_pago > total_amount:
+            _mec_pago = total_amount
+        sale.mecanico_pago = _mec_pago
 
         # Si el nuevo total es menor que lo ya cobrado, recortar los pagos
         # (empezando por el mas reciente) para no dejar sobrepagos ni descuadrar

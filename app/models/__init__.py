@@ -1,4 +1,4 @@
-from app.models.core import Role, User, Supplier, Category, Product, Customer, Branch, BranchStock, CompanySetting, Seller, CommissionPayment, SalesGoal
+from app.models.core import Role, User, Supplier, Category, Product, Customer, Branch, BranchStock, CompanySetting, Seller, CommissionPayment, MechanicPayment, SalesGoal
 from app.models.sales import Sale, SaleDetail, Payment, InventoryMovement
 from app.models.purchases import (PurchaseInvoice, PurchaseInvoiceDetail, SupplierPayment,
                                   SupplierOrder, SupplierOrderDetail)
@@ -16,7 +16,7 @@ from app.models.cajas import CajaDia
 from app.models.conteo import ConteoInventario, ConteoDetalle
 
 __all__ = [
-    "Role", "User", "Supplier", "Category", "Product", "Customer", "Branch", "BranchStock", "CompanySetting", "Seller", "CommissionPayment", "SalesGoal",
+    "Role", "User", "Supplier", "Category", "Product", "Customer", "Branch", "BranchStock", "CompanySetting", "Seller", "CommissionPayment", "MechanicPayment", "SalesGoal",
     "Sale", "SaleDetail", "Payment", "InventoryMovement",
     "PurchaseInvoice", "PurchaseInvoiceDetail", "SupplierPayment",
     "SupplierOrder", "SupplierOrderDetail",

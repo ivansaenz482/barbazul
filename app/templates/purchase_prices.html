@@ -71,16 +71,22 @@
                             <td>
                                 <input type="number" step="0.01" min="0"
                                        name="price_credito_{{ p.product_id }}"
-                                       class="form-control form-control-sm text-end"
+                                       class="form-control form-control-sm text-end precio-extra"
+                                       data-costo="{{ '%.2f'|format(p.cost_price or 0) }}"
+                                       data-margen="margen_credito_{{ p.product_id }}"
                                        value="{{ '%.2f'|format(p.price_credito or 0) if (p.price_credito or 0) > 0 else '' }}"
                                        placeholder="Opcional" autocomplete="off">
+                                <div class="small mt-1 text-muted" id="margen_credito_{{ p.product_id }}"></div>
                             </td>
                             <td>
                                 <input type="number" step="0.01" min="0"
                                        name="price_mayorista_{{ p.product_id }}"
-                                       class="form-control form-control-sm text-end"
+                                       class="form-control form-control-sm text-end precio-extra"
+                                       data-costo="{{ '%.2f'|format(p.cost_price or 0) }}"
+                                       data-margen="margen_mayorista_{{ p.product_id }}"
                                        value="{{ '%.2f'|format(p.price_mayorista or 0) if (p.price_mayorista or 0) > 0 else '' }}"
                                        placeholder="Opcional" autocomplete="off">
+                                <div class="small mt-1 text-muted" id="margen_mayorista_{{ p.product_id }}"></div>
                             </td>
                             <td class="text-end small margen" data-producto="{{ p.product_id }}">—</td>
                         </tr>
@@ -113,9 +119,26 @@ function actualizarMargen(input) {
     celda.textContent = `$${margen.toFixed(2)} (${pct.toFixed(0)}%)`;
     celda.className = 'text-end small margen ' + (margen < 0 ? 'text-danger fw-bold' : 'text-success');
 }
-document.querySelectorAll('.precio-contado').forEach(input => {
-    actualizarMargen(input);
-    input.addEventListener('input', () => actualizarMargen(input));
+function actualizarMargenExtra(input) {
+    const celda = document.getElementById(input.dataset.margen || '');
+    if (!celda) return;
+    const costo = parseFloat(input.dataset.costo || '0') || 0;
+    const precio = parseFloat(input.value || '0') || 0;
+    if (precio <= 0) { celda.textContent = ''; celda.className = 'small mt-1 text-muted'; return; }
+    if (costo <= 0) { celda.textContent = 'Sin costo para calcular %'; celda.className = 'small mt-1 text-warning'; return; }
+    const ganancia = precio - costo;
+    const pct = (ganancia / costo) * 100;
+    celda.textContent = `${ganancia >= 0 ? '+' : ''}$${ganancia.toFixed(2)} (${pct.toFixed(0)}%)`;
+    celda.className = 'small mt-1 ' + (ganancia < 0 ? 'text-danger fw-bold' : 'text-success');
+}
+document.querySelectorAll('.precio-contado, .precio-extra').forEach(input => {
+    if (input.classList.contains('precio-contado')) {
+        actualizarMargen(input);
+        input.addEventListener('input', () => actualizarMargen(input));
+    } else {
+        actualizarMargenExtra(input);
+        input.addEventListener('input', () => actualizarMargenExtra(input));
+    }
 });
 </script>
 

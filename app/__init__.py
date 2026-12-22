@@ -101,15 +101,18 @@ def create_app():
         logo_url = url_for("static", filename="img/logo_novasyst_square.png")
         logo_disponible = False
         system_name = "NovaSysT"
+        fondo_sistema = "azul"
         try:
             from app.models import CompanySetting
-            from app.utils import resolver_ruta_upload
+            from app.utils import resolver_ruta_upload, FONDOS_SISTEMA
             company = CompanySetting.actual()
             if company and resolver_ruta_upload(company.logo_path, app.config["LOGO_FOLDER"]):
                 logo_url = url_for("settings.company_logo")
                 logo_disponible = True
             if company and company.system_name:
                 system_name = company.system_name
+            if company and company.color_fondo in FONDOS_SISTEMA:
+                fondo_sistema = company.color_fondo
         except Exception:
             pass
         # Datos de la empresa emisora. Prioridad: configuracion SRI; si no hay,
@@ -151,6 +154,7 @@ def create_app():
             stock_en = lambda p, u: (p.current_stock or 0)
         return {"current_year": datetime.now().year, "company_logo_url": logo_url,
                 "company_logo_disponible": logo_disponible,
+                "fondo_sistema": fondo_sistema,
                 "system_name": system_name, "empresa": empresa, "ubicaciones": ubicaciones,
                 "ubicacion_label": ubicacion_label, "stock_en": stock_en}
 

@@ -87,7 +87,9 @@
             {% if sale.customer.business_name %}<div>Empresa: {{ sale.customer.business_name }}</div>{% endif %}
             {% if sale.customer.cedula %}<div>CI: {{ sale.customer.cedula }}</div>{% endif %}
             {% if sale.customer.phone %}<div>Tel: {{ sale.customer.phone }}</div>{% endif %}
-            <div>Vendedor: {{ sale.seller.full_name }}</div>
+            <div>Vendedor: {{ sale.vendedor.name if sale.vendedor else sale.seller.full_name }}</div>
+            {% if sale.mecanico %}<div>Mecánico: {{ sale.mecanico.name }}</div>{% endif %}
+            {% if sale.mecanico and (sale.mecanico_pago or 0) > 0 %}<div>Aporte mecánico: ${{ "%.2f"|format(sale.mecanico_pago) }}</div>{% endif %}
         </div>
 
         <div class="sep"></div>

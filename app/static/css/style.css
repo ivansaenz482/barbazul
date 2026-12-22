@@ -63,6 +63,38 @@ body {
     color: var(--color-text);
     font-family: "Segoe UI", "Inter", -apple-system, sans-serif;
 }
+
+/* Colores de fondo configurables (Configuracion -> Color de fondo) */
+.app-body.fondo-azul {
+    background:
+        radial-gradient(920px 480px at 92% -12%, rgba(56, 189, 248, 0.16) 0%, rgba(56, 189, 248, 0) 62%),
+        radial-gradient(760px 460px at -8% 108%, rgba(20, 184, 166, 0.12) 0%, rgba(20, 184, 166, 0) 62%),
+        linear-gradient(160deg, #e7f3fb 0%, #e6f1f8 48%, #edf7f5 100%) fixed;
+}
+.app-body.fondo-verde {
+    background:
+        radial-gradient(920px 480px at 92% -12%, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0) 62%),
+        radial-gradient(760px 460px at -8% 108%, rgba(132, 204, 22, 0.12) 0%, rgba(132, 204, 22, 0) 62%),
+        linear-gradient(160deg, #e9f6ef 0%, #e8f4ee 48%, #f3f8ee 100%) fixed;
+}
+.app-body.fondo-gris {
+    background:
+        radial-gradient(920px 480px at 92% -12%, rgba(148, 163, 184, 0.14) 0%, rgba(148, 163, 184, 0) 62%),
+        radial-gradient(760px 460px at -8% 108%, rgba(100, 116, 139, 0.10) 0%, rgba(100, 116, 139, 0) 62%),
+        linear-gradient(160deg, #eef1f5 0%, #e9edf2 48%, #f4f5f7 100%) fixed;
+}
+.app-body.fondo-lavanda {
+    background:
+        radial-gradient(920px 480px at 92% -12%, rgba(139, 92, 246, 0.12) 0%, rgba(139, 92, 246, 0) 62%),
+        radial-gradient(760px 460px at -8% 108%, rgba(236, 72, 153, 0.08) 0%, rgba(236, 72, 153, 0) 62%),
+        linear-gradient(160deg, #f1edfa 0%, #f0edf8 48%, #f7f2fb 100%) fixed;
+}
+.app-body.fondo-melocoton {
+    background:
+        radial-gradient(920px 480px at 92% -12%, rgba(251, 146, 60, 0.13) 0%, rgba(251, 146, 60, 0) 62%),
+        radial-gradient(760px 460px at -8% 108%, rgba(245, 158, 11, 0.10) 0%, rgba(245, 158, 11, 0) 62%),
+        linear-gradient(160deg, #fcf1e7 0%, #faefe5 48%, #fdf7f0 100%) fixed;
+}
 .app-main {
     flex: 1 0 auto;
     padding-bottom: 2.5rem;

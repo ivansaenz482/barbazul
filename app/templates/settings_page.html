@@ -6,6 +6,41 @@
 
 <div class="card bg-white shadow-sm mb-4" style="max-width: 720px;">
     <div class="card-body">
+        <h5 class="card-title">Color de fondo</h5>
+        <p class="text-muted small mb-2">
+            Elige el color de fondo de la interfaz. Se aplica en todo el sistema y en la pantalla de Caja.
+        </p>
+        <form method="POST" action="{{ url_for('settings.save_fondo') }}">
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                {% for clave, opcion in fondos.items() %}
+                <label class="fondo-opcion {% if (company.color_fondo if company and company.color_fondo else 'azul') == clave %}activo{% endif %}"
+                       title="{{ opcion.label }}">
+                    <input type="radio" name="color_fondo" value="{{ clave }}"
+                           {% if (company.color_fondo if company and company.color_fondo else 'azul') == clave %}checked{% endif %}>
+                    <span class="fondo-muestra" style="background: {{ opcion.preview }};"></span>
+                    <span class="fondo-nombre">{{ opcion.label }}</span>
+                </label>
+                {% endfor %}
+            </div>
+            <button class="btn btn-primary btn-sm">Guardar color de fondo</button>
+        </form>
+    </div>
+</div>
+
+<style>
+    .fondo-opcion {
+        display: flex; flex-direction: column; align-items: center; gap: .3rem;
+        border: 2px solid #dbe6ec; border-radius: 12px; padding: .45rem .55rem;
+        cursor: pointer; width: 108px; background: #fff; transition: all .12s ease;
+    }
+    .fondo-opcion input { position: absolute; opacity: 0; pointer-events: none; }
+    .fondo-opcion.activo, .fondo-opcion:has(input:checked) { border-color: #0e7490; box-shadow: 0 6px 16px rgba(14,116,144,.17); }
+    .fondo-muestra { width: 100%; height: 44px; border-radius: 8px; border: 1px solid #d7e2e8; }
+    .fondo-nombre { font-size: .74rem; font-weight: 600; color: #37505f; text-align: center; }
+</style>
+
+<div class="card bg-white shadow-sm mb-4" style="max-width: 720px;">
+    <div class="card-body">
         <h5 class="card-title">Nombre del sistema</h5>
         <p class="text-muted small mb-2">
             Es el nombre que aparece en la <strong>barra del menú</strong>, en los <strong>títulos</strong> y en el <strong>login</strong>.

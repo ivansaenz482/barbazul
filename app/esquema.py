@@ -41,6 +41,14 @@ COLUMNAS_COMPRAS = {
 COLUMNAS_VENTAS = {
     "sales": [
         ("iva_porcentaje", "DECIMAL(5,2) NULL DEFAULT 0"),
+        ("mecanico_pago", "DECIMAL(12,2) NULL DEFAULT 0"),
+    ],
+}
+
+# Apariencia configurable (color de fondo)
+COLUMNAS_APARIENCIA = {
+    "company_settings": [
+        ("color_fondo", "VARCHAR(20) NULL DEFAULT 'azul'"),
     ],
 }
 
@@ -145,6 +153,21 @@ def asegurar_columnas_xml_sri(log=print):
     return _agregar_columnas(COLUMNAS_SRI_XML, log)
 
 
+def asegurar_columnas_apariencia(log=print):
+    """Agrega el color de fondo configurable y rellena los registros existentes."""
+    agregadas = _agregar_columnas(COLUMNAS_APARIENCIA, log)
+    try:
+        db.session.execute(text(
+            "UPDATE company_settings SET color_fondo = 'azul' "
+            "WHERE color_fondo IS NULL OR color_fondo = ''"
+        ))
+        db.session.commit()
+    except Exception as error:  # noqa: BLE001
+        db.session.rollback()
+        log(f"  ! apariencia, valor por defecto: {error}")
+    return agregadas
+
+
 def asegurar_columnas_licencia(log=print):
     """Agrega las columnas del control remoto (estado de licencia)."""
     agregadas = _agregar_columnas(COLUMNAS_LICENCIA, log)
@@ -216,6 +239,7 @@ def aplicar_ajustes_al_arrancar(app):
             agregadas = asegurar_columnas_asistencia(log=log)
             agregadas += asegurar_columnas_compras(log=log)
             agregadas += asegurar_columnas_ventas(log=log)
+            agregadas += asegurar_columnas_apariencia(log=log)
             agregadas += asegurar_columnas_xml_sri(log=log)
             agregadas += asegurar_columnas_licencia(log=log)
             if agregadas:

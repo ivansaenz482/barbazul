@@ -16,7 +16,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
-<body class="app-body">
+<body class="app-body fondo-{{ fondo_sistema }} {% block body_class %}{% endblock %}">
 
     {% if current_user.is_authenticated %}
     <div class="app-shell">
@@ -97,7 +97,7 @@
                     (url_for('purchases.purchase_mailbox'), "bi-envelope-paper", "Correo de proveedores"),
                     (url_for('purchases.purchase_suggestions'), "bi-lightbulb", "Sugerencia de compras"),
                     (url_for('supplier_orders.orders_list'), "bi-clipboard-plus", "Pedidos a Proveedor"),
-                    (url_for('supplier_orders.pedidos_sugeridos'), "bi-magic", "Pedidos Sugeridos"),
+                    (url_for('supplier_orders.pedidos_sugeridos'), "bi-magic", "Pedido sugerido por proveedor"),
                     (url_for('reports.pagos_proveedores'), "bi-wallet2", "Pagos a Proveedores"),
                     (url_for('guides.guides_list'), "bi-clipboard-check", "Guías de Remisión"),
                     (url_for('despachos.despachos_list'), "bi-truck-front", "Despacho a Bodega"),

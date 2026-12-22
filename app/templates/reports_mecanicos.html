@@ -4,8 +4,8 @@
 
 <div class="d-flex justify-content-between align-items-center mb-3 no-print">
     <div>
-        <h2 class="mb-1"><i class="bi bi-wrench-adjustable me-2 text-primary"></i>Facturación por Mecánico</h2>
-        <p class="text-muted mb-0">Cuánto facturó cada mecánico en el período. Ideal para pagos por trabajo.</p>
+        <h2 class="mb-1"><i class="bi bi-wrench-adjustable me-2 text-primary"></i>Facturación y pagos por Mecánico</h2>
+        <p class="text-muted mb-0">Cuánto facturó cada mecánico, cuánto aporta y cuánto se le ha pagado en el período.</p>
     </div>
     <button onclick="window.print()" class="btn btn-dark">🖨️ Imprimir</button>
 </div>
@@ -25,28 +25,38 @@
     </div>
 </form>
 
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+        <div class="text-muted small">Total facturado</div><div class="fs-5 fw-bold text-primary">${{ "%.2f"|format(total_general) }}</div>
+    </div></div></div>
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+        <div class="text-muted small">Aporte / pago mecánicos</div><div class="fs-5 fw-bold">${{ "%.2f"|format(total_aporte) }}</div>
+    </div></div></div>
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+        <div class="text-muted small">Pagado</div><div class="fs-5 fw-bold text-success">${{ "%.2f"|format(total_pagado) }}</div>
+    </div></div></div>
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
+        <div class="text-muted small">Saldo por pagar</div><div class="fs-5 fw-bold {% if total_saldo > 0 %}text-danger{% else %}text-success{% endif %}">${{ "%.2f"|format(total_saldo) }}</div>
+    </div></div></div>
+</div>
+
 <div id="printable-area">
     <div class="d-none d-print-block mb-3">
         <h3>Facturación por Mecánico</h3>
         <p class="text-muted small">Del {{ desde }} al {{ hasta }} · Generado el {{ generated_at }}</p>
     </div>
 
-    <div class="alert alert-info d-flex justify-content-between">
-        <span>Mecánicos activos: <strong>{{ grupos|length }}</strong></span>
-        <strong>Total facturado: ${{ "%.2f"|format(total_general) }}</strong>
-    </div>
-
     {% for g in grupos %}
     <div class="card mb-3">
-        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <strong><i class="bi bi-person-gear me-1"></i>{{ g.mecanico.name }}</strong>
-            <span class="badge bg-primary">{{ g.num }} trabajo(s) · ${{ "%.2f"|format(g.total) }}</span>
+            <span class="badge bg-primary">{{ g.num }} trabajo(s) · Facturado ${{ "%.2f"|format(g.total) }} · Aporte ${{ "%.2f"|format(g.aporte) }} · Pagado ${{ "%.2f"|format(g.pagado) }} · Saldo ${{ "%.2f"|format(g.saldo) }}</span>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-sm mb-0">
                     <thead class="table-light">
-                        <tr><th>Fecha</th><th>#</th><th>Cliente</th><th class="text-end">Total</th></tr>
+                        <tr><th>Fecha</th><th>#</th><th>Cliente</th><th class="text-end">Total</th><th class="text-end">Aporte mec.</th></tr>
                     </thead>
                     <tbody>
                         {% for s in g.ventas %}
@@ -55,11 +65,21 @@
                             <td><a href="{{ url_for('sales.sale_detail', sale_id=s.sale_id) }}">#{{ s.sale_id }}</a></td>
                             <td>{{ s.customer.full_name if s.customer else "—" }}</td>
                             <td class="text-end">${{ "%.2f"|format(s.total_amount or 0) }}</td>
+                            <td class="text-end">{{ "$%.2f"|format(s.mecanico_pago or 0) if (s.mecanico_pago or 0) > 0 else "—" }}</td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="4" class="text-muted text-center py-2">Sin trabajos en el período.</td></tr>
+                        <tr><td colspan="5" class="text-muted text-center py-2">Sin trabajos en el período.</td></tr>
                         {% endfor %}
                     </tbody>
+                    {% if g.ventas %}
+                    <tfoot class="table-light">
+                        <tr>
+                            <th colspan="3" class="text-end">Totales</th>
+                            <th class="text-end">${{ "%.2f"|format(g.total) }}</th>
+                            <th class="text-end">${{ "%.2f"|format(g.aporte) }}</th>
+                        </tr>
+                    </tfoot>
+                    {% endif %}
                 </table>
             </div>
         </div>
@@ -69,8 +89,58 @@
     {% endfor %}
 </div>
 
+<div class="row g-3 no-print mt-2">
+    <div class="col-md-5">
+        <div class="card"><div class="card-header bg-white"><h6 class="mb-0">Pagar al mecánico</h6></div>
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('reports.mecanico_pagar') }}" class="row g-2">
+                <div class="col-12">
+                    <select name="employee_id" class="form-select" required>
+                        <option value="">-- Mecánico --</option>
+                        {% for m in mecanicos %}<option value="{{ m.employee_id }}">{{ m.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-6"><input type="date" name="fecha" class="form-control" value="{{ hasta }}" required></div>
+                <div class="col-6"><input type="number" step="0.01" min="0.01" name="amount" class="form-control" placeholder="Monto $" required></div>
+                <div class="col-12"><input type="text" name="notas" class="form-control" placeholder="Notas (opcional)"></div>
+                <div class="col-12"><button class="btn btn-success w-100">Registrar pago</button></div>
+            </form>
+        </div></div>
+    </div>
+    <div class="col-md-7">
+        <div class="card"><div class="card-header bg-white"><h6 class="mb-0">Pagos recientes del período</h6></div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+            <table class="table table-sm mb-0">
+                <thead class="table-light"><tr><th>Fecha</th><th>Mecánico</th><th class="text-end">Monto</th><th>Notas</th><th></th></tr></thead>
+                <tbody>
+                    {% for p in pagos %}
+                    <tr>
+                        <td>{{ p.fecha.strftime("%d/%m/%Y") }}</td>
+                        <td>{{ p.mecanico.name if p.mecanico else "—" }}</td>
+                        <td class="text-end">${{ "%.2f"|format(p.amount) }}</td>
+                        <td class="small text-muted">{{ p.notas or "" }}</td>
+                        <td class="text-end">
+                            <form method="POST" action="{{ url_for('reports.mecanico_pago_eliminar', payment_id=p.payment_id) }}" class="d-inline" onsubmit="return confirm('¿Eliminar pago?');">
+                                <button class="btn btn-sm btn-outline-danger">×</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" class="text-center text-muted py-3">Sin pagos registrados.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            </div>
+        </div></div>
+    </div>
+</div>
+
 <style>
-@media print { .no-print, nav, .navbar, footer, .sidebar, .topbar, .btn { display: none !important; } body { background:#fff !important; } }
+@media print {
+    .no-print, nav, .navbar, footer, .sidebar, .topbar, .btn { display: none !important; }
+    body { background: #fff !important; }
+}
 </style>
 
 {% endblock %}

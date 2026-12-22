@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Caja — Venta Rápida{% endblock %}
+{% block body_class %}pos-fixed-body{% endblock %}
 {% block content %}
 
 <style>
@@ -168,14 +169,87 @@
     .prod-card .s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .pos-select-bodega { min-width: 155px; }
     .pos-select-lista { min-width: 128px; }
+
+    /* ===== Caja Total, pantalla fija y nuevos campos ===== */
+    .pos-page { display: flex; flex-direction: column; gap: .55rem; }
+    .caja-total-panel {
+        display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) auto;
+        gap: .45rem; align-items: stretch;
+    }
+    .caja-total-card {
+        background: #fff; border: 1px solid #dbe6ec; border-radius: 11px;
+        padding: .38rem .55rem; min-width: 0; box-shadow: 0 3px 10px rgba(7,36,56,.05);
+    }
+    .caja-total-card .lbl {
+        font-size: .62rem; text-transform: uppercase; letter-spacing: .4px;
+        color: #6b7c8c; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .caja-total-card .val { font-size: .98rem; font-weight: 800; color: #0b3a4f; white-space: nowrap; line-height: 1.15; }
+    .caja-total-card .sub { font-size: .64rem; color: #6b7c8c; white-space: nowrap; }
+    .caja-total-card.total { background: linear-gradient(135deg, #0e7490, #14b8a6); border-color: #0e7490; }
+    .caja-total-card.total .lbl, .caja-total-card.total .val, .caja-total-card.total .sub { color: #fff; }
+    .caja-total-actions { display: flex; flex-direction: column; gap: .25rem; justify-content: center; }
+    .caja-total-actions .btn { font-size: .7rem; padding: .23rem .5rem; white-space: nowrap; }
+    .pos-meta-row { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
+    .pos-side .pay-body { padding: .6rem .8rem .75rem; }
+    .pos-side .form-label { margin-bottom: .12rem; }
+    .pos-side .cart-list { max-height: 22vh; }
+    .modal .table { font-size: .86rem; }
+    .mecanico-field .form-text { font-size: .68rem; }
+    .porcentajes-mec { display: flex; gap: .25rem; flex-wrap: wrap; margin-top: .25rem; }
+    .porcentajes-mec button { border: 1px solid #d8e3e9; background: #fff; border-radius: 7px; font-size: .68rem; padding: .12rem .42rem; color: #37505f; font-weight: 600; }
+    .porcentajes-mec button:hover { border-color: #14b8a6; color: #0e7490; }
+
+    @media (min-width: 1200px) {
+        body.pos-fixed-body { overflow: hidden; height: 100vh; }
+        body.pos-fixed-body .app-content { height: 100vh; min-height: 0; overflow: hidden; }
+        body.pos-fixed-body .topbar { padding-top: .35rem; padding-bottom: .35rem; }
+        body.pos-fixed-body .app-main {
+            flex: 1 1 auto; min-height: 0; overflow: hidden;
+            padding: .5rem .75rem !important; display: flex; flex-direction: column;
+        }
+        body.pos-fixed-body .app-footer { display: none !important; }
+        body.pos-fixed-body .pos-page { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+        body.pos-fixed-body .pos-shell {
+            flex: 1 1 auto; min-height: 0; overflow: hidden; align-items: stretch;
+        }
+        body.pos-fixed-body .pos-main {
+            min-height: 0; flex: 1 1 auto; display: flex; flex-direction: column; overflow: hidden;
+        }
+        body.pos-fixed-body .pos-search-card { position: static; flex: 0 0 auto; z-index: 30; }
+        body.pos-fixed-body .pos-grid { flex: 1 1 auto; min-height: 0; max-height: none; margin-bottom: .25rem; }
+        body.pos-fixed-body .pos-side {
+            position: static; min-height: 0; max-height: 100%;
+            overflow-y: auto; padding-right: 2px;
+        }
+        body.pos-fixed-body .grid-bottom { flex: 0 0 auto; margin-top: 0 !important; }
+        .pos-fixed-body .pos-header h2 { font-size: 1.15rem; }
+        .pos-fixed-body .pos-header p { display: none; }
+        .pos-fixed-body .pos-card-head { padding: .45rem .75rem; }
+        .pos-fixed-body .totales { padding: .45rem .8rem; }
+        .pos-fixed-body .totales .total span:last-child { font-size: 1.5rem; }
+        .pos-fixed-body .pos-search input { padding-top: .48rem; padding-bottom: .48rem; }
+    }
+    @media (max-width: 1199.98px) {
+        .caja-total-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .caja-total-actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
+    }
 </style>
 
-<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+<div class="pos-page">
+
+<div class="pos-header d-flex justify-content-between align-items-center flex-wrap gap-2 mb-0">
     <div>
         <h2 class="mb-1"><i class="bi bi-cash-coin me-2 text-success"></i>Caja — Venta Rápida</h2>
         <p class="text-muted mb-0">Escanea, busca por nombre y cobra en segundos.</p>
     </div>
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        {% if current_user.is_admin() %}
+        <a href="{{ url_for('supplier_orders.pedidos_sugeridos') }}" class="btn btn-sm btn-outline-primary" title="Productos en o bajo stock mínimo agrupados por proveedor">
+            <i class="bi bi-clipboard-plus me-1"></i>Pedido sugerido por proveedor
+            {% if sugeridos_count %}<span class="badge bg-danger ms-1">{{ sugeridos_count }}</span>{% endif %}
+        </a>
+        {% endif %}
         {% if current_user.ve_todas_bodegas() %}
         <select onchange="location.search='?bodega='+this.value" class="form-select form-select-sm pos-select-bodega">
             {% for clave, etq in ubicaciones %}
@@ -186,6 +260,52 @@
         <span class="badge bg-secondary">{{ current_user.bodega_label() }}</span>
         {% endif %}
         <span class="badge bg-dark fs-6">Ventas de hoy: ${{ "%.2f"|format(total_hoy) }}</span>
+    </div>
+</div>
+
+<!-- Panel Caja Total -->
+<div class="caja-total-panel" id="caja-total-panel">
+    <div class="caja-total-card total">
+        <div class="lbl">Caja total (hoy)</div>
+        <div class="val">${{ "%.2f"|format(resumen_caja.total) }}</div>
+        <div class="sub">{{ resumen_caja.num_ventas }} venta(s)</div>
+    </div>
+    <div class="caja-total-card">
+        <div class="lbl">Efectivo</div>
+        <div class="val">${{ "%.2f"|format(resumen_caja.efectivo) }}</div>
+    </div>
+    <div class="caja-total-card">
+        <div class="lbl">Tarjeta</div>
+        <div class="val">${{ "%.2f"|format(resumen_caja.tarjeta) }}</div>
+    </div>
+    <div class="caja-total-card">
+        <div class="lbl">Transferencia</div>
+        <div class="val">${{ "%.2f"|format(resumen_caja.transferencia) }}</div>
+    </div>
+    <div class="caja-total-card">
+        <div class="lbl">Crédito / por cobrar</div>
+        <div class="val">${{ "%.2f"|format(resumen_caja.credito) }}</div>
+    </div>
+    <div class="caja-total-card">
+        <div class="lbl">Ventas / ticket</div>
+        <div class="val">{{ resumen_caja.num_ventas }}</div>
+        <div class="sub">Prom. ${{ "%.2f"|format(resumen_caja.ticket) }}</div>
+    </div>
+    <div class="caja-total-card">
+        <div class="lbl">Comisión de hoy</div>
+        <div class="val">${{ "%.2f"|format(total_comision) }}</div>
+        <div class="sub">Mecánicos: ${{ "%.2f"|format(total_mec_aporte) }}</div>
+    </div>
+    <div class="caja-total-actions">
+        <button class="btn btn-outline-dark" type="button" data-bs-toggle="modal" data-bs-target="#modal-ventas-hoy">
+            <i class="bi bi-clock-history me-1"></i>Ventas de hoy ({{ ventas_hoy|length }})
+        </button>
+        <button class="btn btn-outline-success" type="button" data-bs-toggle="modal" data-bs-target="#modal-comisiones">
+            <i class="bi bi-cash-coin me-1"></i>Vendedores / comisiones
+        </button>
+        <button class="btn btn-outline-warning" type="button" data-bs-toggle="modal" data-bs-target="#modal-mecanicos">
+            <i class="bi bi-wrench-adjustable me-1"></i>Mecánicos / pagos
+        </button>
     </div>
 </div>
 
@@ -235,54 +355,7 @@
         </div>
 
         <div class="pos-grid" id="grid-productos"></div>
-        <div class="small text-muted px-1" id="grid-info"></div>
-
-        <div class="mt-4">
-            <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#ventas-hoy">
-                <i class="bi bi-clock-history me-1"></i>Ventas registradas hoy ({{ ventas_hoy|length }})
-            </button>
-            <div class="collapse mt-2" id="ventas-hoy">
-                <div class="table-responsive bg-white rounded shadow-sm">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-dark">
-                            <tr>
-                                <th>#</th>
-                                <th>Hora</th>
-                                <th>Cliente</th>
-                                <th>Documento</th>
-                                <th class="text-end">Total</th>
-                                <th>Estado</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for s in ventas_hoy %}
-                            <tr>
-                                <td>#{{ s.sale_id }}</td>
-                                <td>{{ s.sale_date.strftime("%H:%M") }}</td>
-                                <td>{{ s.customer.full_name }}</td>
-                                <td>{{ s.document_type_label() }}</td>
-                                <td class="text-end fw-bold">${{ "%.2f"|format(s.total_amount) }}</td>
-                                <td>
-                                    {% if s.status == 'pagado' %}<span class="badge bg-success">Cancelada</span>
-                                    {% elif s.status == 'vencido' %}<span class="badge bg-danger">Vencida</span>
-                                    {% else %}<span class="badge bg-warning text-dark">Pendiente</span>{% endif %}
-                                </td>
-                                <td class="text-end">
-                                    <div class="d-flex gap-1 justify-content-end">
-                                        <a href="{{ url_for('caja.caja_recibo', sale_id=s.sale_id) }}" target="_blank" class="btn btn-sm btn-outline-dark" title="Imprimir recibo"><i class="bi bi-printer"></i></a>
-                                        <a href="{{ url_for('sales.sale_detail', sale_id=s.sale_id) }}" class="btn btn-sm btn-outline-primary">Ver</a>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% else %}
-                            <tr><td colspan="7" class="text-center text-muted py-3">Aún no hay ventas registradas hoy.</td></tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
+        <div class="small text-muted px-1 grid-bottom" id="grid-info"></div>
     </div>
 
     <!-- ===================== CARRITO Y COBRO ===================== -->
@@ -324,6 +397,51 @@
                         {% endif %}
                         {% endfor %}
                     </select>
+                </div>
+
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label small mb-1">Vendedor {% if vendedores %}<span class="text-danger">*</span>{% endif %}</label>
+                        {% if vendedores %}
+                        <select name="vendedor_id" id="vendedor-select" class="form-select form-select-sm" required>
+                            <option value="">-- Vendedor --</option>
+                            {% for v in vendedores %}
+                            <option value="{{ v.seller_id }}">{{ v.name }} ({{ "%.0f"|format(v.commission_percent or 0) }}%)</option>
+                            {% endfor %}
+                        </select>
+                        {% else %}
+                        <div class="small text-muted border rounded px-2 py-1">
+                            Sin vendedores activos.
+                            {% if current_user.is_admin() %}<a href="{{ url_for('sellers.seller_new') }}">Crear</a>{% endif %}
+                        </div>
+                        {% endif %}
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small mb-1">Mecánico</label>
+                        <select name="mecanico_id" id="mecanico-select" class="form-select form-select-sm" onchange="actualizarMecanico()">
+                            <option value="">-- Sin mecánico --</option>
+                            {% for m in mecanicos %}
+                            <option value="{{ m.employee_id }}">{{ m.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div id="mecanico-field" class="mecanico-field mb-2 d-none">
+                    <label class="form-label small mb-1">Aporte / pago del mecánico ($)</label>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">$</span>
+                        <input type="number" step="0.01" min="0" name="mecanico_pago" id="mecanico-pago"
+                               class="form-control" value="0.00" inputmode="decimal">
+                    </div>
+                    <div class="porcentajes-mec">
+                        <button type="button" onclick="ponerAporteMec(10)">10%</button>
+                        <button type="button" onclick="ponerAporteMec(20)">20%</button>
+                        <button type="button" onclick="ponerAporteMec(30)">30%</button>
+                        <button type="button" onclick="ponerAporteMec(50)">50%</button>
+                        <button type="button" onclick="$('mecanico-pago').value='0.00'">0%</button>
+                    </div>
+                    <div class="form-text">Cuánto de esta venta aporta / se paga al mecánico.</div>
                 </div>
 
                 <div class="row g-2">
@@ -423,6 +541,222 @@
     </div>
 </div>
 
+<!-- Modal: Ventas registradas hoy -->
+<div class="modal fade" id="modal-ventas-hoy" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-clock-history me-2 text-primary"></i>Ventas registradas hoy ({{ ventas_hoy|length }})</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>#</th>
+                                <th>Hora</th>
+                                <th>Cliente</th>
+                                <th>Vendedor</th>
+                                <th>Mecánico</th>
+                                <th>Documento</th>
+                                <th class="text-end">Total</th>
+                                <th>Estado</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for s in ventas_hoy %}
+                            <tr>
+                                <td>#{{ s.sale_id }}</td>
+                                <td>{{ s.sale_date.strftime("%H:%M") }}</td>
+                                <td>{{ s.customer.full_name }}</td>
+                                <td>{{ s.vendedor.name if s.vendedor else "—" }}</td>
+                                <td>
+                                    {% if s.mecanico %}
+                                        {{ s.mecanico.name }}
+                                        {% if (s.mecanico_pago or 0) > 0 %}<div class="small text-muted">Aporte: ${{ "%.2f"|format(s.mecanico_pago) }}</div>{% endif %}
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td>{{ s.document_type_label() }}</td>
+                                <td class="text-end fw-bold">${{ "%.2f"|format(s.total_amount) }}</td>
+                                <td>
+                                    {% if s.status == 'pagado' %}<span class="badge bg-success">Cancelada</span>
+                                    {% elif s.status == 'vencido' %}<span class="badge bg-danger">Vencida</span>
+                                    {% else %}<span class="badge bg-warning text-dark">Pendiente</span>{% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-flex gap-1 justify-content-end">
+                                        <a href="{{ url_for('caja.caja_recibo', sale_id=s.sale_id) }}" target="_blank" class="btn btn-sm btn-outline-dark" title="Imprimir recibo"><i class="bi bi-printer"></i></a>
+                                        <a href="{{ url_for('sales.sale_detail', sale_id=s.sale_id) }}" class="btn btn-sm btn-outline-primary">Ver</a>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="9" class="text-center text-muted py-4">Aún no hay ventas registradas hoy.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Cuadro de comisiones de vendedores -->
+<div class="modal fade" id="modal-comisiones" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-cash-coin me-2 text-success"></i>Vendedores y comisiones de hoy</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                {% if sin_vendedor_count %}
+                <div class="alert alert-warning py-2 small">
+                    <strong>{{ sin_vendedor_count }}</strong> venta(s) de hoy por <strong>${{ "%.2f"|format(ventas_sin_vendedor) }}</strong>
+                    no tienen vendedor asignado, por lo que no generan comisión.
+                </div>
+                {% endif %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>Vendedor</th>
+                                <th class="text-center">% Com.</th>
+                                <th class="text-center"># Ventas</th>
+                                <th class="text-end">Vendido hoy</th>
+                                <th class="text-end">Comisión hoy</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for f in filas_comision %}
+                            <tr>
+                                <td>{{ f.seller.name }}{% if not f.seller.active %} <span class="badge bg-secondary">inactivo</span>{% endif %}</td>
+                                <td class="text-center">{{ "%.2f"|format(f.pct) }}%</td>
+                                <td class="text-center">{{ f.num }}</td>
+                                <td class="text-end">${{ "%.2f"|format(f.ventas) }}</td>
+                                <td class="text-end fw-bold">${{ "%.2f"|format(f.comision) }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="5" class="text-center text-muted py-3">No hay vendedores registrados.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                        {% if filas_comision %}
+                        <tfoot class="table-light">
+                            <tr>
+                                <th colspan="4" class="text-end">Total comisiones de hoy</th>
+                                <th class="text-end">${{ "%.2f"|format(total_comision) }}</th>
+                            </tr>
+                        </tfoot>
+                        {% endif %}
+                    </table>
+                </div>
+            </div>
+            {% if current_user.is_admin() %}
+            <div class="modal-footer justify-content-between">
+                <a href="{{ url_for('sellers.sellers_list') }}" class="btn btn-sm btn-outline-secondary">Administrar vendedores</a>
+                <a href="{{ url_for('reports.comisiones') }}" class="btn btn-sm btn-success">Ver reporte de comisiones</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Mecánicos, aporte y pagos -->
+<div class="modal fade" id="modal-mecanicos" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-wrench-adjustable me-2 text-warning"></i>Mecánicos: aporte y pagos de hoy</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>Mecánico</th>
+                                <th class="text-center">Trabajos</th>
+                                <th class="text-end">Facturado</th>
+                                <th class="text-end">Aporte hoy</th>
+                                <th class="text-end">Pagado hoy</th>
+                                <th class="text-end">Saldo</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for f in filas_mecanicos %}
+                            <tr>
+                                <td>{{ f.mecanico.name }}</td>
+                                <td class="text-center">{{ f.num }}</td>
+                                <td class="text-end">${{ "%.2f"|format(f.facturado) }}</td>
+                                <td class="text-end fw-bold">${{ "%.2f"|format(f.aporte) }}</td>
+                                <td class="text-end text-success">${{ "%.2f"|format(f.pagado) }}</td>
+                                <td class="text-end fw-bold {% if f.saldo > 0 %}text-danger{% else %}text-success{% endif %}">${{ "%.2f"|format(f.saldo) }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="6" class="text-center text-muted py-3">No hay mecánicos activos. Créalos en Personal con el rol "Mecánico".</td></tr>
+                            {% endfor %}
+                        </tbody>
+                        {% if filas_mecanicos %}
+                        <tfoot class="table-light">
+                            <tr>
+                                <th colspan="3" class="text-end">Totales de hoy</th>
+                                <th class="text-end">${{ "%.2f"|format(total_mec_aporte) }}</th>
+                                <th class="text-end">${{ "%.2f"|format(total_mec_pagado) }}</th>
+                                <th class="text-end">${{ "%.2f"|format(total_mec_saldo) }}</th>
+                            </tr>
+                        </tfoot>
+                        {% endif %}
+                    </table>
+                </div>
+
+                {% if current_user.is_admin() and filas_mecanicos %}
+                <hr>
+                <h6 class="mb-2"><i class="bi bi-cash-stack me-1"></i>Pagar al mecánico</h6>
+                <form method="POST" action="{{ url_for('reports.mecanico_pagar') }}" class="row g-2 align-items-end">
+                    <input type="hidden" name="volver" value="caja">
+                    <div class="col-md-5">
+                        <label class="form-label small mb-1">Mecánico</label>
+                        <select name="employee_id" id="pago-mec-select" class="form-select form-select-sm" required onchange="sugerirPagoMecanico()">
+                            <option value="">-- Seleccionar --</option>
+                            {% for f in filas_mecanicos %}
+                            <option value="{{ f.mecanico.employee_id }}" data-saldo="{{ '%.2f'|format(f.saldo) }}">{{ f.mecanico.name }} (saldo ${{ "%.2f"|format(f.saldo) }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1">Fecha</label>
+                        <input type="date" name="fecha" class="form-control form-control-sm" value="{{ hoy }}" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small mb-1">Monto a pagar</label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text">$</span>
+                            <input type="number" step="0.01" min="0.01" name="amount" id="pago-mec-monto" class="form-control" required>
+                        </div>
+                    </div>
+                    <div class="col-md-8">
+                        <input type="text" name="notas" class="form-control form-control-sm" placeholder="Notas (opcional)">
+                    </div>
+                    <div class="col-md-4">
+                        <button class="btn btn-success btn-sm w-100">Registrar pago</button>
+                    </div>
+                </form>
+                {% endif %}
+            </div>
+            {% if current_user.is_admin() %}
+            <div class="modal-footer justify-content-between">
+                <a href="{{ url_for('employees.employees_list') }}" class="btn btn-sm btn-outline-secondary">Administrar personal</a>
+                <a href="{{ url_for('reports.mecanicos_reporte') }}" class="btn btn-sm btn-outline-primary">Ver reporte por mecánico</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+</div> <!-- /pos-page -->
+
 <script>
 const PRODUCTOS = {{ productos|tojson }};
 const FRECUENTES_SERVIDOR = {{ frecuentes|tojson }};
@@ -517,12 +851,17 @@ function ocultarSugerencias() {
 }
 
 function marcarSugerenciaActiva() {
+    const panel = $('pos-sugerencias');
     document.querySelectorAll('#pos-sugerencias .sug-item').forEach(function (el, i) {
         const activo = i === SUG_INDEX;
         el.classList.toggle('activa', activo);
         el.setAttribute('aria-selected', activo ? 'true' : 'false');
-        if (activo && typeof el.scrollIntoView === 'function') {
-            el.scrollIntoView({ block: 'nearest' });
+        if (activo && panel) {
+            // Desplaza solo dentro del panel de sugerencias, sin mover la pagina.
+            const arriba = el.offsetTop;
+            const abajo = arriba + el.offsetHeight;
+            if (arriba < panel.scrollTop) panel.scrollTop = arriba;
+            else if (abajo > panel.scrollTop + panel.clientHeight) panel.scrollTop = abajo - panel.clientHeight;
         }
     });
 }
@@ -563,9 +902,14 @@ function pintarSugerencias() {
         btn.addEventListener('click', function () {
             const p = SUGERENCIAS[Number(btn.dataset.idx)];
             if (p && agregar(p)) limpiarBusqueda();
-            input.focus();
+            enfocarBuscador();
         });
     });
+}
+
+function enfocarBuscador(seleccionar) {
+    try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); }
+    if (seleccionar && typeof input.select === 'function') input.select();
 }
 
 function limpiarBusqueda() {
@@ -574,7 +918,7 @@ function limpiarBusqueda() {
     if (limpiar) limpiar.classList.add('d-none');
     ocultarSugerencias();
     pintarGrid();
-    input.focus();
+    enfocarBuscador();
 }
 
 /* ---------------- Catálogo ---------------- */
@@ -591,20 +935,22 @@ function pintarCategorias() {
             if (limpiar) limpiar.classList.add('d-none');
             ocultarSugerencias();
             pintarGrid();
-            input.focus();
+            enfocarBuscador();
         });
     });
 }
 
 function pintarGrid() {
+    const grid = $('grid-productos');
+    const scrollTop = grid ? grid.scrollTop : 0;
     const texto = input.value || '';
     const lista = productosFiltrados(texto);
     const total = lista.length;
     const visibles = lista.slice(0, 96);
     if (!visibles.length) {
-        $('grid-productos').innerHTML = `<div class="cart-empty" style="grid-column:1/-1;">No se encontraron productos${texto ? ' para: ' + esc(texto) : ''}.</div>`;
+        grid.innerHTML = `<div class="cart-empty" style="grid-column:1/-1;">No se encontraron productos${texto ? ' para: ' + esc(texto) : ''}.</div>`;
     } else {
-        $('grid-productos').innerHTML = visibles.map(function (p) {
+        grid.innerHTML = visibles.map(function (p) {
             const agotado = Number(p.current_stock) <= 0;
             const codigo = p.sku || p.barcode || '';
             return `<button type="button" class="prod-card ${agotado ? 'agotado' : ''}" data-id="${p.product_id}" ${agotado ? 'disabled' : ''}>
@@ -627,6 +973,7 @@ function pintarGrid() {
     $('grid-info').textContent = total > visibles.length
         ? `Mostrando ${visibles.length} de ${total}. Escribe para buscar más.`
         : `${total} producto(s).`;
+    if (grid) grid.scrollTop = scrollTop;
 }
 
 /* ---------------- Frecuentes / recientes ---------------- */
@@ -672,7 +1019,7 @@ function pintarFrecuentes() {
         b.addEventListener('click', function () {
             const p = PRODUCTOS.find(x => x.product_id === Number(b.dataset.id));
             if (p) agregar(p);
-            input.focus();
+            enfocarBuscador();
         });
     });
 }
@@ -699,6 +1046,7 @@ function agregar(p) {
 
 function pintarCarrito() {
     const cont = $('cart-list');
+    const scrollTop = cont ? cont.scrollTop : 0;
     if (!CART.length) {
         cont.innerHTML = '<div class="cart-empty">Carrito vacío.<br>Escanea o toca un producto.</div>';
     } else {
@@ -728,6 +1076,29 @@ function pintarCarrito() {
     if ($('bar-total')) $('bar-total').textContent = money(t);
     actualizarDesglose(t);
     actualizarPago();
+    if (cont) cont.scrollTop = scrollTop;
+}
+
+function actualizarMecanico() {
+    const sel = $('mecanico-select');
+    const field = $('mecanico-field');
+    const activo = !!(sel && sel.value);
+    if (field) field.classList.toggle('d-none', !activo);
+    if (!activo && $('mecanico-pago')) $('mecanico-pago').value = '0.00';
+}
+function ponerAporteMec(pct) {
+    const sel = $('mecanico-select');
+    if (!sel || !sel.value) return;
+    const t = totalCarrito();
+    $('mecanico-pago').value = (Math.round(t * Number(pct)) / 100).toFixed(2);
+}
+function sugerirPagoMecanico() {
+    const sel = $('pago-mec-select');
+    const monto = $('pago-mec-monto');
+    if (!sel || !monto) return;
+    const opt = sel.options[sel.selectedIndex];
+    const saldo = opt ? parseFloat(opt.dataset.saldo || '0') : 0;
+    if (saldo > 0) monto.value = saldo.toFixed(2);
 }
 
 function actualizarDesglose(total) {
@@ -744,9 +1115,11 @@ function actualizarDesglose(total) {
 }
 
 function irACobrar() {
-    if (!CART.length) { avisar('Agrega al menos un producto.', true); input.focus(); return; }
-    const side = document.querySelector('.pos-side');
-    side.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!CART.length) { avisar('Agrega al menos un producto.', true); enfocarBuscador(); return; }
+    if (window.innerWidth < 1200) {
+        const side = document.querySelector('.pos-side');
+        if (side) side.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
     setTimeout(() => $('btn-registrar').focus({ preventScroll: true }), 350);
 }
 
@@ -769,7 +1142,7 @@ function limpiarCarrito() {
     if (CART.length && !confirm('¿Vaciar el carrito?')) return;
     CART = [];
     pintarCarrito();
-    input.focus();
+    enfocarBuscador();
 }
 
 /* ---------------- Pago ---------------- */
@@ -890,7 +1263,7 @@ if (documentoSelect) {
 
 /* ---------------- Atajos ---------------- */
 document.addEventListener('keydown', function (e) {
-    if (e.key === 'F2') { e.preventDefault(); input.focus(); input.select(); }
+    if (e.key === 'F2') { e.preventDefault(); enfocarBuscador(true); }
     if (e.key === 'F4') { e.preventDefault(); $('btn-registrar').click(); }
 });
 
@@ -899,7 +1272,7 @@ $('form-caja').addEventListener('submit', function (e) {
     if (!CART.length) {
         e.preventDefault();
         avisar('Agrega al menos un producto.', true);
-        input.focus();
+        enfocarBuscador();
         return;
     }
     if (CART.some(c => c.price <= 0)) {
@@ -933,7 +1306,8 @@ pintarCategorias();
 pintarGrid();
 pintarFrecuentes();
 pintarCarrito();
-input.focus();
+actualizarMecanico();
+enfocarBuscador();
 </script>
 
 {% endblock %}

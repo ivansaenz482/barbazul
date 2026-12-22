@@ -3,7 +3,8 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user
 from sqlalchemy import func
 from app.extensions import db
-from app.models import Product, Customer, Sale, SaleDetail, Branch
+from app.models import Product, Customer, Sale, SaleDetail, Branch, Payment, Seller, Employee, MechanicPayment
+from app.dinero import redondear, parsear_monto, como_float
 from app.routes.sales import _validar_line_items, _ejecutar_entrega, _permite_venta_sin_stock, _avisar_stock_bajo
 from app.utils import generar_barcode_svg, role_required, perm_required
 from app.etiquetas import TAMANOS, TAMANO_DEFAULT, obtener_tamano, codigo_de, precio_de
@@ -98,11 +99,72 @@ def caja_index():
     inicio = datetime.combine(hoy, time.min)
     fin = datetime.combine(hoy + timedelta(days=1), time.min)
     ventas_hoy = (Sale.query
-                  .filter(Sale.sale_date >= inicio, Sale.sale_date < fin)
+                  .filter(Sale.sale_date >= inicio, Sale.sale_date < fin, Sale.liquidada.is_(True))
                   .order_by(Sale.sale_date.desc()).all())
     total_hoy = sum(float(s.total_amount or 0) for s in ventas_hoy)
     productos_data = [_info_producto(p) for p in productos]
     ultima_venta_id = request.args.get("imprimir", type=int)
+
+    # ---- Panel "Caja Total": cobros por metodo y credito pendiente del dia ----
+    ids_ventas_hoy = [s.sale_id for s in ventas_hoy]
+    pagos_hoy = (Payment.query.filter(Payment.sale_id.in_(ids_ventas_hoy)).all()
+                 if ids_ventas_hoy else [])
+    por_metodo = {"efectivo": 0.0, "tarjeta": 0.0, "transferencia": 0.0, "cheque": 0.0, "otro": 0.0}
+    for pago in pagos_hoy:
+        metodo = pago.payment_method or "otro"
+        por_metodo[metodo if metodo in por_metodo else "otro"] += float(pago.amount or 0)
+    por_metodo = {k: round(v, 2) for k, v in por_metodo.items()}
+    credito_pendiente = round(sum(max(0.0, s.saldo_pendiente()) for s in ventas_hoy), 2)
+    resumen_caja = {
+        "num_ventas": len(ventas_hoy),
+        "total": round(total_hoy, 2),
+        "ticket": round(total_hoy / len(ventas_hoy), 2) if ventas_hoy else 0.0,
+        "cobrado": round(sum(por_metodo.values()), 2),
+        "credito": credito_pendiente,
+        **por_metodo,
+    }
+
+    # ---- Cuadro de comisiones de vendedores (hoy) ----
+    vendedores = Seller.query.filter_by(active=True).order_by(Seller.name).all()
+    todos_vendedores = Seller.query.order_by(Seller.name).all()
+    filas_comision = []
+    for v in todos_vendedores:
+        ventas_v = [s for s in ventas_hoy if s.vendedor_id == v.seller_id]
+        if not v.active and not ventas_v:
+            continue
+        total_v = round(sum(float(s.total_amount or 0) for s in ventas_v), 2)
+        pct = float(v.commission_percent or 0)
+        filas_comision.append({
+            "seller": v, "num": len(ventas_v), "ventas": total_v,
+            "pct": pct, "comision": round(total_v * pct / 100.0, 2),
+        })
+    total_comision = round(sum(f["comision"] for f in filas_comision), 2)
+    ventas_sin_vendedor = round(sum(float(s.total_amount or 0) for s in ventas_hoy if not s.vendedor_id), 2)
+    sin_vendedor_count = sum(1 for s in ventas_hoy if not s.vendedor_id)
+
+    # ---- Mecanicos: facturado, aporte y pagado de hoy ----
+    mecanicos = Employee.query.filter_by(active=True, role="mecanico").order_by(Employee.name).all()
+    pagos_mec_hoy = MechanicPayment.query.filter(MechanicPayment.fecha == hoy).all()
+    filas_mecanicos = []
+    for m in mecanicos:
+        ventas_m = [s for s in ventas_hoy if s.mecanico_id == m.employee_id]
+        facturado = round(sum(float(s.total_amount or 0) for s in ventas_m), 2)
+        aporte = round(sum(float(s.mecanico_pago or 0) for s in ventas_m), 2)
+        pagado = round(sum(float(p.amount or 0) for p in pagos_mec_hoy if p.employee_id == m.employee_id), 2)
+        filas_mecanicos.append({
+            "mecanico": m, "num": len(ventas_m), "facturado": facturado,
+            "aporte": aporte, "pagado": pagado, "saldo": round(max(0.0, aporte - pagado), 2),
+        })
+    total_mec_aporte = round(sum(f["aporte"] for f in filas_mecanicos), 2)
+    total_mec_pagado = round(sum(f["pagado"] for f in filas_mecanicos), 2)
+    total_mec_saldo = round(max(0.0, total_mec_aporte - total_mec_pagado), 2)
+
+    # ---- Pedido sugerido por proveedor: productos en o bajo stock minimo ----
+    sugeridos_count = 0
+    if current_user.is_admin():
+        for prod in Product.query.filter(Product.active.is_(True), Product.min_stock > 0).all():
+            if prod.total_stock() <= (prod.min_stock or 0):
+                sugeridos_count += 1
 
     # Productos mas vendidos de los ultimos 30 dias (accesos rapidos para el cajero)
     frecuentes = []
@@ -125,7 +187,14 @@ def caja_index():
     return render_template("caja_index.html", productos=productos_data, clientes=clientes,
                            ventas_hoy=ventas_hoy, total_hoy=total_hoy,
                            ultima_venta_id=ultima_venta_id, bodega=_bodega_caja(),
-                           iva_pct=iva_porcentaje_actual(), frecuentes=frecuentes)
+                           iva_pct=iva_porcentaje_actual(), frecuentes=frecuentes,
+                           vendedores=vendedores, mecanicos=mecanicos,
+                           resumen_caja=resumen_caja, filas_comision=filas_comision,
+                           total_comision=total_comision, ventas_sin_vendedor=ventas_sin_vendedor,
+                           sin_vendedor_count=sin_vendedor_count,
+                           filas_mecanicos=filas_mecanicos, total_mec_aporte=total_mec_aporte,
+                           total_mec_pagado=total_mec_pagado, total_mec_saldo=total_mec_saldo,
+                           sugeridos_count=sugeridos_count, hoy=hoy.isoformat())
 
 
 @caja_bp.route("/recibo/<int:sale_id>")
@@ -212,9 +281,30 @@ def caja_registrar():
     payment_method = request.form.get("payment_method", "efectivo")
     receipt_number = request.form.get("receipt_number", "").strip() or None
 
+    vendedor_raw = (request.form.get("vendedor_id") or "").strip()
+    vendedor = None
+    if vendedor_raw.isdigit():
+        vendedor = Seller.query.filter_by(seller_id=int(vendedor_raw), active=True).first()
+
+    mecanico_raw = (request.form.get("mecanico_id") or "").strip()
+    mecanico = None
+    if mecanico_raw.isdigit():
+        mecanico = Employee.query.filter_by(employee_id=int(mecanico_raw), role="mecanico", active=True).first()
+
+    total_lineas = como_float(sum((redondear(redondear(up) * qty) for _, qty, up in line_items), redondear(0)))
+    mec_pago = parsear_monto(request.form.get("mecanico_pago")) if (mecanico and request.form.get("mecanico_pago")) else 0
+    mec_pago = como_float(redondear(mec_pago or 0))
+    if not mecanico or mec_pago < 0:
+        mec_pago = 0.0
+    elif mec_pago > total_lineas:
+        mec_pago = total_lineas
+
     sale = Sale(
         customer_id=customer.customer_id,
         user_id=current_user.user_id,
+        vendedor_id=vendedor.seller_id if vendedor else None,
+        mecanico_id=mecanico.employee_id if mecanico else None,
+        mecanico_pago=mec_pago,
         bodega=_bodega_caja(),
         payment_type=payment_type,
         document_type=document_type,

@@ -257,6 +257,8 @@ class CompanySetting(db.Model):
     cedula_api_url = db.Column(db.String(300))
     cedula_api_token = db.Column(db.String(300))
     cedula_api_header = db.Column(db.String(60), default="Authorization")
+    # Color de fondo de la interfaz (clave de FONDOS_SISTEMA en app/utils.py)
+    color_fondo = db.Column(db.String(20), default="azul")
 
     # --- Licencia / control remoto desde el Panel Maestro ---
     # Valores: activo | solo_lectura | suspendido
@@ -296,6 +298,22 @@ class CommissionPayment(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.now)
 
     seller = db.relationship("Seller")
+
+
+class MechanicPayment(db.Model):
+    """Pago realizado a un mecanico por sus aportes/trabajos."""
+    __tablename__ = "mechanic_payments"
+
+    payment_id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey("employees.employee_id"), nullable=False)
+    fecha = db.Column(db.Date, nullable=False)
+    amount = db.Column(db.Numeric(12, 2), default=0)
+    periodo = db.Column(db.String(30))
+    notas = db.Column(db.String(255))
+    created_by = db.Column(db.Integer, db.ForeignKey("users.user_id"))
+    created_at = db.Column(db.DateTime, default=datetime.now)
+
+    mecanico = db.relationship("Employee")
 
 
 class SalesGoal(db.Model):

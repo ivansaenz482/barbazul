@@ -8,9 +8,10 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
-from app.models import Sale, Customer, User, DeliveryGuide, Payment, Product, Category, Supplier, PurchaseInvoice, SupplierPayment, Seller, Expense, Employee, CommissionPayment, SalesGoal, AuditLog, InventoryMovement
+from app.models import Sale, Customer, User, DeliveryGuide, Payment, Product, Category, Supplier, PurchaseInvoice, SupplierPayment, Seller, Expense, Employee, CommissionPayment, MechanicPayment, SalesGoal, AuditLog, InventoryMovement
 from app.extensions import db
 from app.utils import role_required, perm_required
+from app.dinero import parsear_monto, como_float
 
 reports_bp = Blueprint("reports", __name__, url_prefix="/reportes")
 
@@ -2165,8 +2166,20 @@ def mecanicos_reporte():
         hasta = h.strftime("%Y-%m-%d")
 
     mecanicos = Employee.query.filter_by(active=True, role="mecanico").order_by(Employee.name).all()
+    q_pagos = MechanicPayment.query
+    if d:
+        q_pagos = q_pagos.filter(MechanicPayment.fecha >= d.date())
+    if h:
+        q_pagos = q_pagos.filter(MechanicPayment.fecha <= h.date())
+    pagos = q_pagos.order_by(MechanicPayment.fecha.desc(), MechanicPayment.payment_id.desc()).limit(100).all()
+    pagos_por_mec = {}
+    for pago in pagos:
+        pagos_por_mec[pago.employee_id] = pagos_por_mec.get(pago.employee_id, 0.0) + float(pago.amount or 0)
+
     grupos = []
     total_general = 0.0
+    total_aporte = 0.0
+    total_pagado = 0.0
     for m in mecanicos:
         q = Sale.query.filter(Sale.mecanico_id == m.employee_id, Sale.liquidada.is_(True))
         if d:
@@ -2174,12 +2187,70 @@ def mecanicos_reporte():
         if h:
             q = q.filter(Sale.sale_date <= h)
         ventas = q.all()
-        total = sum(float(s.total_amount or 0) for s in ventas)
+        total = round(sum(float(s.total_amount or 0) for s in ventas), 2)
+        aporte = round(sum(float(s.mecanico_pago or 0) for s in ventas), 2)
+        pagado = round(pagos_por_mec.get(m.employee_id, 0.0), 2)
         total_general += total
-        grupos.append({"mecanico": m, "num": len(ventas), "total": total,
-                       "ventas": sorted(ventas, key=lambda s: s.sale_date, reverse=True)})
+        total_aporte += aporte
+        total_pagado += pagado
+        grupos.append({
+            "mecanico": m, "num": len(ventas), "total": total,
+            "aporte": aporte, "pagado": pagado, "saldo": round(aporte - pagado, 2),
+            "ventas": sorted(ventas, key=lambda s: s.sale_date, reverse=True),
+        })
     grupos.sort(key=lambda g: -g["total"])
 
     return render_template("reports_mecanicos.html", grupos=grupos, desde=desde, hasta=hasta,
-                           total_general=total_general,
+                           total_general=round(total_general, 2),
+                           total_aporte=round(total_aporte, 2),
+                           total_pagado=round(total_pagado, 2),
+                           total_saldo=round(total_aporte - total_pagado, 2),
+                           pagos=pagos, mecanicos=mecanicos,
+                           generado=datetime.now().strftime("%d/%m/%Y %H:%M"),
                            generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"))
+
+
+@reports_bp.route("/mecanicos/pagar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def mecanico_pagar():
+    """Registra un pago (adelanto o liquidacion) al mecanico."""
+    mecanico = None
+    emp_id = request.form.get("employee_id")
+    if emp_id and str(emp_id).isdigit():
+        mecanico = Employee.query.filter_by(employee_id=int(emp_id), role="mecanico").first()
+    try:
+        fecha = datetime.strptime(request.form.get("fecha", ""), "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        fecha = date.today()
+    monto = parsear_monto(request.form.get("amount"))
+    monto = como_float(monto) if monto is not None else 0.0
+    if not mecanico or monto <= 0:
+        flash("Selecciona un mecánico y un monto mayor a cero.", "danger")
+        return redirect(url_for("reports.mecanicos_reporte"))
+    db.session.add(MechanicPayment(
+        employee_id=mecanico.employee_id,
+        fecha=fecha,
+        amount=monto,
+        periodo=(request.form.get("periodo") or "").strip()[:30] or None,
+        notas=(request.form.get("notas") or "").strip()[:255] or None,
+        created_by=current_user.user_id,
+    ))
+    db.session.commit()
+    flash(f"Pago registrado al mecánico {mecanico.name}: ${monto:.2f}.", "success")
+    if request.form.get("volver") == "caja":
+        return redirect(url_for("caja.caja_index"))
+    return redirect(url_for("reports.mecanicos_reporte"))
+
+
+@reports_bp.route("/mecanicos/pago/<int:payment_id>/eliminar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def mecanico_pago_eliminar(payment_id):
+    pago = MechanicPayment.query.get_or_404(payment_id)
+    db.session.delete(pago)
+    db.session.commit()
+    flash("Pago a mecánico eliminado.", "info")
+    if request.form.get("volver") == "caja":
+        return redirect(url_for("caja.caja_index"))
+    return redirect(url_for("reports.mecanicos_reporte"))

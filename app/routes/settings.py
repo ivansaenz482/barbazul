@@ -22,8 +22,9 @@ def _allowed_logo(filename):
 @login_required
 @role_required("administrador")
 def settings_page():
+    from app.utils import FONDOS_SISTEMA
     company = CompanySetting.actual()
-    return render_template("settings_page.html", company=company)
+    return render_template("settings_page.html", company=company, fondos=FONDOS_SISTEMA)
 
 
 @settings_bp.route("/nombre", methods=["POST"])
@@ -37,6 +38,24 @@ def save_name():
     company.system_name = request.form.get("system_name", "").strip() or None
     db.session.commit()
     flash("Nombre del sistema actualizado.", "success")
+    return redirect(url_for("settings.settings_page"))
+
+
+@settings_bp.route("/fondo", methods=["POST"])
+@login_required
+@role_required("administrador")
+def save_fondo():
+    from app.utils import FONDOS_SISTEMA
+    company = CompanySetting.actual()
+    if not company:
+        company = CompanySetting()
+        db.session.add(company)
+    fondo = (request.form.get("color_fondo") or "").strip()
+    if fondo not in FONDOS_SISTEMA:
+        fondo = "azul"
+    company.color_fondo = fondo
+    db.session.commit()
+    flash("Color de fondo actualizado.", "success")
     return redirect(url_for("settings.settings_page"))
 
 

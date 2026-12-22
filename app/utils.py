@@ -6,6 +6,16 @@ from flask_login import current_user
 import barcode
 from barcode.writer import SVGWriter
 
+# Opciones del color de fondo de la interfaz (clave -> etiqueta, color de muestra)
+FONDOS_SISTEMA = {
+    "claro": {"label": "Claro", "preview": "#eef1f5"},
+    "azul": {"label": "Azul suave", "preview": "#e6f2fb"},
+    "verde": {"label": "Verde menta", "preview": "#e8f5ee"},
+    "gris": {"label": "Gris perla", "preview": "#eceff3"},
+    "lavanda": {"label": "Lavanda", "preview": "#f0ecf9"},
+    "melocoton": {"label": "Melocotón", "preview": "#fbefe6"},
+}
+
 
 def ahora_local():
     """Hora actual en la zona horaria del negocio (Ecuador = UTC-5 por defecto)."""

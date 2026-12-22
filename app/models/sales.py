@@ -11,6 +11,8 @@ class Sale(db.Model):
     vendedor_id = db.Column(db.Integer, db.ForeignKey("sellers.seller_id"))
     # Mecanico (personal) que realizo el trabajo facturado
     mecanico_id = db.Column(db.Integer, db.ForeignKey("employees.employee_id"))
+    # Monto/aporte que corresponde pagar al mecanico por esta venta
+    mecanico_pago = db.Column(db.Numeric(12, 2), default=0)
     # Bodega/sucursal desde la que se hizo la venta (de donde se descuenta el stock)
     bodega = db.Column(db.String(30), default="local")
     sale_date = db.Column(db.DateTime, default=datetime.now)
@@ -39,6 +41,7 @@ class Sale(db.Model):
     customer = db.relationship("Customer", backref="sales")
     seller = db.relationship("User", foreign_keys=[user_id], backref="sales")
     vendedor = db.relationship("Seller", foreign_keys=[vendedor_id], backref="sales")
+    mecanico = db.relationship("Employee", foreign_keys=[mecanico_id])
     liquidator = db.relationship("User", foreign_keys=[liquidated_by])
     details = db.relationship("SaleDetail", backref="sale", cascade="all, delete-orphan")
     payments = db.relationship("Payment", backref="sale", cascade="all, delete-orphan")

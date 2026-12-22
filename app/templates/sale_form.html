@@ -53,6 +53,12 @@
             </select>
             <div class="form-text">Se acumula el valor facturado a cada mecánico (reporte por mecánico).</div>
         </div>
+        <div class="col-md-6">
+            <label class="form-label">Aporte / pago del mecánico ($)</label>
+            <input type="number" name="mecanico_pago" step="0.01" min="0" class="form-control"
+                   value="{{ '%.2f'|format(sale.mecanico_pago or 0) if sale else '0.00' }}">
+            <div class="form-text">Cuánto de esta venta corresponde pagar al mecánico. Déjalo en 0 si no aplica.</div>
+        </div>
         {% endif %}
         <div class="col-md-6">
             <label class="form-label">Bodega (de dónde sale el stock)</label>
