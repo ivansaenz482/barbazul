@@ -27,7 +27,8 @@ def login():
             db.session.commit()
             flash(f"Bienvenido de nuevo, {admin.nombre.split()[0]}.", "success")
             siguiente = request.args.get("next") or ""
-            if siguiente.startswith("/") and not siguiente.startswith("//"):
+            if (siguiente.startswith("/") and not siguiente.startswith("//")
+                    and "\\" not in siguiente and not siguiente.startswith("/\\")):
                 return redirect(siguiente)
             return redirect(url_for("dashboard.panel"))
         flash("Correo o contraseña incorrectos.", "danger")
