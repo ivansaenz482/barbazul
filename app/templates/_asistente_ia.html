@@ -1,11 +1,10 @@
 {# MEGAN: asistente flotante (solo administrador) #}
 <div class="ia-fab no-print" id="ia-fab" role="group" aria-label="Asistente MEGAN">
     <div class="ia-fab-tools" role="group" aria-label="Opciones de MEGAN">
-        <button type="button" class="ia-fab-tool" id="ia-fab-anclar" title="Anclar a la barra superior" aria-label="Anclar MEGAN a la barra superior">
+        <button type="button" class="ia-fab-tool" id="ia-fab-anclar"
+                title="Quitar de la pantalla (pasa a la barra superior)"
+                aria-label="Quitar MEGAN de la pantalla y mostrar en la barra superior">
             <i class="bi bi-pin-angle"></i>
-        </button>
-        <button type="button" class="ia-fab-tool" id="ia-fab-ocultar" title="Quitar de la pantalla" aria-label="Quitar MEGAN de la pantalla">
-            <i class="bi bi-eye-slash"></i>
         </button>
     </div>
     <button type="button" class="ia-fab-main" data-bs-toggle="offcanvas" data-bs-target="#ia-panel"
@@ -27,13 +26,10 @@
         </div>
         <div class="ms-auto d-flex align-items-center gap-2">
             <span id="ia-modo" class="ia-badge-modo local">Modo local</span>
-            <button type="button" class="ia-head-btn" id="ia-head-anclar" title="Anclar a la barra superior"
-                    aria-label="Anclar MEGAN a la barra superior">
+            <button type="button" class="ia-head-btn" id="ia-head-anclar"
+                    title="Quitar de la pantalla (pasa a la barra superior)"
+                    aria-label="Quitar MEGAN de la pantalla y mostrar en la barra superior">
                 <i class="bi bi-pin-angle" id="ia-head-pin-icono"></i>
-            </button>
-            <button type="button" class="ia-head-btn" id="ia-head-ocultar" title="Quitar de la pantalla"
-                    aria-label="Quitar MEGAN de la pantalla">
-                <i class="bi bi-eye-slash"></i>
             </button>
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
         </div>
@@ -90,9 +86,7 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
     let modoActual = 'flotante';
     try {
         const guardado = localStorage.getItem(CLAVE_MODO);
-        if (guardado === 'flotante' || guardado === 'anclado' || guardado === 'oculto') {
-            modoActual = guardado;
-        }
+        if (guardado === 'anclado' || guardado === 'oculto') modoActual = 'anclado';
     } catch (e) { /* sin permiso de almacenamiento */ }
     let topbarBoton = null;
 
@@ -133,7 +127,9 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
     function actualizarBotonesModo() {
         const anclado = modoActual === 'anclado';
         const pinIcono = document.getElementById('ia-head-pin-icono');
-        const titulo = anclado ? 'Volver a globo flotante' : 'Anclar a la barra superior';
+        const titulo = anclado
+            ? 'Volver a globo flotante'
+            : 'Quitar de la pantalla (pasa a la barra superior)';
         ['ia-fab-anclar', 'ia-head-anclar'].forEach(function (id) {
             const b = document.getElementById(id);
             if (!b) return;
@@ -146,12 +142,12 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
         const btnRestaurar = document.getElementById('megan-restaurar');
         if (btnRestaurar) {
             const li = btnRestaurar.closest('li');
-            if (li) li.style.display = (modoActual === 'oculto') ? '' : 'none';
+            if (li) li.style.display = anclado ? '' : 'none';
         }
     }
 
     function aplicarModo(nuevo) {
-        modoActual = (nuevo === 'anclado' || nuevo === 'oculto') ? nuevo : 'flotante';
+        modoActual = (nuevo === 'anclado') ? 'anclado' : 'flotante';
         try { localStorage.setItem(CLAVE_MODO, modoActual); } catch (e) { /* ignorar */ }
         if (fab) fab.classList.toggle('d-none', modoActual !== 'flotante');
         const btn = crearBotonTopbar();
@@ -171,17 +167,14 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
 
     function alternarAnclaje() {
         const nuevo = modoActual === 'anclado' ? 'flotante' : 'anclado';
+        if (nuevo === 'anclado') {
+            const inst = bootstrap.Offcanvas.getInstance(panel);
+            if (inst) inst.hide();
+        }
         aplicarModo(nuevo);
         avisoMegan(nuevo === 'anclado'
-            ? 'MEGAN anclado a la barra superior.'
-            : 'MEGAN volvió a flotar.');
-    }
-
-    function ocultarMegan() {
-        const inst = bootstrap.Offcanvas.getInstance(panel);
-        if (inst) inst.hide();
-        aplicarModo('oculto');
-        avisoMegan('MEGAN se ocultó. Puedes mostrarlo de nuevo desde tu menú de usuario.');
+            ? 'MEGAN se movió a la barra superior, junto a las notificaciones.'
+            : 'MEGAN volvió a flotar en pantalla.');
     }
 
     ['ia-fab-anclar', 'ia-head-anclar'].forEach(function (id) {
@@ -193,21 +186,12 @@ No necesito que sepas de informática: pregúntame como si hablaras conmigo.</di
             alternarAnclaje();
         });
     });
-    ['ia-fab-ocultar', 'ia-head-ocultar'].forEach(function (id) {
-        const btn = document.getElementById(id);
-        if (!btn) return;
-        btn.addEventListener('click', function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            ocultarMegan();
-        });
-    });
     const btnRestaurarMegan = document.getElementById('megan-restaurar');
     if (btnRestaurarMegan) {
         btnRestaurarMegan.addEventListener('click', function (e) {
             e.preventDefault();
             aplicarModo('flotante');
-            avisoMegan('MEGAN está visible de nuevo.');
+            avisoMegan('MEGAN volvió a flotar en pantalla.');
         });
     }
 

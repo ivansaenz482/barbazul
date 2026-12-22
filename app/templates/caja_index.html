@@ -34,9 +34,10 @@
     .prod-card .n { font-weight: 700; font-size: .86rem; line-height: 1.2; color: #16303f; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .prod-card .p { font-weight: 800; font-size: 1.05rem; color: #0e7490; }
     .prod-card .s { font-size: .7rem; color: #6b7c8c; }
-    .prod-card .stock { position: absolute; top: .5rem; right: .5rem; font-size: .66rem; }
+    .prod-card .prod-card-top { display: flex; align-items: center; justify-content: space-between; gap: .35rem; width: 100%; min-height: 20px; }
+    .prod-card .stock { position: static; flex: 0 0 auto; font-size: .66rem; }
     .prod-card.agotado { opacity: .55; cursor: not-allowed; }
-    .prod-card .cat { font-size: .66rem; color: #8497a3; text-transform: uppercase; letter-spacing: .5px; }
+    .prod-card .cat { font-size: .66rem; color: #8497a3; text-transform: uppercase; letter-spacing: .5px; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .pos-card { background: #fff; border: 1px solid #dbe6ec; border-radius: 14px; box-shadow: 0 6px 20px rgba(7,36,56,.07); overflow: hidden; }
     .pos-card-head { display: flex; align-items: center; justify-content: space-between; padding: .75rem 1rem; border-bottom: 1px solid #eef3f6; background: linear-gradient(90deg, rgba(34,211,238,.08), rgba(255,255,255,0)); }
@@ -165,6 +166,8 @@
     .prod-card { min-height: 110px; }
     .prod-card .n { font-size: .9rem; }
     .prod-card .s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pos-select-bodega { min-width: 155px; }
+    .pos-select-lista { min-width: 128px; }
 </style>
 
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
@@ -174,7 +177,7 @@
     </div>
     <div class="d-flex align-items-center gap-2">
         {% if current_user.ve_todas_bodegas() %}
-        <select onchange="location.search='?bodega='+this.value" class="form-select form-select-sm" style="width:auto;">
+        <select onchange="location.search='?bodega='+this.value" class="form-select form-select-sm pos-select-bodega">
             {% for clave, etq in ubicaciones %}
             <option value="{{ clave }}" {% if bodega == clave %}selected{% endif %}>{{ etq }}</option>
             {% endfor %}
@@ -218,7 +221,7 @@
                 <div id="chips-categorias" class="d-flex flex-wrap gap-1"></div>
                 <div class="ms-auto d-flex align-items-center gap-1">
                     <span class="small text-muted">Lista:</span>
-                    <select id="lista-precios" class="form-select form-select-sm" style="width:auto;">
+                    <select id="lista-precios" class="form-select form-select-sm pos-select-lista">
                         <option value="contado">Contado</option>
                         <option value="credito">Crédito</option>
                         <option value="mayorista">Mayorista</option>
@@ -605,8 +608,10 @@ function pintarGrid() {
             const agotado = Number(p.current_stock) <= 0;
             const codigo = p.sku || p.barcode || '';
             return `<button type="button" class="prod-card ${agotado ? 'agotado' : ''}" data-id="${p.product_id}" ${agotado ? 'disabled' : ''}>
-                <span class="badge ${agotado ? 'bg-danger' : 'bg-success'} stock">${agotado ? 'Agotado' : p.current_stock + ' disp.'}</span>
-                ${p.category ? `<span class="cat">${esc(p.category)}</span>` : ''}
+                <span class="prod-card-top">
+                    <span class="cat">${p.category ? esc(p.category) : ''}</span>
+                    <span class="badge ${agotado ? 'bg-danger' : 'bg-success'} stock">${agotado ? 'Agotado' : p.current_stock + ' disp.'}</span>
+                </span>
                 <span class="n">${esc(p.name)}</span>
                 <span class="p">${money(precioLista(p))}</span>
                 <span class="s">${esc(p.presentacion || '')}${codigo ? ' · ' + esc(codigo) : ''}</span>
