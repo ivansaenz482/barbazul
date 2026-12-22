@@ -752,7 +752,7 @@ def purchase_edit(invoice_id):
             return render_template("purchase_edit.html", invoice=invoice, suppliers=suppliers, products=products, bodega_actual=bodega_destino)
 
         # Revertir el stock anterior (de la ubicacion original) y reiniciar la ubicacion
-        from app.stock import restar_stock, sumar_stock
+        from app.stock import restar_stock, sumar_stock, etiqueta_ubicacion
         for detalle in list(invoice.details):
             mv_list = InventoryMovement.query.filter_by(reference_type="compra", reference_id=invoice.invoice_id, product_id=detalle.product_id).all()
             prod = detalle.product
