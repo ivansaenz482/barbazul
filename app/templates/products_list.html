@@ -2,6 +2,10 @@
 {% block title %}Productos{% endblock %}
 {% block content %}
 
+{% macro pag_url(n) -%}
+{{ url_for('products.products_list') }}?page={{ n }}{% if search %}&q={{ search|urlencode }}{% endif %}{% if ver_inactivos %}&inactivos=1{% elif solo_pendientes %}&pendientes=1{% endif %}
+{%- endmacro %}
+
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h2>📦 Productos{% if ver_inactivos %} archivados{% endif %}</h2>
     <div class="d-flex gap-2 flex-wrap">
@@ -153,5 +157,38 @@
         </tbody>
     </table>
 </div>
+
+{% if paginacion %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+    <span class="text-muted small">
+        {% if paginacion.total %}
+            Mostrando {{ paginacion.first }}–{{ paginacion.last }} de {{ paginacion.total }} producto(s)
+        {% else %}
+            0 producto(s)
+        {% endif %}
+    </span>
+    {% if paginacion.pages > 1 %}
+    <nav aria-label="Paginación de productos">
+        <ul class="pagination pagination-sm mb-0">
+            <li class="page-item {% if not paginacion.has_prev %}disabled{% endif %}">
+                <a class="page-link" href="{{ pag_url(paginacion.prev_num or 1) }}">Anterior</a>
+            </li>
+            {% for p in paginacion.iter_pages(left_edge=1, left_current=2, right_current=2, right_edge=1) %}
+                {% if p %}
+                <li class="page-item {% if p == paginacion.page %}active{% endif %}">
+                    <a class="page-link" href="{{ pag_url(p) }}">{{ p }}</a>
+                </li>
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">…</span></li>
+                {% endif %}
+            {% endfor %}
+            <li class="page-item {% if not paginacion.has_next %}disabled{% endif %}">
+                <a class="page-link" href="{{ pag_url(paginacion.next_num or paginacion.page) }}">Siguiente</a>
+            </li>
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+{% endif %}
 
 {% endblock %}

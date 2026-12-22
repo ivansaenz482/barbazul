@@ -169,6 +169,7 @@
     .prod-card .s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .pos-select-bodega { min-width: 155px; }
     .pos-select-lista { min-width: 128px; }
+    .pos-select-categoria { max-width: 230px; min-width: 150px; }
 
     /* ===== Caja Total, pantalla fija y nuevos campos ===== */
     .pos-page { display: flex; flex-direction: column; gap: .55rem; }
@@ -337,8 +338,12 @@
                 <span><kbd>F4</kbd> cobrar</span>
             </div>
             <div class="pos-toolbar">
-                <button type="button" class="chip activo" data-cat="">Todos</button>
-                <div id="chips-categorias" class="d-flex flex-wrap gap-1"></div>
+                <select id="filtro-categoria" class="form-select form-select-sm pos-select-categoria" title="Filtrar por categoría">
+                    <option value="">Todas las categorías</option>
+                    {% for cid, cname in categorias_caja %}
+                    <option value="{{ cid }}">{{ cname }}</option>
+                    {% endfor %}
+                </select>
                 <div class="ms-auto d-flex align-items-center gap-1">
                     <span class="small text-muted">Lista:</span>
                     <select id="lista-precios" class="form-select form-select-sm pos-select-lista">
@@ -758,14 +763,21 @@
 </div> <!-- /pos-page -->
 
 <script>
-const PRODUCTOS = {{ productos|tojson }};
+const PRODUCTOS_BASE = {{ productos_iniciales|tojson }};
+let PRODUCTOS = PRODUCTOS_BASE.slice();
+let PRODUCTOS_TOTAL = {{ total_productos|tojson }};
+const TOTAL_BASE = PRODUCTOS_TOTAL;
 const FRECUENTES_SERVIDOR = {{ frecuentes|tojson }};
+const API_PRODUCTOS = "{{ url_for('caja.caja_api_productos') }}";
+const API_PRODUCTO = "{{ url_for('caja.caja_api_producto') }}";
 let CART = [];
 let CATEGORIA = "";
 let LISTA = "contado";
 let SUGERENCIAS = [];
 let SUG_INDEX = -1;
 let AVISO_TIMER = null;
+let SEARCH_TIMER = null;
+let SEARCH_SEQ = 0;
 
 const $ = (id) => document.getElementById(id);
 const money = (n) => '$' + (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
@@ -781,12 +793,22 @@ function norm(s) {
     return String(s || '').toLowerCase().normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 }
-PRODUCTOS.forEach(function (p) {
+function prepararProducto(p) {
+    if (!p || p._prep) return p;
     p._codigo = norm(p.barcode || '');
     p._sku = norm(p.sku || '');
     p._nombre = norm(p.name || '');
     p._busqueda = norm([p.name, p.sku, p.barcode, p.category, p.presentacion].join(' '));
-});
+    p._prep = true;
+    return p;
+}
+PRODUCTOS.forEach(prepararProducto);
+FRECUENTES_SERVIDOR.forEach(prepararProducto);
+
+function usarCatalogoBase() {
+    PRODUCTOS = PRODUCTOS_BASE.slice();
+    PRODUCTOS_TOTAL = TOTAL_BASE;
+}
 
 function precioLista(p) {
     if (LISTA === 'credito' && p.price_credito) return Number(p.price_credito);
@@ -815,30 +837,25 @@ function avisar(texto, esError) {
     AVISO_TIMER = setTimeout(function () { el.classList.remove('show'); }, 2300);
 }
 
-/* ---------------- Búsqueda de productos ---------------- */
-function productosFiltrados(texto) {
-    const t = norm(texto);
-    if (!t) {
-        return PRODUCTOS.filter(p => !CATEGORIA || p.category === CATEGORIA);
+/* ---------------- Búsqueda de productos (servidor) ---------------- */
+async function buscarEnServidor(texto) {
+    const seq = ++SEARCH_SEQ;
+    const params = new URLSearchParams();
+    if (texto) params.set('q', texto);
+    if (CATEGORIA) params.set('categoria', CATEGORIA);
+    params.set('limit', '96');
+    try {
+        const res = await fetch(API_PRODUCTOS + '?' + params.toString(), { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (seq !== SEARCH_SEQ) return null;
+        PRODUCTOS = (data.items || []).map(prepararProducto);
+        PRODUCTOS_TOTAL = Number(data.total || PRODUCTOS.length);
+        return PRODUCTOS;
+    } catch (e) {
+        if (seq === SEARCH_SEQ) avisar('No se pudo buscar productos. Revisa la conexión.', true);
+        return null;
     }
-    const tokens = t.split(' ').filter(Boolean);
-    const encontrados = [];
-    PRODUCTOS.forEach(function (p) {
-        if (!tokens.every(tok => p._busqueda.includes(tok))) return;
-        let score = 10;
-        if (p._codigo && p._codigo === t) score = 100;
-        else if (p._sku && p._sku === t) score = 90;
-        else if (String(p.product_id) === t) score = 80;
-        else if (p._nombre === t) score = 70;
-        else if (p._nombre.startsWith(t)) score = 55;
-        else if (p._nombre.includes(t)) score = 40;
-        encontrados.push({ p: p, score: score });
-    });
-    encontrados.sort(function (a, b) {
-        if (b.score !== a.score) return b.score - a.score;
-        return a.p.name.localeCompare(b.p.name);
-    });
-    return encontrados.map(x => x.p);
 }
 
 function ocultarSugerencias() {
@@ -866,15 +883,14 @@ function marcarSugerenciaActiva() {
     });
 }
 
-function pintarSugerencias() {
+function pintarSugerenciasDesde(items, texto) {
     const panel = $('pos-sugerencias');
     if (!panel) return;
-    const texto = (input.value || '').trim();
     const limpiar = $('buscar-limpiar');
     if (limpiar) limpiar.classList.toggle('d-none', !texto);
     if (!texto) { ocultarSugerencias(); return; }
 
-    SUGERENCIAS = productosFiltrados(texto).slice(0, 8);
+    SUGERENCIAS = (items || []).slice(0, 8);
     if (SUG_INDEX < 0 || SUG_INDEX >= SUGERENCIAS.length) SUG_INDEX = SUGERENCIAS.length ? 0 : -1;
 
     if (!SUGERENCIAS.length) {
@@ -912,40 +928,55 @@ function enfocarBuscador(seleccionar) {
     if (seleccionar && typeof input.select === 'function') input.select();
 }
 
+async function ejecutarBusqueda(texto) {
+    if (!texto) {
+        if (!CATEGORIA) {
+            SEARCH_SEQ++;
+            usarCatalogoBase();
+            ocultarSugerencias();
+            pintarGrid();
+            return;
+        }
+        const items = await buscarEnServidor('');
+        if (items === null) return;
+        ocultarSugerencias();
+        pintarGrid();
+        return;
+    }
+    const items = await buscarEnServidor(texto);
+    if (items === null) return;
+    pintarGrid();
+    pintarSugerenciasDesde(items, texto);
+}
+
+function programarBusqueda(texto) {
+    clearTimeout(SEARCH_TIMER);
+    SEARCH_TIMER = setTimeout(function () { ejecutarBusqueda(texto); }, 160);
+}
+
 function limpiarBusqueda() {
+    clearTimeout(SEARCH_TIMER);
     input.value = '';
     const limpiar = $('buscar-limpiar');
     if (limpiar) limpiar.classList.add('d-none');
     ocultarSugerencias();
-    pintarGrid();
+    if (!CATEGORIA) {
+        SEARCH_SEQ++;
+        usarCatalogoBase();
+        pintarGrid();
+    } else {
+        ejecutarBusqueda('');
+    }
     enfocarBuscador();
 }
 
 /* ---------------- Catálogo ---------------- */
-function pintarCategorias() {
-    const cats = [...new Set(PRODUCTOS.map(p => p.category).filter(Boolean))].sort();
-    $('chips-categorias').innerHTML = cats.map(c =>
-        `<button type="button" class="chip" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
-    document.querySelectorAll('.chip[data-cat]').forEach(function (b) {
-        b.addEventListener('click', function () {
-            CATEGORIA = b.dataset.cat || '';
-            document.querySelectorAll('.chip[data-cat]').forEach(x => x.classList.toggle('activo', x === b));
-            input.value = '';
-            const limpiar = $('buscar-limpiar');
-            if (limpiar) limpiar.classList.add('d-none');
-            ocultarSugerencias();
-            pintarGrid();
-            enfocarBuscador();
-        });
-    });
-}
-
 function pintarGrid() {
     const grid = $('grid-productos');
     const scrollTop = grid ? grid.scrollTop : 0;
     const texto = input.value || '';
-    const lista = productosFiltrados(texto);
-    const total = lista.length;
+    const lista = PRODUCTOS;
+    const total = PRODUCTOS_TOTAL || lista.length;
     const visibles = lista.slice(0, 96);
     if (!visibles.length) {
         grid.innerHTML = `<div class="cart-empty" style="grid-column:1/-1;">No se encontraron productos${texto ? ' para: ' + esc(texto) : ''}.</div>`;
@@ -999,11 +1030,12 @@ function pintarFrecuentes() {
     const vistos = new Set();
     const lista = [];
     (FRECUENTES_SERVIDOR || []).forEach(function (p) {
+        prepararProducto(p);
         if (!vistos.has(p.product_id)) { vistos.add(p.product_id); lista.push(p); }
     });
     leerFrecuentesLocales().forEach(function (id) {
         if (lista.length >= 8 || vistos.has(id)) return;
-        const p = PRODUCTOS.find(x => x.product_id === id);
+        const p = PRODUCTOS_BASE.find(x => x.product_id === id) || PRODUCTOS.find(x => x.product_id === id);
         if (p) { vistos.add(id); lista.push(p); }
     });
     const recorte = lista.slice(0, 8);
@@ -1017,7 +1049,7 @@ function pintarFrecuentes() {
     }).join('');
     cont.querySelectorAll('.frec-chip').forEach(function (b) {
         b.addEventListener('click', function () {
-            const p = PRODUCTOS.find(x => x.product_id === Number(b.dataset.id));
+            const p = recorte.find(x => x.product_id === Number(b.dataset.id));
             if (p) agregar(p);
             enfocarBuscador();
         });
@@ -1185,17 +1217,30 @@ document.querySelectorAll('#metodos button').forEach(function (b) {
 /* ---------------- Eventos del buscador ---------------- */
 input.addEventListener('input', function () {
     SUG_INDEX = 0;
-    pintarSugerencias();
-    pintarGrid();
+    const texto = input.value.trim();
+    const limpiar = $('buscar-limpiar');
+    if (limpiar) limpiar.classList.toggle('d-none', !texto);
+    if (!texto) {
+        clearTimeout(SEARCH_TIMER);
+        if (!CATEGORIA) {
+            SEARCH_SEQ++;
+            usarCatalogoBase();
+            ocultarSugerencias();
+            pintarGrid();
+        } else {
+            ejecutarBusqueda('');
+        }
+        return;
+    }
+    programarBusqueda(texto);
 });
 
 input.addEventListener('focus', function () {
-    if (input.value.trim()) pintarSugerencias();
+    if (input.value.trim()) programarBusqueda(input.value.trim());
 });
 
-input.addEventListener('keydown', function (e) {
+input.addEventListener('keydown', async function (e) {
     if (e.key === 'ArrowDown') {
-        if (!SUGERENCIAS.length) pintarSugerencias();
         if (SUGERENCIAS.length) {
             e.preventDefault();
             SUG_INDEX = (SUG_INDEX + 1) % SUGERENCIAS.length;
@@ -1221,18 +1266,27 @@ input.addEventListener('keydown', function (e) {
     e.preventDefault();
     const texto = input.value.trim();
     if (!texto) return;
-    if (!SUGERENCIAS.length) pintarSugerencias();
+    clearTimeout(SEARCH_TIMER);
+    const items = await buscarEnServidor(texto);
+    if (items === null) return;
+    pintarGrid();
+    pintarSugerenciasDesde(items, texto);
     const tNorm = norm(texto);
-    const exacto = PRODUCTOS.find(p => p._codigo && p._codigo === tNorm) ||
-                   PRODUCTOS.find(p => p._sku && p._sku === tNorm) ||
-                   (/^\d+$/.test(texto) ? PRODUCTOS.find(p => p.product_id === Number(texto)) : null);
+    let exacto = items.find(p => p._codigo && p._codigo === tNorm) ||
+                 items.find(p => p._sku && p._sku === tNorm) ||
+                 (/^\d+$/.test(texto) ? items.find(p => p.product_id === Number(texto)) : null);
+    if (!exacto) {
+        try {
+            const rr = await fetch(API_PRODUCTO + '?q=' + encodeURIComponent(texto), { headers: { 'Accept': 'application/json' } });
+            if (rr.ok) exacto = prepararProducto(await rr.json());
+        } catch (err) { /* sin conexion */ }
+    }
     let elegido = exacto;
     if (!elegido && SUGERENCIAS.length) elegido = SUGERENCIAS[SUG_INDEX >= 0 ? SUG_INDEX : 0];
     if (elegido) {
         if (agregar(elegido)) limpiarBusqueda();
     } else {
         avisar(`Producto no encontrado: "${texto}"`, true);
-        pintarSugerencias();
     }
 });
 
@@ -1249,10 +1303,29 @@ document.addEventListener('click', function (e) {
     }
 });
 
+const catSelect = $('filtro-categoria');
+if (catSelect) catSelect.addEventListener('change', async function () {
+    CATEGORIA = this.value || '';
+    input.value = '';
+    const limpiar = $('buscar-limpiar');
+    if (limpiar) limpiar.classList.add('d-none');
+    clearTimeout(SEARCH_TIMER);
+    ocultarSugerencias();
+    if (!CATEGORIA) {
+        SEARCH_SEQ++;
+        usarCatalogoBase();
+        pintarGrid();
+    } else {
+        const items = await buscarEnServidor('');
+        if (items !== null) pintarGrid();
+    }
+    enfocarBuscador();
+});
+
 $('lista-precios').addEventListener('change', function () {
     LISTA = this.value;
     pintarGrid();
-    pintarSugerencias();
+    if (input.value.trim()) pintarSugerenciasDesde(PRODUCTOS, input.value.trim());
     pintarFrecuentes();
 });
 
@@ -1302,7 +1375,6 @@ if (ULTIMA_VENTA) {
     history.replaceState(null, '', window.location.pathname);
 }
 
-pintarCategorias();
 pintarGrid();
 pintarFrecuentes();
 pintarCarrito();

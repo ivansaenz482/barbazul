@@ -23,7 +23,11 @@ products_bp = Blueprint("products", __name__, url_prefix="/productos")
 @perm_required("can_view_inventario")
 def categories_list():
     categories = Category.query.order_by(Category.name).all()
-    return render_template("categories_list.html", categories=categories)
+    conteos = dict(
+        db.session.query(Product.category_id, db.func.count(Product.product_id))
+        .group_by(Product.category_id).all()
+    )
+    return render_template("categories_list.html", categories=categories, conteos=conteos)
 
 
 @products_bp.route("/categorias/nueva", methods=["GET", "POST"])
@@ -310,13 +314,20 @@ def products_list():
         query = query.filter(
             (Product.sale_price.is_(None)) | (Product.sale_price <= 0),
         )
-    products = query.order_by(Product.name).all()
     sin_precio = sin_precio_query.count()
     inactivos_count = Product.query.filter(Product.active.is_(False)).count()
+    page = request.args.get("page", 1, type=int) or 1
+    page = max(1, page)
+    por_pagina = 50
+    paginacion = query.order_by(Product.name).paginate(page=page, per_page=por_pagina, error_out=False)
+    if paginacion.pages and page > paginacion.pages:
+        paginacion = query.order_by(Product.name).paginate(
+            page=paginacion.pages, per_page=por_pagina, error_out=False)
     return render_template(
-        "products_list.html", products=products, search=search,
+        "products_list.html", products=paginacion.items, search=search,
         solo_pendientes=solo_pendientes, sin_precio=sin_precio,
         ver_inactivos=ver_inactivos, inactivos_count=inactivos_count,
+        paginacion=paginacion,
     )
 
 

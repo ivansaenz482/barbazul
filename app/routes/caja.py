@@ -3,7 +3,8 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user
 from sqlalchemy import func
 from app.extensions import db
-from app.models import Product, Customer, Sale, SaleDetail, Branch, Payment, Seller, Employee, MechanicPayment
+from app.models import (Product, Customer, Sale, SaleDetail, Branch, Payment, Seller, Employee,
+                        MechanicPayment, Category)
 from app.dinero import redondear, parsear_monto, como_float
 from app.routes.sales import _validar_line_items, _ejecutar_entrega, _permite_venta_sin_stock, _avisar_stock_bajo
 from app.utils import generar_barcode_svg, role_required, perm_required
@@ -17,13 +18,18 @@ NOMBRE_CLIENTE_CONSUMIDOR = "Consumidor Final"
 TIPO_DOCUMENTOS = ("factura", "nota_venta_autorizada", "nota_pedido")
 
 
-def _productos_vendibles():
-    """Productos activos que el usuario puede vender (respeta categorias asignadas)."""
+def _query_productos_vendibles():
+    """Query de productos activos que el usuario puede vender (respeta categorias)."""
     query = Product.query.filter_by(active=True)
     if not current_user.is_admin() and current_user.allowed_categories:
         categorias_permitidas = [c.category_id for c in current_user.allowed_categories]
         query = query.filter(Product.category_id.in_(categorias_permitidas))
-    return query.order_by(Product.name).all()
+    return query
+
+
+def _productos_vendibles():
+    """Productos activos que el usuario puede vender (respeta categorias asignadas)."""
+    return _query_productos_vendibles().order_by(Product.name).all()
 
 
 def _cliente_mostrador():
@@ -93,7 +99,6 @@ def _info_producto(product):
 @login_required
 @perm_required("can_view_ventas")
 def caja_index():
-    productos = _productos_vendibles()
     clientes = Customer.query.filter_by(active=True).order_by(Customer.full_name).all()
     hoy = date.today()
     inicio = datetime.combine(hoy, time.min)
@@ -102,8 +107,22 @@ def caja_index():
                   .filter(Sale.sale_date >= inicio, Sale.sale_date < fin, Sale.liquidada.is_(True))
                   .order_by(Sale.sale_date.desc()).all())
     total_hoy = sum(float(s.total_amount or 0) for s in ventas_hoy)
-    productos_data = [_info_producto(p) for p in productos]
     ultima_venta_id = request.args.get("imprimir", type=int)
+
+    # Catalogo inicial pequeno; el resto se busca por API (soporta miles de productos)
+    query_prod = _query_productos_vendibles()
+    total_productos = query_prod.count()
+    productos_iniciales = [_info_producto(p) for p in query_prod.order_by(Product.name).limit(96).all()]
+    categorias_caja = (
+        db.session.query(Category.category_id, Category.name)
+        .join(Product, Product.category_id == Category.category_id)
+        .filter(Product.active.is_(True))
+        .group_by(Category.category_id, Category.name)
+        .order_by(Category.name).all()
+    )
+    if not current_user.is_admin() and current_user.allowed_categories:
+        ids_cat = {c.category_id for c in current_user.allowed_categories}
+        categorias_caja = [c for c in categorias_caja if c[0] in ids_cat]
 
     # ---- Panel "Caja Total": cobros por metodo y credito pendiente del dia ----
     ids_ventas_hoy = [s.sale_id for s in ventas_hoy]
@@ -178,13 +197,25 @@ def caja_index():
             .order_by(func.sum(SaleDetail.quantity).desc())
             .limit(12).all()
         )
-        por_id = {p["product_id"]: p for p in productos_data}
-        frecuentes = [por_id[pid] for pid, _uds in filas if pid in por_id][:8]
+        cat_permitidas = None
+        if not current_user.is_admin() and current_user.allowed_categories:
+            cat_permitidas = {c.category_id for c in current_user.allowed_categories}
+        for pid, _uds in filas:
+            prod = Product.query.get(pid)
+            if not prod or not prod.active:
+                continue
+            if cat_permitidas is not None and prod.category_id not in cat_permitidas:
+                continue
+            frecuentes.append(_info_producto(prod))
+            if len(frecuentes) >= 8:
+                break
     except Exception:
         db.session.rollback()
         frecuentes = []
 
-    return render_template("caja_index.html", productos=productos_data, clientes=clientes,
+    return render_template("caja_index.html",
+                           productos_iniciales=productos_iniciales, total_productos=total_productos,
+                           categorias_caja=categorias_caja, clientes=clientes,
                            ventas_hoy=ventas_hoy, total_hoy=total_hoy,
                            ultima_venta_id=ultima_venta_id, bodega=_bodega_caja(),
                            iva_pct=iva_porcentaje_actual(), frecuentes=frecuentes,
@@ -204,6 +235,44 @@ def caja_recibo(sale_id):
     """Recibo de la venta de caja, listo para imprimir."""
     sale = Sale.query.get_or_404(sale_id)
     return render_template("caja_recibo.html", sale=sale)
+
+
+@caja_bp.route("/api/productos")
+@login_required
+@perm_required("can_view_ventas")
+def caja_api_productos():
+    """Busqueda paginada de productos para la Caja (evita cargar miles en el HTML)."""
+    q = request.args.get("q", "").strip()
+    categoria = request.args.get("categoria", "").strip()
+    try:
+        limit = max(1, min(96, int(request.args.get("limit") or 40)))
+    except (TypeError, ValueError):
+        limit = 40
+    query = _query_productos_vendibles()
+    if categoria.isdigit():
+        query = query.filter(Product.category_id == int(categoria))
+    if q:
+        tokens = [t for t in q.split() if t][:5]
+        for tok in tokens:
+            patron = f"%{tok}%"
+            query = query.filter(db.or_(
+                Product.name.ilike(patron),
+                Product.sku.ilike(patron),
+                Product.barcode.ilike(patron),
+            ))
+    total = query.count()
+    items = query.order_by(Product.name).limit(limit).all()
+    exacto = None
+    if q:
+        exacto = query.filter(Product.barcode == q).first()
+        if not exacto:
+            exacto = query.filter(db.func.lower(Product.sku) == q.lower()).first()
+        if not exacto and q.isdigit():
+            exacto = query.filter(Product.product_id == int(q)).first()
+    if exacto:
+        items = [exacto] + [p for p in items if p.product_id != exacto.product_id]
+        items = items[:limit]
+    return jsonify({"total": total, "items": [_info_producto(p) for p in items]})
 
 
 @caja_bp.route("/api/producto")
@@ -343,9 +412,24 @@ def caja_registrar():
 @login_required
 @role_required("administrador")
 def caja_etiquetas():
-    productos = Product.query.filter_by(active=True).order_by(Product.name).all()
+    q = request.args.get("q", "").strip()
+    page = max(1, request.args.get("page", 1, type=int) or 1)
+    query = Product.query.filter_by(active=True)
+    if q:
+        for tok in q.split()[:5]:
+            patron = f"%{tok}%"
+            query = query.filter(db.or_(
+                Product.name.ilike(patron),
+                Product.sku.ilike(patron),
+                Product.barcode.ilike(patron),
+            ))
+    por_pagina = 60
+    paginacion = query.order_by(Product.name).paginate(page=page, per_page=por_pagina, error_out=False)
+    if paginacion.pages and page > paginacion.pages:
+        paginacion = query.order_by(Product.name).paginate(
+            page=paginacion.pages, per_page=por_pagina, error_out=False)
     return render_template(
-        "caja_etiquetas.html", productos=productos,
+        "caja_etiquetas.html", productos=paginacion.items, paginacion=paginacion, q=q,
         tamanos=TAMANOS, tamano_default=TAMANO_DEFAULT,
     )
 

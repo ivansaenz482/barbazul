@@ -24,7 +24,7 @@
             <tr>
                 <td>{{ c.name }}</td>
                 <td>{{ c.description or "—" }}</td>
-                <td>{{ c.products|length }}</td>
+                <td>{{ conteos.get(c.category_id, 0) }}</td>
                 {% if current_user.is_admin() %}
                 <td>
                     <a href="{{ url_for('products.category_edit', category_id=c.category_id) }}" class="btn btn-sm btn-outline-primary">Editar</a>

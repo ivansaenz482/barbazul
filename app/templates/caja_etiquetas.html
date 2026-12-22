@@ -40,7 +40,12 @@
             </div>
             <div class="col-md-3">
                 <label class="form-label small">Buscar producto</label>
-                <input type="text" id="buscar" class="form-control form-control-sm" placeholder="Nombre, código o SKU...">
+                <div class="input-group input-group-sm">
+                    <input type="text" id="buscar" name="q" form="form-buscar-etiquetas"
+                           class="form-control form-control-sm" placeholder="Nombre, código o SKU..."
+                           value="{{ q }}">
+                    <button type="submit" form="form-buscar-etiquetas" class="btn btn-outline-secondary btn-sm">Buscar</button>
+                </div>
             </div>
         </div>
         <div class="form-text mt-2">
@@ -51,6 +56,7 @@
     </div>
 </div>
 
+<form method="GET" action="{{ url_for('caja.caja_etiquetas') }}" id="form-buscar-etiquetas"></form>
 <form method="GET" action="{{ url_for('caja.caja_etiquetas_imprimir') }}" target="_blank" id="form-etiquetas">
     <div class="table-responsive bg-white rounded shadow-sm">
         <table class="table table-hover align-middle mb-0" id="tabla-etiquetas">
@@ -97,6 +103,36 @@
         </table>
     </div>
 
+    {% if paginacion %}
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+        <span class="text-muted small">
+            {% if paginacion.total %}Mostrando {{ paginacion.first }}–{{ paginacion.last }} de {{ paginacion.total }} producto(s){% else %}0 producto(s){% endif %}
+            {% if q %} · Búsqueda: «{{ q }}»{% endif %}
+        </span>
+        {% if paginacion.pages > 1 %}
+        <nav aria-label="Paginación de etiquetas">
+            <ul class="pagination pagination-sm mb-0">
+                <li class="page-item {% if not paginacion.has_prev %}disabled{% endif %}">
+                    <a class="page-link" href="{{ url_for('caja.caja_etiquetas', page=paginacion.prev_num or 1, q=q) }}">Anterior</a>
+                </li>
+                {% for n in paginacion.iter_pages(left_edge=1, left_current=2, right_current=2, right_edge=1) %}
+                    {% if n %}
+                    <li class="page-item {% if n == paginacion.page %}active{% endif %}">
+                        <a class="page-link" href="{{ url_for('caja.caja_etiquetas', page=n, q=q) }}">{{ n }}</a>
+                    </li>
+                    {% else %}
+                    <li class="page-item disabled"><span class="page-link">…</span></li>
+                    {% endif %}
+                {% endfor %}
+                <li class="page-item {% if not paginacion.has_next %}disabled{% endif %}">
+                    <a class="page-link" href="{{ url_for('caja.caja_etiquetas', page=paginacion.next_num or paginacion.page, q=q) }}">Siguiente</a>
+                </li>
+            </ul>
+        </nav>
+        {% endif %}
+    </div>
+    {% endif %}
+
     <div class="d-flex flex-wrap gap-2 mt-3 mb-4 align-items-center">
         <button type="button" class="btn btn-outline-primary btn-sm" onclick="seleccionarTodo(true)">Seleccionar todo</button>
         <button type="button" class="btn btn-outline-secondary btn-sm" onclick="seleccionarTodo(false)">Quitar todo</button>
@@ -132,13 +168,6 @@ function seleccionarTodo(estado) {
     });
     actualizarResumen();
 }
-
-document.getElementById('buscar').addEventListener('input', function () {
-    const t = this.value.trim().toLowerCase();
-    document.querySelectorAll('#tabla-etiquetas tbody tr[data-buscar]').forEach(tr => {
-        tr.style.display = (!t || tr.dataset.buscar.includes(t)) ? '' : 'none';
-    });
-});
 
 document.getElementById('form-etiquetas').addEventListener('submit', (e) => {
     e.preventDefault();
