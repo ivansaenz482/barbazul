@@ -75,6 +75,16 @@ Opciones principales:
   cargados/actualizados; validación de stock y valor de inventario OK.
 - El importador ahora usa inserciones en bloque (la carga completa tomó ~41 s por el proxy
   temporal de Railway, que se eliminó al terminar).
+- **Historial 2026 aplicado el 2026-12-22**: 47.764 ventas (46.511 activas por
+  $627.730,40; 1.250 anuladas por $26.510,92; 3 inactivas por $69,99), 80.573
+  líneas de detalle y 48.384 pagos. Validación de conteos y montos contra el
+  origen: OK. RUC Irma: 17.384 facturas activas ($274.463,30); RUC Santiago:
+  11.024 facturas activas ($190.178,81); notas de venta activas: 18.103
+  ($163.088,29). Se vincularon 45.948 ventas a clientes y 72.263 líneas a
+  productos de NovaSysT. Respaldo previo:
+  `backups\produccion_pre_historial_20261222.sql` (+ `.sha256`). Reporte:
+  `backups\reporte_importacion_siscom_historial_2026_prod.json`. El proxy
+  temporal se eliminó al terminar.
 
 ## Fase 2: historial de ventas 2026 (decidida: solo 2026, multi-RUC)
 
