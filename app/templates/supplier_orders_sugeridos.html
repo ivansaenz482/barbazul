@@ -2,65 +2,111 @@
 {% block title %}Pedidos Sugeridos{% endblock %}
 {% block content %}
 
-<div class="d-flex justify-content-between align-items-center mb-3 no-print">
-    <h2 class="mb-0"><i class="bi bi-clipboard-plus me-2 text-primary"></i>Pedidos Sugeridos a Proveedor</h2>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
+    <div>
+        <h2 class="mb-1"><i class="bi bi-magic me-2 text-primary"></i>Pedidos Sugeridos a Proveedor</h2>
+        <p class="text-muted mb-0">Con stock actual, stock mínimo/máximo e <strong>historial de ventas SISCOM {{ anio_hist }}</strong>.</p>
+    </div>
     <div class="d-flex gap-2">
-        <button onclick="window.print()" class="btn btn-dark">🖨️ Imprimir</button>
+        <button onclick="window.print()" class="btn btn-dark"><i class="bi bi-printer me-1"></i>Imprimir</button>
         <a href="{{ url_for('supplier_orders.orders_list') }}" class="btn btn-outline-secondary">Ver pedidos</a>
     </div>
 </div>
-<p class="text-muted no-print">Productos <strong>en o por debajo del stock mínimo</strong>, con la cantidad sugerida para reponerlos. Ajusta las cantidades y crea el pedido a cada proveedor.</p>
 
-<form method="GET" class="row g-2 mb-4 bg-white p-3 rounded shadow-sm align-items-end no-print">
-    <div class="col-md-4">
+<form method="GET" class="row g-2 mb-3 bg-white p-3 rounded shadow-sm align-items-end no-print">
+    <div class="col-12 col-md-6 col-lg-3">
         <label class="form-label small text-muted mb-1">Proveedor</label>
-        <select name="supplier_id" class="form-select">
+        <select name="supplier_id" class="form-select form-select-sm">
             <option value="">Todos</option>
             {% for s in suppliers %}
             <option value="{{ s.supplier_id }}" {% if selected_supplier == s.supplier_id|string %}selected{% endif %}>{{ s.name }}</option>
             {% endfor %}
+            <option value="sin" {% if selected_supplier == 'sin' %}selected{% endif %}>Sin proveedor asignado</option>
         </select>
     </div>
-    <div class="col-md-4">
+    <div class="col-6 col-md-3 col-lg-2">
         <label class="form-label small text-muted mb-1">Categoría</label>
-        <select name="categoria" class="form-select">
+        <select name="categoria" class="form-select form-select-sm">
             <option value="">Todas</option>
             {% for c in categorias %}
             <option value="{{ c.category_id }}" {% if selected_categoria == c.category_id|string %}selected{% endif %}>{{ c.name }}</option>
             {% endfor %}
         </select>
     </div>
-    <div class="col-md-4 d-flex gap-2">
-        <button class="btn btn-primary">Consultar</button>
-        <a href="{{ url_for('supplier_orders.pedidos_sugeridos') }}" class="btn btn-outline-secondary">Restablecer</a>
+    <div class="col-6 col-md-3 col-lg-2">
+        <label class="form-label small text-muted mb-1">Periodo de ventas</label>
+        <select name="periodo" class="form-select form-select-sm">
+            <option value="30" {% if periodo == 30 %}selected{% endif %}>Últimos 30 días</option>
+            <option value="90" {% if periodo == 90 %}selected{% endif %}>Últimos 90 días</option>
+            <option value="180" {% if periodo == 180 %}selected{% endif %}>Últimos 180 días</option>
+            <option value="2026" {% if periodo == '2026' %}selected{% endif %}>Año {{ anio_hist }} completo</option>
+        </select>
+    </div>
+    <div class="col-6 col-md-3 col-lg-2">
+        <label class="form-label small text-muted mb-1">Cobertura deseada</label>
+        <select name="cobertura" class="form-select form-select-sm">
+            <option value="15" {% if cobertura == 15 %}selected{% endif %}>15 días</option>
+            <option value="30" {% if cobertura == 30 %}selected{% endif %}>30 días</option>
+            <option value="45" {% if cobertura == 45 %}selected{% endif %}>45 días</option>
+            <option value="60" {% if cobertura == 60 %}selected{% endif %}>60 días</option>
+        </select>
+    </div>
+    <div class="col-6 col-md-3 col-lg-3">
+        <label class="form-label small text-muted mb-1">Buscar producto</label>
+        <input type="text" name="q" value="{{ q or '' }}" class="form-control form-control-sm"
+               placeholder="Nombre, SKU o código...">
+    </div>
+    <div class="col-12 d-flex flex-wrap align-items-center gap-3">
+        <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" name="min_ventas" value="2" id="min-ventas"
+                   {% if min_ventas == 2 %}checked{% endif %}>
+            <label class="form-check-label small" for="min-ventas">Solo productos con 2+ unidades vendidas en el periodo</label>
+        </div>
+        <div class="d-flex gap-2 ms-md-auto">
+            <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search me-1"></i>Consultar</button>
+            <a href="{{ url_for('supplier_orders.pedidos_sugeridos') }}" class="btn btn-outline-secondary btn-sm">Restablecer</a>
+        </div>
     </div>
 </form>
+
+<div class="alert alert-light border small no-print mb-3">
+    <i class="bi bi-info-circle me-1"></i>
+    <strong>Cómo se calcula:</strong> cantidad sugerida = objetivo − stock total (Local + Matriz).
+    El objetivo es el mayor entre el mínimo/máximo del producto y las ventas promedio del periodo
+    (<strong>{{ periodo_label }}</strong>) multiplicadas por la cobertura deseada (<strong>{{ cobertura }} días</strong>).
+    Los productos que ya tienen suficiente stock no aparecen.
+</div>
 
 <div id="printable-area">
     <div class="d-none d-print-block mb-3">
         <h3>Pedidos Sugeridos a Proveedor</h3>
-        <p class="text-muted small">Generado el {{ now if now else '' }} por {{ current_user.full_name }}</p>
+        <p class="text-muted small">Generado el {{ now if now else '' }} por {{ current_user.full_name }}<br>
+        Periodo de ventas: {{ periodo_label }} · Cobertura: {{ cobertura }} días · Historial SISCOM {{ anio_hist }}</p>
     </div>
 
     {% if grupos %}
-    <div class="alert alert-info d-flex justify-content-between no-print">
-        <span>{{ grupos|length }} proveedor(es) con productos por reponer.</span>
+    <div class="alert alert-info d-flex flex-wrap justify-content-between gap-2 no-print">
+        <span>
+            <strong>{{ grupos|length }}</strong> proveedor(es) ·
+            <strong>{{ total_productos }}</strong> producto(s) ·
+            <strong>{{ total_unidades }}</strong> unidad(es) sugeridas
+        </span>
         <strong>Costo estimado total: ${{ "%.2f"|format(total_general) }}</strong>
     </div>
     {% endif %}
 
     {% for g in grupos %}
     <div class="card mb-4">
-        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h5 class="mb-0">
                 <i class="bi bi-truck me-1"></i>
                 {% if g.supplier %}{{ g.supplier.name }}{% else %}<span class="text-danger">Sin proveedor asignado</span>{% endif %}
             </h5>
-            <span class="badge bg-primary">{{ g['items']|length }} producto(s) · Est. ${{ "%.2f"|format(g.total) }}</span>
+            <span class="badge bg-primary">{{ g['items']|length }} producto(s) · {{ g.unidades }} uds. · Est. ${{ "%.2f"|format(g.total) }}</span>
         </div>
         <div class="card-body p-0">
             {% if g.supplier %}
-            <form method="POST" action="{{ url_for('supplier_orders.order_new') }}">
+            <form method="POST" action="{{ url_for('supplier_orders.order_new') }}" id="form-{{ g.supplier.supplier_id }}">
                 <input type="hidden" name="supplier_id" value="{{ g.supplier.supplier_id }}">
                 <input type="hidden" name="order_date" value="{{ today }}">
             </form>
@@ -72,9 +118,11 @@
                             <th>Código</th>
                             <th>Producto</th>
                             <th class="text-center">Stock</th>
-                            <th class="text-center">Mínimo</th>
-                            <th class="text-center" style="width:110px;">Pedir</th>
-                            <th class="text-center" style="width:120px;">Costo unit.</th>
+                            <th class="text-center">Mín.</th>
+                            <th class="text-end">Vendidos<br><span class="fw-normal small">{{ periodo_label }}</span></th>
+                            <th class="text-center">Cobertura<br><span class="fw-normal small">actual</span></th>
+                            <th class="text-center" style="width:100px;">Pedir</th>
+                            <th class="text-center" style="width:110px;">Costo unit.</th>
                             <th class="text-end">Subtotal</th>
                         </tr>
                     </thead>
@@ -82,17 +130,50 @@
                         {% for it in g['items'] %}
                         <tr>
                             <td><code>{{ it.product.sku or ('PROD-' ~ it.product.product_id) }}</code></td>
-                            <td>{{ it.product.name }}</td>
-                            <td class="text-center {% if it.stock <= 0 %}text-danger fw-bold{% endif %}">{{ it.stock }}</td>
+                            <td>
+                                <div>{{ it.product.name }}</div>
+                                <div class="small text-muted">
+                                    {% if it.por_demanda %}
+                                    <span class="badge bg-success-subtle text-success-emphasis border">Por ventas SISCOM</span>
+                                    {% else %}
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border">Bajo stock mínimo</span>
+                                    {% endif %}
+                                    {% if it.ultima_venta %} · Últ. venta: {{ it.ultima_venta.strftime("%d/%m/%Y") }}{% endif %}
+                                    · Prom. {{ "%.1f"|format(it.promedio_mes) }}/mes
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <strong class="{% if it.stock <= 0 %}text-danger{% endif %}">{{ it.stock }}</strong>
+                                <div class="small text-muted">L: {{ it.stock_local }} · M: {{ it.stock_matriz }}</div>
+                            </td>
                             <td class="text-center">{{ it.min_stock }}</td>
+                            <td class="text-end">
+                                <strong>{{ "%.0f"|format(it.uds) }}</strong>
+                                {% if it.uds <= 0 %}<div class="small text-muted">Sin ventas</div>{% endif %}
+                            </td>
+                            <td class="text-center small">
+                                {% if it.cobertura_actual is not none %}
+                                    {{ "%.0f"|format(it.cobertura_actual) }} d
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
                             {% if g.supplier %}
-                            <td><input form="form-{{ g.supplier.supplier_id }}" type="number" min="0" data-pid="{{ it.product.product_id }}" class="form-control form-control-sm cant-input" value="{{ it.sugerido }}"></td>
-                            <td><input form="form-{{ g.supplier.supplier_id }}" type="number" step="0.01" min="0" class="form-control form-control-sm costo-input" data-pid="{{ it.product.product_id }}" value="{{ "%.2f"|format(it.costo) }}"></td>
+                            <td>
+                                <input form="form-{{ g.supplier.supplier_id }}" type="number" min="0"
+                                       data-pid="{{ it.product.product_id }}" class="form-control form-control-sm cant-input"
+                                       value="{{ it.sugerido }}">
+                            </td>
+                            <td>
+                                <input form="form-{{ g.supplier.supplier_id }}" type="number" step="0.01" min="0"
+                                       class="form-control form-control-sm costo-input"
+                                       value="{{ "%.2f"|format(it.costo) }}">
+                            </td>
                             <td class="text-end fw-bold">${{ "%.2f"|format(it.subtotal) }}</td>
                             {% else %}
                             <td class="text-center">{{ it.sugerido }}</td>
                             <td class="text-end">${{ "%.2f"|format(it.costo) }}</td>
-                            <td class="text-end">${{ "%.2f"|format(it.subtotal) }}</td>
+                            <td class="text-end fw-bold">${{ "%.2f"|format(it.subtotal) }}</td>
                             {% endif %}
                         </tr>
                         {% endfor %}
@@ -100,7 +181,7 @@
                     {% if g.supplier %}
                     <tfoot>
                         <tr class="table-light fw-bold">
-                            <td colspan="6" class="text-end">Total estimado</td>
+                            <td colspan="8" class="text-end">Total estimado ({{ g.unidades }} uds.)</td>
                             <td class="text-end">${{ "%.2f"|format(g.total) }}</td>
                         </tr>
                     </tfoot>
@@ -109,7 +190,7 @@
             </div>
         </div>
         {% if g.supplier %}
-        <div class="card-footer bg-white d-flex gap-2 align-items-center no-print">
+        <div class="card-footer bg-white d-flex flex-wrap gap-2 align-items-center no-print">
             <label class="form-label small mb-0">Bodega/sucursal destino:</label>
             <select form="form-{{ g.supplier.supplier_id }}" name="bodega_destino" class="form-select form-select-sm" style="max-width: 240px;">
                 {% for clave, etq in ubicaciones %}
@@ -118,7 +199,7 @@
             </select>
             <button form="form-{{ g.supplier.supplier_id }}" type="submit" class="btn btn-success btn-sm ms-auto"
                     onclick="return prepararPedido(this, {{ g.supplier.supplier_id }})">
-                ✅ Crear pedido a {{ g.supplier.name }}
+                <i class="bi bi-check2-circle me-1"></i>Crear pedido a {{ g.supplier.name }}
             </button>
         </div>
         {% else %}
@@ -129,7 +210,8 @@
     </div>
     {% else %}
     <div class="alert alert-success text-center py-4">
-        🎉 No hay productos por debajo del stock mínimo. ¡Inventario al día!
+        <i class="bi bi-check-circle me-1"></i>
+        No hay productos por reponer con los filtros seleccionados.
     </div>
     {% endfor %}
 </div>
@@ -167,6 +249,7 @@ function prepararPedido(btn, supplierId) {
     .no-print, nav, .navbar, footer { display: none !important; }
     body { background: white !important; }
     .card { border: 1px solid #dee2e6 !important; box-shadow: none !important; break-inside: avoid; }
+    .table-responsive { overflow: visible !important; }
 }
 </style>
 

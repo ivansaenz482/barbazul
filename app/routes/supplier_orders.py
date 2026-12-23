@@ -1,14 +1,18 @@
 import os
 import uuid
+import math
 from datetime import datetime, date, timedelta
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
+from sqlalchemy import func
 
 from app.extensions import db
 from app.models import (Supplier, Product, SupplierOrder, SupplierOrderDetail,
-                        InventoryMovement, PurchaseInvoice, PurchaseInvoiceDetail)
+                        InventoryMovement, PurchaseInvoice, PurchaseInvoiceDetail,
+                        HistorialVenta, HistorialVentaDetalle,
+                        HistorialCompra, HistorialCompraDetalle)
 from app.utils import role_required
 from app.audit import registrar
 from app.dinero import redondear, como_float, parsear_monto
@@ -102,50 +106,173 @@ def orders_list():
 @login_required
 @role_required("administrador")
 def pedidos_sugeridos():
-    """Productos en o por debajo del stock minimo, agrupados por proveedor, con cantidad sugerida."""
+    """Pedidos sugeridos por proveedor usando stock actual + stock minimo/maximo
+    + historial de ventas SISCOM 2026."""
     from app.models import Category
-    categoria = request.args.get("categoria", "").strip()
-    supplier_id = request.args.get("supplier_id", "").strip()
+    categoria = (request.args.get("categoria") or "").strip()
+    supplier_id = (request.args.get("supplier_id") or "").strip()
+    q = (request.args.get("q") or "").strip()[:80]
+    periodo_raw = (request.args.get("periodo") or "90").strip()
+    cobertura_raw = (request.args.get("cobertura") or "30").strip()
+    try:
+        cobertura = int(cobertura_raw)
+    except (TypeError, ValueError):
+        cobertura = 30
+    if cobertura not in (15, 30, 45, 60):
+        cobertura = 30
+    min_ventas = 2 if request.args.get("min_ventas") == "2" else 0
 
-    query = Product.query.filter(Product.active.is_(True), Product.min_stock > 0)
+    hoy = date.today()
+    anio_hist = db.session.query(func.max(HistorialVenta.anio)).scalar() or 2026
+    if periodo_raw == "2026":
+        periodo = "2026"
+        inicio = date(anio_hist, 1, 1)
+        fin = date(anio_hist, 12, 31)
+        fin_real = min(hoy, fin) if hoy >= inicio else fin
+        dias_periodo = max(1, (fin_real - inicio).days + 1)
+        inicio_dt = datetime.combine(inicio, datetime.min.time())
+        fin_dt = datetime.combine(fin_real + timedelta(days=1), datetime.min.time())
+        periodo_label = f"Año {anio_hist}"
+    else:
+        try:
+            periodo = int(periodo_raw)
+        except (TypeError, ValueError):
+            periodo = 90
+        if periodo not in (30, 90, 180):
+            periodo = 90
+        inicio = hoy - timedelta(days=periodo - 1)
+        dias_periodo = periodo
+        inicio_dt = datetime.combine(inicio, datetime.min.time())
+        fin_dt = datetime.combine(hoy + timedelta(days=1), datetime.min.time())
+        periodo_label = f"Últimos {periodo} días"
+
+    # Ventas historicas SISCOM del periodo por producto
+    ventas_map = {}
+    try:
+        filas = (
+            db.session.query(
+                HistorialVentaDetalle.product_id,
+                func.sum(HistorialVentaDetalle.cantidad),
+                func.max(HistorialVenta.fecha),
+            )
+            .join(HistorialVenta, HistorialVenta.id == HistorialVentaDetalle.venta_id)
+            .filter(
+                HistorialVenta.estado == "activa",
+                HistorialVenta.anio == anio_hist,
+                HistorialVenta.fecha >= inicio_dt,
+                HistorialVenta.fecha < fin_dt,
+                HistorialVentaDetalle.product_id.isnot(None),
+            )
+            .group_by(HistorialVentaDetalle.product_id).all()
+        )
+        for pid, uds, ultima in filas:
+            ventas_map[pid] = (float(uds or 0), ultima)
+    except Exception:
+        db.session.rollback()
+        ventas_map = {}
+
+    # Ultimo costo conocido en compras historicas (respaldo si el producto no tiene costo)
+    ultimo_costo = {}
+    try:
+        filas_costo = (
+            db.session.query(HistorialCompraDetalle.product_id, HistorialCompraDetalle.precio_unitario)
+            .join(HistorialCompra, HistorialCompra.id == HistorialCompraDetalle.compra_id)
+            .filter(HistorialCompra.estado == "activa",
+                    HistorialCompraDetalle.product_id.isnot(None))
+            .order_by(HistorialCompra.fecha.desc(), HistorialCompra.id.desc()).all()
+        )
+        for pid, precio in filas_costo:
+            if pid not in ultimo_costo and precio:
+                ultimo_costo[pid] = float(precio)
+    except Exception:
+        db.session.rollback()
+        ultimo_costo = {}
+
+    query = Product.query.filter(Product.active.is_(True))
     if categoria.isdigit():
         query = query.filter(Product.category_id == int(categoria))
-    if supplier_id.isdigit():
+    if supplier_id == "sin":
+        query = query.filter(Product.supplier_id.is_(None))
+    elif supplier_id.isdigit():
         query = query.filter(Product.supplier_id == int(supplier_id))
+    if q:
+        like = f"%{q}%"
+        query = query.filter(db.or_(
+            Product.name.ilike(like), Product.sku.ilike(like), Product.barcode.ilike(like)))
     productos = query.order_by(Product.name).all()
 
     grupos = {}
     total_general = 0.0
+    total_unidades = 0
+    total_productos = 0
     for p in productos:
-        stock = p.total_stock()
-        minimo = p.min_stock or 0
-        if stock > minimo:
+        stock_local = int(p.current_stock or 0)
+        stock_matriz = int(p.stock_matriz or 0)
+        stock = stock_local + stock_matriz
+        minimo = int(p.min_stock or 0)
+        maximo = int(p.max_stock or 0)
+        uds, ultima_venta = ventas_map.get(p.product_id, (0.0, None))
+
+        objetivo_min = max(maximo, minimo * 2) if (minimo > 0 or maximo > minimo) else 0
+        objetivo_demanda = math.ceil((uds / dias_periodo) * cobertura) if uds > 0 else 0
+        objetivo = max(objetivo_min, objetivo_demanda)
+        sugerido = max(0, objetivo - stock)
+        bajo_minimo = minimo > 0 and stock <= minimo
+
+        if sugerido <= 0 or not (uds > 0 or bajo_minimo):
             continue
-        objetivo = p.max_stock if (p.max_stock and p.max_stock > minimo) else (minimo * 2)
-        sugerido = max(1, objetivo - stock)
+        if min_ventas >= 2 and uds < min_ventas and not bajo_minimo:
+            continue
+
         costo = float(p.cost_price or 0)
+        if costo <= 0:
+            costo = ultimo_costo.get(p.product_id, 0.0)
         subtotal = sugerido * costo
+        cobertura_actual = round(stock / (uds / dias_periodo), 1) if uds > 0 else None
         clave = p.supplier_id
         if clave not in grupos:
-            grupos[clave] = {"supplier": p.supplier, "items": [], "total": 0.0}
+            grupos[clave] = {"supplier": p.supplier, "items": [], "total": 0.0, "unidades": 0}
         grupos[clave]["items"].append({
-            "product": p, "stock": stock, "min_stock": minimo,
-            "sugerido": sugerido, "costo": costo, "subtotal": subtotal,
+            "product": p,
+            "stock": stock,
+            "stock_local": stock_local,
+            "stock_matriz": stock_matriz,
+            "min_stock": minimo,
+            "max_stock": maximo,
+            "uds": round(uds, 2),
+            "promedio_mes": round(uds / dias_periodo * 30, 1),
+            "ultima_venta": ultima_venta,
+            "cobertura_actual": cobertura_actual,
+            "objetivo": objetivo,
+            "sugerido": sugerido,
+            "costo": costo,
+            "subtotal": subtotal,
+            "por_demanda": uds > 0,
         })
         grupos[clave]["total"] += subtotal
+        grupos[clave]["unidades"] += sugerido
         total_general += subtotal
+        total_unidades += sugerido
+        total_productos += 1
 
+    for g in grupos.values():
+        g["items"].sort(key=lambda it: (-it["subtotal"], -it["uds"], it["product"].name))
     grupos_lista = sorted(
         grupos.values(),
-        key=lambda g: (g["supplier"] is None, g["supplier"].name if g["supplier"] else ""),
+        key=lambda g: (g["supplier"] is None, -g["total"],
+                       g["supplier"].name if g["supplier"] else ""),
     )
     categorias = Category.query.order_by(Category.name).all()
     suppliers = Supplier.query.order_by(Supplier.name).all()
     return render_template(
         "supplier_orders_sugeridos.html",
         grupos=grupos_lista, categorias=categorias, suppliers=suppliers,
-        selected_categoria=categoria, selected_supplier=supplier_id,
-        total_general=total_general, today=date.today().isoformat(),
+        selected_categoria=categoria, selected_supplier=supplier_id, q=q,
+        periodo=periodo, cobertura=cobertura, min_ventas=min_ventas,
+        periodo_label=periodo_label, dias_periodo=dias_periodo, anio_hist=anio_hist,
+        total_general=total_general, total_unidades=total_unidades,
+        total_productos=total_productos,
+        today=date.today().isoformat(),
         now=datetime.now().strftime("%d/%m/%Y %H:%M"),
     )
 
