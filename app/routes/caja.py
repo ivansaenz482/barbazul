@@ -1,10 +1,12 @@
 from datetime import datetime, date, time, timedelta
+import unicodedata
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, Response, abort
 from flask_login import login_required, current_user
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from app.extensions import db
 from app.models import (Product, Customer, Sale, SaleDetail, Branch, Payment, Seller, Employee,
                         MechanicPayment, Category, SriConfig, CajaDia)
+from app.audit import registrar
 from app.dinero import redondear, parsear_monto, como_float
 from app.routes.sales import _validar_line_items, _ejecutar_entrega, _permite_venta_sin_stock, _avisar_stock_bajo
 from app.utils import generar_barcode_svg, role_required, perm_required, datos_empresa_desde_sri, datos_color
@@ -62,6 +64,33 @@ def _cliente_consumidor_final():
     return cliente
 
 
+def _norm_nombre(texto):
+    s = unicodedata.normalize("NFKD", str(texto or "").strip().lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return " ".join(s.split())
+
+
+def _vendedor_de_caja(user):
+    """Vendedor asignado a la caja: el propio usuario; el administrador usa 'Administrador'.
+
+    Si el usuario no tiene un vendedor en el catalogo, se crea con 0% de comision
+    para que sus ventas queden identificadas sin elegir entre todos los vendedores.
+    """
+    if user.is_admin():
+        nombre = "Administrador"
+    else:
+        nombre = (getattr(user, "full_name", None) or getattr(user, "username", None) or "Vendedor").strip()
+    objetivo = _norm_nombre(nombre)
+    activos = [v for v in Seller.query.order_by(Seller.seller_id).all()
+               if v.active and _norm_nombre(v.name) == objetivo]
+    if activos:
+        return activos[0]
+    nuevo = Seller(name=nombre[:150], commission_percent=0, active=True)
+    db.session.add(nuevo)
+    db.session.commit()
+    return nuevo
+
+
 def _bodega_caja():
     """Ubicacion con la que opera el usuario en la caja."""
     if current_user.ve_todas_bodegas():
@@ -99,7 +128,6 @@ def _info_producto(product):
 @login_required
 @perm_required("can_view_ventas")
 def caja_index():
-    clientes = Customer.query.filter_by(active=True).order_by(Customer.full_name).all()
     hoy = date.today()
     caja_hoy = CajaDia.query.filter_by(user_id=current_user.user_id, fecha=hoy).first()
     color_ui_caja = datos_color(caja_hoy.color) if caja_hoy and caja_hoy.color else None
@@ -157,20 +185,18 @@ def caja_index():
         **por_metodo,
     }
 
-    # ---- Cuadro de comisiones de vendedores (hoy) ----
-    vendedores = Seller.query.filter_by(active=True).order_by(Seller.name).all()
-    todos_vendedores = Seller.query.order_by(Seller.name).all()
+    # ---- Vendedor de la caja y su comision de hoy ----
+    # Solo el vendedor que esta en caja (el usuario actual); el administrador usa "Administrador".
+    vendedor_caja = _vendedor_de_caja(current_user)
+    vendedores = [vendedor_caja]
     filas_comision = []
-    for v in todos_vendedores:
-        ventas_v = [s for s in ventas_hoy if s.vendedor_id == v.seller_id]
-        if not v.active and not ventas_v:
-            continue
-        total_v = round(sum(float(s.total_amount or 0) for s in ventas_v), 2)
-        pct = float(v.commission_percent or 0)
-        filas_comision.append({
-            "seller": v, "num": len(ventas_v), "ventas": total_v,
-            "pct": pct, "comision": round(total_v * pct / 100.0, 2),
-        })
+    ventas_v = [s for s in ventas_hoy if s.vendedor_id == vendedor_caja.seller_id]
+    total_v = round(sum(float(s.total_amount or 0) for s in ventas_v), 2)
+    pct = float(vendedor_caja.commission_percent or 0)
+    filas_comision.append({
+        "seller": vendedor_caja, "num": len(ventas_v), "ventas": total_v,
+        "pct": pct, "comision": round(total_v * pct / 100.0, 2),
+    })
     total_comision = round(sum(f["comision"] for f in filas_comision), 2)
     ventas_sin_vendedor = round(sum(float(s.total_amount or 0) for s in ventas_hoy if not s.vendedor_id), 2)
     sin_vendedor_count = sum(1 for s in ventas_hoy if not s.vendedor_id)
@@ -229,12 +255,12 @@ def caja_index():
 
     return render_template("caja_index.html",
                            productos_iniciales=productos_iniciales, total_productos=total_productos,
-                           categorias_caja=categorias_caja, clientes=clientes,
+                           categorias_caja=categorias_caja,
                            emisores=SriConfig.activos(), color_ui_caja=color_ui_caja,
                            ventas_hoy=ventas_hoy, total_hoy=total_hoy,
                            ultima_venta_id=ultima_venta_id, bodega=_bodega_caja(),
                            iva_pct=iva_porcentaje_actual(), frecuentes=frecuentes,
-                           vendedores=vendedores, mecanicos=mecanicos,
+                           vendedores=vendedores, vendedor_caja=vendedor_caja, mecanicos=mecanicos,
                            resumen_caja=resumen_caja, filas_comision=filas_comision,
                            total_comision=total_comision, ventas_sin_vendedor=ventas_sin_vendedor,
                            sin_vendedor_count=sin_vendedor_count,
@@ -292,6 +318,90 @@ def caja_api_productos():
         items = [exacto] + [p for p in items if p.product_id != exacto.product_id]
         items = items[:limit]
     return jsonify({"total": total, "items": [_info_producto(p) for p in items]})
+
+
+def _cliente_caja_json(c):
+    return {
+        "customer_id": c.customer_id,
+        "full_name": c.full_name or "",
+        "cedula": c.cedula or "",
+        "phone": c.phone or "",
+        "email": c.email or "",
+        "address": c.address or "",
+        "price_list": c.price_list or "contado",
+        "customer_type": c.customer_type or "efectivo",
+    }
+
+
+@caja_bp.route("/api/clientes")
+@login_required
+@perm_required("can_view_ventas")
+def caja_api_clientes():
+    """Busca clientes activos para la Caja (por nombre, cédula, razón social o teléfono)."""
+    q = (request.args.get("q") or "").strip()[:80]
+    genericos = (NOMBRE_CLIENTE_MOSTRADOR, NOMBRE_CLIENTE_CONSUMIDOR)
+    query = Customer.query.filter(Customer.active.is_(True), ~Customer.full_name.in_(genericos))
+    if q:
+        like = f"%{q.lower()}%"
+        query = query.filter(or_(
+            func.lower(func.coalesce(Customer.full_name, "")).like(like),
+            func.lower(func.coalesce(Customer.cedula, "")).like(like),
+            func.lower(func.coalesce(Customer.business_name, "")).like(like),
+            func.lower(func.coalesce(Customer.phone, "")).like(like),
+        ))
+    clientes = query.order_by(Customer.full_name).limit(30).all()
+    if q:
+        qn = q.lower()
+        clientes.sort(key=lambda c: (
+            0 if (c.cedula or "").lower() == qn else 1 if (c.full_name or "").lower().startswith(qn) else 2,
+            (c.full_name or "").lower()))
+    return jsonify({"items": [_cliente_caja_json(c) for c in clientes[:20]]})
+
+
+@caja_bp.route("/api/clientes/crear", methods=["POST"])
+@login_required
+@perm_required("can_view_ventas")
+def caja_api_cliente_crear():
+    """Crea un cliente rápido desde la Caja y lo devuelve para continuar la venta."""
+    data = request.get_json(silent=True) or request.form
+    full_name = " ".join(str(data.get("full_name") or "").split())[:150]
+    if not full_name:
+        return jsonify({"error": "El nombre del cliente es obligatorio."}), 400
+    if full_name.lower() in (NOMBRE_CLIENTE_MOSTRADOR.lower(), NOMBRE_CLIENTE_CONSUMIDOR.lower()):
+        return jsonify({"error": "Ese nombre está reservado. Escribe el nombre real del cliente."}), 400
+
+    cedula = " ".join(str(data.get("cedula") or "").split())[:20] or None
+    if cedula:
+        existente = Customer.query.filter(func.lower(Customer.cedula) == cedula.lower()).first()
+        if existente:
+            return jsonify({
+                "error": f"Ya existe un cliente con esa identificación: {existente.full_name}. Búscalo y selecciónalo.",
+                "existente": _cliente_caja_json(existente),
+            }), 409
+
+    email = str(data.get("email") or "").strip()[:100] or None
+    if email and "@" not in email:
+        return jsonify({"error": "El correo no es válido."}), 400
+    telefono = " ".join(str(data.get("phone") or "").split())[:20] or None
+    direccion = " ".join(str(data.get("address") or "").split())[:200] or None
+
+    customer = Customer(
+        cedula=cedula,
+        full_name=full_name,
+        phone=telefono,
+        email=email,
+        address=direccion,
+        customer_type="efectivo",
+        price_list="contado",
+        credit_limit=0,
+        credit_term_days="0",
+        active=True,
+    )
+    db.session.add(customer)
+    db.session.commit()
+    registrar("cliente_creado", detalle=f"Cliente '{full_name}' creado desde Caja",
+              entidad="customer", entidad_id=customer.customer_id)
+    return jsonify({"ok": True, "customer": _cliente_caja_json(customer)}), 201
 
 
 @caja_bp.route("/api/producto")
@@ -386,10 +496,8 @@ def caja_registrar():
         return redirect(url_for("caja.caja_index"))
     receipt_number = request.form.get("receipt_number", "").strip() or None
 
-    vendedor_raw = (request.form.get("vendedor_id") or "").strip()
-    vendedor = None
-    if vendedor_raw.isdigit():
-        vendedor = Seller.query.filter_by(seller_id=int(vendedor_raw), active=True).first()
+    # El vendedor de la caja es siempre el usuario actual (o "Administrador" si es admin).
+    vendedor = _vendedor_de_caja(current_user)
 
     mecanico_raw = (request.form.get("mecanico_id") or "").strip()
     mecanico = None

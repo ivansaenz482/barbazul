@@ -87,6 +87,26 @@
     .card-type button.error { border-color: #dc2626; background: rgba(220,38,38,.08); color: #b91c1c; }
     .quick-cash { display: flex; gap: .3rem; flex-wrap: wrap; margin-top: .4rem; }
     .quick-cash button { border: 1px solid #d8e3e9; background: #fff; border-radius: 8px; font-size: .75rem; padding: .25rem .55rem; color: #37505f; }
+    .cliente-box { border: 1px solid #dbe6ec; border-radius: 10px; padding: .5rem .6rem; background: #f9fcfd; }
+    .cliente-actual { display: flex; align-items: center; gap: .5rem; }
+    .cliente-actual .info { flex: 1; min-width: 0; line-height: 1.15; }
+    .cliente-actual .nombre { font-weight: 700; font-size: .86rem; color: #16303f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+    .cliente-actual .meta { font-size: .72rem; color: #6c7f8d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+    .badge-cli { font-size: .64rem; flex: 0 0 auto; }
+    .cliente-acciones { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem; margin-top: .45rem; }
+    .cliente-resultados { max-height: 330px; overflow-y: auto; border: 1px solid #e3edf2; border-radius: 10px; background: #fff; }
+    .cliente-item { display: flex; align-items: center; gap: .6rem; width: 100%; border: 0; background: #fff; text-align: left; padding: .55rem .65rem; border-bottom: 1px solid #eef3f6; }
+    .cliente-item:last-child { border-bottom: 0; }
+    .cliente-item:hover { background: rgba(20, 184, 166, .1); }
+    .cliente-item .ci-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .cliente-item .ci-nombre { font-weight: 700; font-size: .86rem; color: #16303f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cliente-item .ci-meta { font-size: .72rem; color: #7a8e9d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .vendedor-fijo {
+        display: flex; align-items: center; gap: .35rem; min-height: 31px;
+        border: 1px solid #cfe3ea; border-radius: 8px; padding: .28rem .5rem;
+        background: #f2fbfb; color: #0e5f6e; font-size: .82rem; font-weight: 700;
+    }
+    .vendedor-fijo .nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .btn-cobrar { font-size: 1.02rem; padding: .7rem 1rem; font-weight: 700; }
 
     @media (max-width: 1199.98px) {
@@ -374,7 +394,7 @@
             <i class="bi bi-clock-history me-1"></i>Ventas de hoy ({{ ventas_hoy|length }})
         </button>
         <button class="btn btn-outline-success" type="button" data-bs-toggle="modal" data-bs-target="#modal-comisiones">
-            <i class="bi bi-cash-coin me-1"></i>Vendedores / comisiones
+            <i class="bi bi-cash-coin me-1"></i>Vendedor / comisiones
         </button>
         <button class="btn btn-outline-warning" type="button" data-bs-toggle="modal" data-bs-target="#modal-mecanicos">
             <i class="bi bi-wrench-adjustable me-1"></i>Mecánicos / pagos
@@ -459,32 +479,38 @@
                 <div class="pay-fields">
                 <div class="mb-2">
                     <label class="form-label small mb-1">Cliente</label>
-                    <select name="customer_id" id="cliente-select" class="form-select form-select-sm">
-                        <option value="consumidor_final" selected>Consumidor Final</option>
-                        <option value="">Venta de mostrador</option>
-                        {% for c in clientes %}
-                        {% if c.full_name != 'Venta de Mostrador' and c.full_name != 'Consumidor Final' %}
-                        <option value="{{ c.customer_id }}">{{ c.full_name }}</option>
-                        {% endif %}
-                        {% endfor %}
-                    </select>
+                    <div class="cliente-box">
+                        <div class="cliente-actual">
+                            <span class="badge bg-secondary badge-cli" id="cliente-badge">Consumidor Final</span>
+                            <div class="info">
+                                <span class="nombre" id="cliente-actual-nombre">Consumidor Final</span>
+                                <span class="meta" id="cliente-actual-meta">Por defecto, sin datos</span>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1" id="btn-cliente-reset" title="Volver a Consumidor Final" style="display:none;"><i class="bi bi-arrow-counterclockwise"></i></button>
+                        </div>
+                        <input type="hidden" name="customer_id" id="cliente-id" value="consumidor_final">
+                        <div class="cliente-acciones">
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="btn-buscar-cliente"><i class="bi bi-search me-1"></i>Buscar cliente</button>
+                            <button type="button" class="btn btn-sm btn-outline-success" id="btn-agregar-cliente"><i class="bi bi-person-plus me-1"></i>Agregar cliente</button>
+                        </div>
+                        <div id="cliente-credito-aviso" class="small text-danger mt-1 d-none"><i class="bi bi-exclamation-triangle me-1"></i>Para venta a crédito elige un cliente registrado.</div>
+                    </div>
                 </div>
 
                 <div class="row g-2 mb-2">
                     <div class="col-6">
-                        <label class="form-label small mb-1">Vendedor {% if vendedores %}<span class="text-danger">*</span>{% endif %}</label>
-                        {% if vendedores %}
-                        <select name="vendedor_id" id="vendedor-select" class="form-select form-select-sm" required>
-                            <option value="">-- Vendedor --</option>
-                            {% for v in vendedores %}
-                            <option value="{{ v.seller_id }}">{{ v.name }} ({{ "%.0f"|format(v.commission_percent or 0) }}%)</option>
-                            {% endfor %}
-                        </select>
-                        {% else %}
-                        <div class="small text-muted border rounded px-2 py-1">
-                            Sin vendedores activos.
-                            {% if current_user.is_admin() %}<a href="{{ url_for('sellers.seller_new') }}">Crear</a>{% endif %}
+                        <label class="form-label small mb-1">Vendedor en caja</label>
+                        {% if vendedor_caja %}
+                        <div class="vendedor-fijo" title="Vendedor asignado automáticamente a esta caja">
+                            <i class="bi bi-person-check-fill"></i>
+                            <span class="nombre">{{ vendedor_caja.name }}</span>
+                            {% if vendedor_caja.commission_percent and vendedor_caja.commission_percent > 0 %}
+                            <span class="badge bg-success ms-auto">{{ "%.0f"|format(vendedor_caja.commission_percent) }}%</span>
+                            {% endif %}
                         </div>
+                        <input type="hidden" name="vendedor_id" value="{{ vendedor_caja.seller_id }}">
+                        {% else %}
+                        <div class="small text-muted border rounded px-2 py-1">Sin vendedor asignado.</div>
                         {% endif %}
                     </div>
                     <div class="col-6">
@@ -708,7 +734,7 @@
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-cash-coin me-2 text-success"></i>Vendedores y comisiones de hoy</h5>
+                <h5 class="modal-title"><i class="bi bi-cash-coin me-2 text-success"></i>Vendedor y comisiones de hoy</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
@@ -855,6 +881,84 @@
     </div>
 </div>
 
+<!-- Modal: Buscar cliente -->
+<div class="modal fade" id="modal-buscar-cliente" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-search me-2 text-primary"></i>Buscar cliente</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="input-group input-group-sm mb-2">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" id="buscar-cliente-input" class="form-control"
+                           placeholder="Nombre, cédula/RUC o teléfono..." autocomplete="off">
+                </div>
+                <div id="buscar-cliente-estado" class="small text-muted mb-1">Escribe para buscar o elige de la lista.</div>
+                <div id="buscar-cliente-resultados" class="cliente-resultados"></div>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-sm btn-outline-success" id="btn-buscar-agregar">
+                    <i class="bi bi-person-plus me-1"></i>Agregar cliente nuevo
+                </button>
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Agregar cliente -->
+<div class="modal fade" id="modal-agregar-cliente" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-person-plus me-2 text-success"></i>Agregar cliente</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="form-agregar-cliente" autocomplete="off">
+                <div class="modal-body">
+                    <div id="agregar-cliente-error" class="alert alert-danger py-2 small d-none"></div>
+                    <div class="mb-2">
+                        <label class="form-label small mb-1">Nombre o razón social *</label>
+                        <input type="text" name="full_name" id="nuevo-cliente-nombre" class="form-control form-control-sm"
+                               maxlength="150" required placeholder="Ej. Juan Pérez / DPRISSAL C.A">
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small mb-1">Cédula / RUC</label>
+                            <input type="text" name="cedula" id="nuevo-cliente-cedula" class="form-control form-control-sm"
+                                   maxlength="20" placeholder="Opcional">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small mb-1">Teléfono</label>
+                            <input type="text" name="phone" class="form-control form-control-sm"
+                                   maxlength="20" placeholder="Opcional">
+                        </div>
+                    </div>
+                    <div class="mb-2 mt-2">
+                        <label class="form-label small mb-1">Correo</label>
+                        <input type="email" name="email" class="form-control form-control-sm"
+                               maxlength="100" placeholder="Opcional">
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label small mb-1">Dirección</label>
+                        <input type="text" name="address" class="form-control form-control-sm"
+                               maxlength="200" placeholder="Opcional">
+                    </div>
+                    <div class="form-text">Se crea con precio contado y queda disponible para futuras ventas. Si ya existe, búscalo con “Buscar cliente”.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-sm btn-success" id="btn-guardar-cliente">
+                        <i class="bi bi-check2 me-1"></i>Guardar y usar en la venta
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 </div> <!-- /pos-page -->
 
 <script>
@@ -865,6 +969,8 @@ const TOTAL_BASE = PRODUCTOS_TOTAL;
 const FRECUENTES_SERVIDOR = {{ frecuentes|tojson }};
 const API_PRODUCTOS = "{{ url_for('caja.caja_api_productos') }}";
 const API_PRODUCTO = "{{ url_for('caja.caja_api_producto') }}";
+const API_CLIENTES = "{{ url_for('caja.caja_api_clientes') }}";
+const API_CLIENTE_CREAR = "{{ url_for('caja.caja_api_cliente_crear') }}";
 let CART = [];
 let CATEGORIA = "";
 let LISTA = "contado";
@@ -1305,6 +1411,12 @@ function actualizarPago() {
         $('vuelto-label').className = falta ? 'text-danger fw-bold' : 'text-success';
         if (falta) $('vuelto-label').textContent = 'Falta ' + money(total - recibido);
     }
+    const avisoCredito = $('cliente-credito-aviso');
+    if (avisoCredito) {
+        const esCredito = $('payment-type').value === 'credito';
+        const esGenerico = !$('cliente-id').value || $('cliente-id').value === 'consumidor_final';
+        avisoCredito.classList.toggle('d-none', !(esCredito && esGenerico));
+    }
 }
 
 function ponerRecibido(valor) {
@@ -1345,6 +1457,133 @@ document.querySelectorAll('#card-type-buttons button').forEach(function (b) {
         $('card-type').value = b.dataset.card;
         actualizarPago();
     });
+});
+
+/* ---------------- Cliente en Caja ---------------- */
+const CSRF_TOKEN = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+let CLIENTE_ACTUAL = { customer_id: 'consumidor_final', full_name: 'Consumidor Final', cedula: '' };
+let CLIENTES_TIMER = null;
+let CLIENTES_SEQ = 0;
+
+function pintarClienteActual() {
+    const esGenerico = !CLIENTE_ACTUAL.customer_id || CLIENTE_ACTUAL.customer_id === 'consumidor_final';
+    $('cliente-id').value = esGenerico ? 'consumidor_final' : String(CLIENTE_ACTUAL.customer_id);
+    $('cliente-actual-nombre').textContent = CLIENTE_ACTUAL.full_name || 'Consumidor Final';
+    $('cliente-actual-meta').textContent = esGenerico
+        ? 'Por defecto, sin datos'
+        : ([CLIENTE_ACTUAL.cedula, CLIENTE_ACTUAL.phone].filter(Boolean).join(' · ') || 'Cliente seleccionado');
+    $('cliente-badge').textContent = esGenerico ? 'Consumidor Final' : 'Cliente';
+    $('cliente-badge').className = 'badge badge-cli ' + (esGenerico ? 'bg-secondary' : 'bg-success');
+    $('btn-cliente-reset').style.display = esGenerico ? 'none' : '';
+    const esCredito = $('payment-type').value === 'credito';
+    $('cliente-credito-aviso').classList.toggle('d-none', !(esCredito && esGenerico));
+}
+
+function seleccionarCliente(c) {
+    CLIENTE_ACTUAL = c || { customer_id: 'consumidor_final', full_name: 'Consumidor Final', cedula: '' };
+    pintarClienteActual();
+    if (c && c.customer_id) avisar(`Cliente: ${c.full_name}`);
+    enfocarBuscador();
+}
+
+function pintarResultadosClientes(items, texto) {
+    const cont = $('buscar-cliente-resultados');
+    if (!items.length) {
+        cont.innerHTML = `<div class="text-center text-muted py-3 small">No se encontró un cliente${texto ? ' para "' + esc(texto) + '"' : ''}.<br>Puedes agregarlo con el botón de abajo.</div>`;
+        return;
+    }
+    cont.innerHTML = items.map(c => `<button type="button" class="cliente-item" data-id="${c.customer_id}">
+        <span class="ci-info">
+            <span class="ci-nombre">${esc(c.full_name)}</span>
+            <span class="ci-meta">${esc([c.cedula, c.phone].filter(Boolean).join(' · ') || 'Sin cédula')}</span>
+        </span>
+        <span class="badge bg-primary">Elegir</span>
+    </button>`).join('');
+    cont.querySelectorAll('.cliente-item').forEach(function (b) {
+        b.addEventListener('click', function () {
+            const c = items.find(x => x.customer_id === Number(b.dataset.id));
+            if (c) {
+                seleccionarCliente(c);
+                bootstrap.Modal.getOrCreateInstance($('modal-buscar-cliente')).hide();
+            }
+        });
+    });
+}
+
+async function buscarClientes(texto) {
+    const seq = ++CLIENTES_SEQ;
+    const estado = $('buscar-cliente-estado');
+    estado.textContent = 'Buscando...';
+    try {
+        const res = await fetch(API_CLIENTES + '?q=' + encodeURIComponent(texto || ''), { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (seq !== CLIENTES_SEQ) return;
+        const items = data.items || [];
+        estado.textContent = texto ? `${items.length} coincidencia(s)` : 'Clientes (escribe para filtrar)';
+        pintarResultadosClientes(items, texto);
+    } catch (e) {
+        if (seq === CLIENTES_SEQ) estado.textContent = 'No se pudo buscar. Revisa la conexión.';
+    }
+}
+
+$('btn-buscar-cliente').addEventListener('click', function () {
+    bootstrap.Modal.getOrCreateInstance($('modal-buscar-cliente')).show();
+});
+$('modal-buscar-cliente').addEventListener('shown.bs.modal', function () {
+    const inp = $('buscar-cliente-input');
+    inp.value = '';
+    buscarClientes('');
+    setTimeout(function () { inp.focus(); }, 60);
+});
+$('buscar-cliente-input').addEventListener('input', function () {
+    clearTimeout(CLIENTES_TIMER);
+    const t = this.value.trim();
+    CLIENTES_TIMER = setTimeout(function () { buscarClientes(t); }, 180);
+});
+$('btn-agregar-cliente').addEventListener('click', function () {
+    $('agregar-cliente-error').classList.add('d-none');
+    bootstrap.Modal.getOrCreateInstance($('modal-agregar-cliente')).show();
+});
+$('btn-buscar-agregar').addEventListener('click', function () {
+    bootstrap.Modal.getOrCreateInstance($('modal-buscar-cliente')).hide();
+    $('agregar-cliente-error').classList.add('d-none');
+    bootstrap.Modal.getOrCreateInstance($('modal-agregar-cliente')).show();
+});
+$('modal-agregar-cliente').addEventListener('shown.bs.modal', function () {
+    $('nuevo-cliente-nombre').focus();
+});
+$('btn-cliente-reset').addEventListener('click', function () { seleccionarCliente(null); });
+
+$('form-agregar-cliente').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    const err = $('agregar-cliente-error');
+    err.classList.add('d-none');
+    const payload = Object.fromEntries(new FormData(this).entries());
+    const btn = $('btn-guardar-cliente');
+    btn.disabled = true;
+    try {
+        const res = await fetch(API_CLIENTE_CREAR, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+            body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            err.textContent = data.error || 'No se pudo crear el cliente.';
+            err.classList.remove('d-none');
+            return;
+        }
+        this.reset();
+        bootstrap.Modal.getOrCreateInstance($('modal-agregar-cliente')).hide();
+        seleccionarCliente(data.customer);
+        avisar(`Cliente ${data.customer.full_name} creado y seleccionado`);
+    } catch (ex) {
+        err.textContent = 'No se pudo crear el cliente. Revisa la conexión.';
+        err.classList.remove('d-none');
+    } finally {
+        btn.disabled = false;
+    }
 });
 
 /* ---------------- Eventos del buscador ---------------- */
@@ -1523,6 +1762,7 @@ if (ULTIMA_VENTA) {
 pintarGrid();
 pintarFrecuentes();
 pintarCarrito();
+pintarClienteActual();
 actualizarMecanico();
 actualizarEmisor();
 enfocarBuscador();
