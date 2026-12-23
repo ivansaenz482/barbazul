@@ -143,7 +143,15 @@ def _validar_line_items(product_ids, quantities, precios, bodega="local",
     return line_items, None
 
 
-def _ejecutar_entrega(sale, descontar_stock=True, marcar_pagada=True, payment_method="efectivo", receipt_number=None):
+def _card_type_valido(payment_method, card_type):
+    c = (card_type or "").strip().lower()
+    if (payment_method or "").strip().lower() == "tarjeta" and c in ("debito", "credito"):
+        return c
+    return None
+
+
+def _ejecutar_entrega(sale, descontar_stock=True, marcar_pagada=True, payment_method="efectivo", receipt_number=None,
+                      card_type=None):
     """
     Descuenta stock, registra movimientos de inventario y, si corresponde,
     marca la venta como pagada de inmediato. Se usa tanto al crear una
@@ -197,6 +205,7 @@ def _ejecutar_entrega(sale, descontar_stock=True, marcar_pagada=True, payment_me
             sale_id=sale.sale_id,
             amount=total_amount,
             payment_method=payment_method,
+            card_type=_card_type_valido(payment_method, card_type),
             receipt_number=receipt_number,
             registered_by=current_user.user_id,
         ))
@@ -267,6 +276,7 @@ def sale_new():
             document_type = "nota_venta_autorizada"
         marcar_pagada = request.form.get("marcar_pagada") == "on"
         payment_method_inicial = request.form.get("initial_payment_method", "efectivo")
+        card_type_inicial = request.form.get("initial_card_type", "") or request.form.get("card_type", "")
         receipt_number_inicial = request.form.get("initial_receipt_number", "").strip() or None
         vendedor_id = request.form.get("vendedor_id") or None
         bodega = _bodega_formulario()
@@ -336,7 +346,9 @@ def sale_new():
             registrar("venta_creada", detalle=f"Proforma #{sale.sale_id} por ${float(sale.total_amount):.2f}", entidad="venta", entidad_id=sale.sale_id)
         else:
             ok, error = _ejecutar_entrega(sale, marcar_pagada=marcar_pagada,
-                                           payment_method=payment_method_inicial, receipt_number=receipt_number_inicial)
+                                           payment_method=payment_method_inicial,
+                                           receipt_number=receipt_number_inicial,
+                                           card_type=card_type_inicial)
             if not ok:
                 db.session.rollback()
                 flash(error, "danger")
@@ -583,10 +595,12 @@ def sale_liquidar(sale_id):
     sale.payment_type = final_payment_type
     marcar_pagada = request.form.get("marcar_pagada") == "on"
     payment_method_inicial = request.form.get("initial_payment_method", "efectivo")
+    card_type_inicial = request.form.get("initial_card_type", "") or request.form.get("card_type", "")
     receipt_number_inicial = request.form.get("initial_receipt_number", "").strip() or None
 
     ok, error = _ejecutar_entrega(sale, marcar_pagada=marcar_pagada,
-                                   payment_method=payment_method_inicial, receipt_number=receipt_number_inicial)
+                                   payment_method=payment_method_inicial, receipt_number=receipt_number_inicial,
+                                   card_type=card_type_inicial)
     if not ok:
         db.session.rollback()
         flash(error, "danger")
@@ -633,10 +647,12 @@ def sale_edit_payment_status(sale_id):
     if nueva_accion == "marcar_cancelada":
         saldo = sale.saldo_pendiente()
         if saldo > 0:
+            metodo_cancelacion = request.form.get("payment_method", "efectivo")
             db.session.add(Payment(
                 sale_id=sale.sale_id,
                 amount=saldo,
-                payment_method=request.form.get("payment_method", "efectivo"),
+                payment_method=metodo_cancelacion,
+                card_type=_card_type_valido(metodo_cancelacion, request.form.get("card_type")),
                 receipt_number=request.form.get("receipt_number", "").strip() or None,
                 registered_by=current_user.user_id,
             ))
@@ -693,10 +709,12 @@ def sale_add_payment(sale_id):
         flash(f"El pago (${amount:.2f}) es mayor al saldo pendiente (${saldo:.2f}).", "danger")
         return redirect(url_for("sales.sale_detail", sale_id=sale_id))
 
+    metodo_pago = request.form.get("payment_method", "efectivo")
     db.session.add(Payment(
         sale_id=sale.sale_id,
         amount=amount,
-        payment_method=request.form.get("payment_method", "efectivo"),
+        payment_method=metodo_pago,
+        card_type=_card_type_valido(metodo_pago, request.form.get("card_type")),
         receipt_number=request.form.get("receipt_number", "").strip() or None,
         registered_by=current_user.user_id,
     ))

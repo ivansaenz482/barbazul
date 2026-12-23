@@ -75,6 +75,11 @@ def _cobros_por_metodo(user_id, fecha):
     totales = {}
     for p in pagos:
         metodo = p.payment_method or "otro"
+        if metodo == "tarjeta":
+            if getattr(p, "card_type", None) == "debito":
+                metodo = "tarjeta_debito"
+            elif getattr(p, "card_type", None) == "credito":
+                metodo = "tarjeta_credito"
         totales[metodo] = round(totales.get(metodo, 0.0) + float(p.amount or 0), 2)
     return totales
 

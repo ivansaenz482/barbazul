@@ -116,12 +116,20 @@
         <div id="pago_inicial_detalle" class="row g-2 mt-2">
             <div class="col-md-4">
                 <label class="form-label small">Forma de pago</label>
-                <select name="initial_payment_method" class="form-select form-select-sm">
+                <select name="initial_payment_method" id="initial_payment_method" class="form-select form-select-sm" onchange="togglePagoInicialTarjeta()">
                     <option value="efectivo">Efectivo</option>
                     <option value="cheque">Cheque</option>
                     <option value="transferencia">Transferencia</option>
                     <option value="tarjeta">Tarjeta</option>
                     <option value="otro">Otro</option>
+                </select>
+            </div>
+            <div class="col-md-4 d-none" id="pago_inicial_tarjeta">
+                <label class="form-label small">Tipo de tarjeta</label>
+                <select name="initial_card_type" class="form-select form-select-sm">
+                    <option value="">Seleccionar…</option>
+                    <option value="debito">Tarjeta de Débito</option>
+                    <option value="credito">Tarjeta de Crédito</option>
                 </select>
             </div>
             <div class="col-md-4">
@@ -212,6 +220,18 @@ function togglePagoInicialDetalle() {
     const marcado = document.getElementById('marcar_pagada').checked;
     const detalle = document.getElementById('pago_inicial_detalle');
     if (detalle) detalle.classList.toggle('d-none', !marcado);
+    togglePagoInicialTarjeta();
+}
+function togglePagoInicialTarjeta() {
+    const sel = document.getElementById('initial_payment_method');
+    const campo = document.getElementById('pago_inicial_tarjeta');
+    if (!sel || !campo) return;
+    const esTarjeta = sel.value === 'tarjeta';
+    campo.classList.toggle('d-none', !esTarjeta);
+    if (!esTarjeta) {
+        const ct = campo.querySelector('select[name="initial_card_type"]');
+        if (ct) ct.value = '';
+    }
 }
 document.addEventListener('DOMContentLoaded', togglePagoInicialDetalle);
 

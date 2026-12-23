@@ -78,6 +78,13 @@
         font-size: .76rem; font-weight: 600; color: #4a6170;
     }
     .metodos button.activo { border-color: #14b8a6; background: rgba(20,184,166,.12); color: #0e7490; }
+    .card-type { display: grid; grid-template-columns: repeat(2, 1fr); gap: .35rem; margin-top: .4rem; }
+    .card-type button {
+        border: 1px solid #d8e3e9; background: #fff; border-radius: 9px; padding: .42rem .3rem;
+        font-size: .78rem; font-weight: 700; color: #4a6170; display: flex; align-items: center; justify-content: center; gap: .35rem;
+    }
+    .card-type button.activo { border-color: #2563eb; background: rgba(37,99,235,.12); color: #1d4ed8; box-shadow: 0 0 0 2px rgba(37,99,235,.12); }
+    .card-type button.error { border-color: #dc2626; background: rgba(220,38,38,.08); color: #b91c1c; }
     .quick-cash { display: flex; gap: .3rem; flex-wrap: wrap; margin-top: .4rem; }
     .quick-cash button { border: 1px solid #d8e3e9; background: #fff; border-radius: 8px; font-size: .75rem; padding: .25rem .55rem; color: #37505f; }
     .btn-cobrar { font-size: 1.02rem; padding: .7rem 1rem; font-weight: 700; }
@@ -338,6 +345,11 @@
     <div class="caja-total-card">
         <div class="lbl">Tarjeta</div>
         <div class="val">${{ "%.2f"|format(resumen_caja.tarjeta) }}</div>
+        <div class="sub">Débito: ${{ "%.2f"|format(resumen_caja.tarjeta_debito) }}</div>
+        <div class="sub">Crédito: ${{ "%.2f"|format(resumen_caja.tarjeta_credito) }}</div>
+        {% if resumen_caja.tarjeta_sin_tipo > 0 %}
+        <div class="sub">Sin tipo: ${{ "%.2f"|format(resumen_caja.tarjeta_sin_tipo) }}</div>
+        {% endif %}
     </div>
     <div class="caja-total-card">
         <div class="lbl">Transferencia</div>
@@ -401,9 +413,6 @@
                     {% endfor %}
                 </select>
                 <div class="ms-auto d-flex align-items-center gap-1">
-                    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modal-catalogo" title="Abrir catálogo de productos">
-                        <i class="bi bi-grid-3x3-gap me-1"></i>Ver catálogo
-                    </button>
                     <span class="small text-muted">Lista:</span>
                     <select id="lista-precios" class="form-select form-select-sm pos-select-lista">
                         <option value="contado">Contado</option>
@@ -422,13 +431,13 @@
     <div class="pos-cart-col">
 <div class="pos-card">
             <div class="pos-card-head">
-                <strong><i class="bi bi-basket2 me-1"></i>Carrito <span class="badge bg-secondary" id="cart-count">0</span></strong>
-                <button type="button" class="btn btn-sm btn-outline-danger" onclick="limpiarCarrito()" title="Vaciar carrito">
+                <strong><i class="bi bi-basket2 me-1"></i>Productos a facturar <span class="badge bg-secondary" id="cart-count">0</span></strong>
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="limpiarCarrito()" title="Vaciar lista">
                     <i class="bi bi-trash"></i>
                 </button>
             </div>
             <div class="cart-list" id="cart-list">
-                <div class="cart-empty">Carrito vacío.<br>Escanea o toca un producto.</div>
+                <div class="cart-empty">Lista de productos a facturar vacía.<br>Escanea un código o busca un producto arriba.</div>
             </div>
             <div class="totales">
                 <div class="fila"><span>Artículos</span><span id="sub-unidades">0</span></div>
@@ -554,6 +563,14 @@
                         <option value="tarjeta">Tarjeta</option>
                         <option value="otro">Otro</option>
                     </select>
+                    <input type="hidden" name="card_type" id="card-type" value="">
+                    <div id="card-type-field" class="d-none">
+                        <label class="form-label small mb-1 mt-2">Tipo de tarjeta</label>
+                        <div class="card-type" id="card-type-buttons">
+                            <button type="button" data-card="debito"><i class="bi bi-credit-card-2-front"></i> Débito</button>
+                            <button type="button" data-card="credito"><i class="bi bi-credit-card"></i> Crédito</button>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="form-check form-switch mt-2">
@@ -838,22 +855,6 @@
     </div>
 </div>
 
-<!-- Modal: Cat?logo de productos -->
-<div class="modal fade" id="modal-catalogo" tabindex="-1">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-grid-3x3-gap me-2 text-primary"></i>Cat?logo de productos</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="pos-grid" id="grid-productos"></div>
-                <div class="small text-muted px-1 mt-1" id="grid-info"></div>
-            </div>
-        </div>
-    </div>
-</div>
-
 </div> <!-- /pos-page -->
 
 <script>
@@ -1064,10 +1065,13 @@ function limpiarBusqueda() {
     enfocarBuscador();
 }
 
-/* ---------------- Catálogo ---------------- */
+/* ---------------- Lista de productos a facturar ---------------- */
 function pintarGrid() {
+    /* El catálogo visual se retiró: ahora los productos se agregan desde el buscador
+       y la lista de productos a facturar está siempre visible debajo. */
     const grid = $('grid-productos');
-    const scrollTop = grid ? grid.scrollTop : 0;
+    if (!grid) return;
+    const scrollTop = grid.scrollTop;
     const texto = input.value || '';
     const lista = PRODUCTOS;
     const total = PRODUCTOS_TOTAL || lista.length;
@@ -1095,9 +1099,12 @@ function pintarGrid() {
             if (p) agregar(p);
         });
     });
-    $('grid-info').textContent = total > visibles.length
-        ? `Mostrando ${visibles.length} de ${total}. Escribe para buscar más.`
-        : `${total} producto(s).`;
+    const gridInfo = $('grid-info');
+    if (gridInfo) {
+        gridInfo.textContent = total > visibles.length
+            ? `Mostrando ${visibles.length} de ${total}. Escribe para buscar más.`
+            : `${total} producto(s).`;
+    }
     if (grid) grid.scrollTop = scrollTop;
 }
 
@@ -1174,7 +1181,7 @@ function pintarCarrito() {
     const cont = $('cart-list');
     const scrollTop = cont ? cont.scrollTop : 0;
     if (!CART.length) {
-        cont.innerHTML = '<div class="cart-empty">Carrito vacío.<br>Escanea o toca un producto.</div>';
+        cont.innerHTML = '<div class="cart-empty">Lista de productos a facturar vacía.<br>Escanea un código o busca un producto arriba.</div>';
     } else {
         cont.innerHTML = CART.map(function (c, i) {
             return `<div class="cart-line">
@@ -1286,7 +1293,8 @@ function actualizarPago() {
     const total = totalCarrito();
     const esEfectivo = $('payment-type').value === 'efectivo';
     const cobraAhora = $('marcar-pagada').checked;
-    const verRecibido = esEfectivo && cobraAhora;
+    const metodoPago = $('payment-method').value;
+    const verRecibido = esEfectivo && cobraAhora && metodoPago === 'efectivo';
     $('recibido-field').style.display = verRecibido ? '' : 'none';
 
     if (verRecibido) {
@@ -1305,6 +1313,17 @@ function ponerRecibido(valor) {
     actualizarPago();
 }
 
+function limpiarTipoTarjeta() {
+    $('card-type').value = '';
+    document.querySelectorAll('#card-type-buttons button').forEach(x => x.classList.remove('activo', 'error'));
+}
+
+function actualizarTipoTarjeta() {
+    const esTarjeta = $('payment-method').value === 'tarjeta';
+    $('card-type-field').classList.toggle('d-none', !esTarjeta);
+    if (!esTarjeta) limpiarTipoTarjeta();
+}
+
 document.querySelectorAll('#metodos button').forEach(function (b) {
     b.addEventListener('click', function () {
         document.querySelectorAll('#metodos button').forEach(x => x.classList.remove('activo'));
@@ -1314,6 +1333,16 @@ document.querySelectorAll('#metodos button').forEach(function (b) {
             $('marcar-pagada').checked = true;
             $('payment-type').value = 'efectivo';
         }
+        actualizarTipoTarjeta();
+        actualizarPago();
+    });
+});
+
+document.querySelectorAll('#card-type-buttons button').forEach(function (b) {
+    b.addEventListener('click', function () {
+        document.querySelectorAll('#card-type-buttons button').forEach(x => x.classList.remove('activo', 'error'));
+        b.classList.add('activo');
+        $('card-type').value = b.dataset.card;
         actualizarPago();
     });
 });
@@ -1458,6 +1487,15 @@ $('form-caja').addEventListener('submit', function (e) {
     if (CART.some(c => c.price <= 0)) {
         e.preventDefault();
         avisar('Hay un producto con precio 0. Corrige el precio antes de cobrar.', true);
+        return;
+    }
+    if ($('payment-type').value === 'efectivo' && $('marcar-pagada').checked &&
+        $('payment-method').value === 'tarjeta' && !$('card-type').value) {
+        e.preventDefault();
+        $('card-type-field').classList.remove('d-none');
+        document.querySelectorAll('#card-type-buttons button').forEach(x => x.classList.add('error'));
+        $('card-type-field').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        avisar('Elige si la tarjeta es de débito o de crédito antes de cobrar.', true);
         return;
     }
     $('cart-fields').innerHTML = CART.map(c =>

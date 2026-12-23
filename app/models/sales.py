@@ -124,8 +124,21 @@ class Payment(db.Model):
     payment_date = db.Column(db.DateTime, default=datetime.now)
     amount = db.Column(db.Numeric(12, 2), nullable=False)
     payment_method = db.Column(db.Enum("efectivo", "cheque", "transferencia", "tarjeta", "otro"), default="efectivo")
+    card_type = db.Column(db.String(20))  # debito / credito (cuando payment_method == tarjeta)
     receipt_number = db.Column(db.String(50))
     registered_by = db.Column(db.Integer, db.ForeignKey("users.user_id"), nullable=False)
+
+    def metodo_label(self):
+        if self.payment_method == "tarjeta":
+            if self.card_type == "credito":
+                return "Tarjeta de Crédito"
+            if self.card_type == "debito":
+                return "Tarjeta de Débito"
+            return "Tarjeta"
+        return {
+            "efectivo": "Efectivo", "cheque": "Cheque",
+            "transferencia": "Transferencia", "otro": "Otro",
+        }.get(self.payment_method, (self.payment_method or "Otro").capitalize())
 
 
 class InventoryMovement(db.Model):

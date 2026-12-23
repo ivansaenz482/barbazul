@@ -176,7 +176,7 @@
             <tbody>
                 {% for metodo, monto in por_metodo.items() %}
                 <tr>
-                    <td>{{ {'efectivo':'Efectivo','tarjeta':'Tarjeta','transferencia':'Transferencia','cheque':'Cheque','otro':'Otro'}.get(metodo, metodo|capitalize) }}</td>
+                    <td>{{ {'efectivo':'Efectivo','tarjeta':'Tarjeta (sin tipo)','tarjeta_debito':'Tarjeta de Débito','tarjeta_credito':'Tarjeta de Crédito','transferencia':'Transferencia','cheque':'Cheque','otro':'Otro'}.get(metodo, metodo|capitalize) }}</td>
                     <td class="text-end">${{ "%.2f"|format(monto) }}</td>
                 </tr>
                 {% endfor %}

@@ -88,6 +88,11 @@ COLUMNAS_COLORES = {
     "caja_dias": [("color", "VARCHAR(20) NULL")],
 }
 
+# Tipo de tarjeta (debito/credito) en los pagos con tarjeta
+COLUMNAS_PAGOS = {
+    "payments": [("card_type", "VARCHAR(20) NULL")],
+}
+
 
 def _columnas_existentes(tabla):
     try:
@@ -171,6 +176,11 @@ def asegurar_columnas_ventas(log=print):
 def asegurar_columnas_xml_sri(log=print):
     """Agrega las columnas que guardan el XML del SRI en facturas, notas y retenciones."""
     return _agregar_columnas(COLUMNAS_SRI_XML, log)
+
+
+def asegurar_columnas_pagos(log=print):
+    """Agrega el tipo de tarjeta (debito/credito) a los pagos."""
+    return _agregar_columnas(COLUMNAS_PAGOS, log)
 
 
 def asegurar_columnas_colores(log=print):
@@ -308,6 +318,7 @@ def aplicar_ajustes_al_arrancar(app):
             agregadas += asegurar_columnas_xml_sri(log=log)
             agregadas += asegurar_columnas_sri_multi(log=log)
             agregadas += asegurar_columnas_colores(log=log)
+            agregadas += asegurar_columnas_pagos(log=log)
             agregadas += asegurar_columnas_licencia(log=log)
             if agregadas:
                 app.logger.warning("Esquema: %s columna(s) agregadas", agregadas)

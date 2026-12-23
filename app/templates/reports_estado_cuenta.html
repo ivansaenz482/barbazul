@@ -124,7 +124,7 @@
                         <tr class="small">
                             <td>{{ a.payment_date.strftime("%d/%m/%Y") }}</td>
                             <td>${{ "%.2f"|format(a.amount) }}</td>
-                            <td>{{ a.payment_method|capitalize }}</td>
+                            <td>{{ a.metodo_label() }}</td>
                             <td>{{ a.receipt_number or "—" }}</td>
                         </tr>
                         {% endfor %}

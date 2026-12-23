@@ -131,9 +131,18 @@ def caja_index():
     pagos_hoy = (Payment.query.filter(Payment.sale_id.in_(ids_ventas_hoy)).all()
                  if ids_ventas_hoy else [])
     por_metodo = {"efectivo": 0.0, "tarjeta": 0.0, "transferencia": 0.0, "cheque": 0.0, "otro": 0.0}
+    tarjeta_debito = tarjeta_credito = tarjeta_sin_tipo = 0.0
     for pago in pagos_hoy:
         metodo = pago.payment_method or "otro"
-        por_metodo[metodo if metodo in por_metodo else "otro"] += float(pago.amount or 0)
+        monto_pago = float(pago.amount or 0)
+        if metodo == "tarjeta":
+            if getattr(pago, "card_type", None) == "credito":
+                tarjeta_credito += monto_pago
+            elif getattr(pago, "card_type", None) == "debito":
+                tarjeta_debito += monto_pago
+            else:
+                tarjeta_sin_tipo += monto_pago
+        por_metodo[metodo if metodo in por_metodo else "otro"] += monto_pago
     por_metodo = {k: round(v, 2) for k, v in por_metodo.items()}
     credito_pendiente = round(sum(max(0.0, s.saldo_pendiente()) for s in ventas_hoy), 2)
     resumen_caja = {
@@ -142,6 +151,9 @@ def caja_index():
         "ticket": round(total_hoy / len(ventas_hoy), 2) if ventas_hoy else 0.0,
         "cobrado": round(sum(por_metodo.values()), 2),
         "credito": credito_pendiente,
+        "tarjeta_debito": round(tarjeta_debito, 2),
+        "tarjeta_credito": round(tarjeta_credito, 2),
+        "tarjeta_sin_tipo": round(tarjeta_sin_tipo, 2),
         **por_metodo,
     }
 
@@ -363,7 +375,15 @@ def caja_registrar():
             emisor = SriConfig.actual()
 
     marcar_pagada = request.form.get("marcar_pagada") == "on"
-    payment_method = request.form.get("payment_method", "efectivo")
+    payment_method = (request.form.get("payment_method") or "efectivo").strip().lower()
+    if payment_method not in ("efectivo", "cheque", "transferencia", "tarjeta", "otro"):
+        payment_method = "efectivo"
+    card_type = (request.form.get("card_type") or "").strip().lower()
+    if payment_method != "tarjeta" or card_type not in ("debito", "credito"):
+        card_type = None
+    if payment_type == "efectivo" and marcar_pagada and payment_method == "tarjeta" and not card_type:
+        flash("Elige si el pago con tarjeta es de débito o de crédito.", "danger")
+        return redirect(url_for("caja.caja_index"))
     receipt_number = request.form.get("receipt_number", "").strip() or None
 
     vendedor_raw = (request.form.get("vendedor_id") or "").strip()
@@ -410,7 +430,8 @@ def caja_registrar():
     db.session.flush()
 
     ok, error = _ejecutar_entrega(sale, marcar_pagada=marcar_pagada,
-                                   payment_method=payment_method, receipt_number=receipt_number)
+                                   payment_method=payment_method, receipt_number=receipt_number,
+                                   card_type=card_type)
     if not ok:
         db.session.rollback()
         flash(error, "danger")
