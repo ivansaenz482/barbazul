@@ -14,7 +14,8 @@ from app.models.asistente import AsistenteConversacion, AsistenteConocimiento
 from app.models.transfers import StockTransfer, StockTransferDetail
 from app.models.cajas import CajaDia
 from app.models.conteo import ConteoInventario, ConteoDetalle
-from app.models.historial import HistorialVenta, HistorialVentaDetalle, HistorialVentaPago
+from app.models.historial import (HistorialVenta, HistorialVentaDetalle, HistorialVentaPago,
+                                  HistorialCompra, HistorialCompraDetalle, HistorialCompraPago)
 
 __all__ = [
     "Role", "User", "Supplier", "Category", "Product", "Customer", "Branch", "BranchStock", "CompanySetting", "Seller", "CommissionPayment", "MechanicPayment", "SalesGoal",
@@ -33,4 +34,5 @@ __all__ = [
     "CajaDia",
     "ConteoInventario", "ConteoDetalle",
     "HistorialVenta", "HistorialVentaDetalle", "HistorialVentaPago",
+    "HistorialCompra", "HistorialCompraDetalle", "HistorialCompraPago",
 ]

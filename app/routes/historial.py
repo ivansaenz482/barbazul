@@ -8,7 +8,7 @@ from flask_login import login_required
 from sqlalchemy import func, or_, case
 
 from app.extensions import db
-from app.models import HistorialVenta
+from app.models import HistorialVenta, HistorialCompra
 from app.utils import role_required
 
 historial_bp = Blueprint("historial", __name__, url_prefix="/historial")
@@ -179,3 +179,93 @@ def historial_venta_detalle(venta_id):
     if not venta:
         abort(404)
     return render_template("historial_venta_detalle.html", venta=venta)
+
+
+@historial_bp.route("/compras")
+@login_required
+@role_required("administrador")
+def historial_compras():
+    HC = HistorialCompra
+    anios = [r[0] for r in db.session.query(HC.anio).distinct().order_by(HC.anio.desc()).all()]
+    estado = (request.args.get("estado") or "activa").strip().lower()
+    if estado not in ("activa", "inactiva", "todas"):
+        estado = "activa"
+    q = (request.args.get("q") or "").strip()[:80]
+    anio_raw = (request.args.get("anio") or "").strip()
+    anio = int(anio_raw) if anio_raw.isdigit() else (anios[0] if anios else None)
+    if anios and anio not in anios:
+        anio = anios[0]
+    desde = _parse_fecha(request.args.get("desde"))
+    hasta = _parse_fecha(request.args.get("hasta"))
+    filtros = {
+        "anio": anio, "estado": estado, "q": q,
+        "desde": desde.strftime("%Y-%m-%d") if desde else "",
+        "hasta": hasta.strftime("%Y-%m-%d") if hasta else "",
+    }
+
+    resumen = {"anio": anio}
+    if anio is not None:
+        n, m = db.session.query(
+            func.count(HC.id), func.coalesce(func.sum(HC.total), 0)
+        ).filter(HC.anio == anio, HC.estado == "activa").one()
+        resumen["activas"] = int(n or 0)
+        resumen["total_activo"] = float(m or 0)
+        saldo = db.session.query(func.coalesce(func.sum(HC.saldo), 0)).filter(
+            HC.anio == anio, HC.estado == "activa").scalar()
+        resumen["saldo_activo"] = float(saldo or 0)
+        n_in, m_in = db.session.query(
+            func.count(HC.id), func.coalesce(func.sum(HC.total), 0)
+        ).filter(HC.anio == anio, HC.estado == "inactiva").one()
+        resumen["inactivas"] = int(n_in or 0)
+        resumen["total_inactivo"] = float(m_in or 0)
+
+    query = HC.query
+    if anio is not None:
+        query = query.filter(HC.anio == anio)
+    if estado != "todas":
+        query = query.filter(HC.estado == estado)
+    if desde:
+        query = query.filter(HC.fecha >= desde)
+    if hasta:
+        query = query.filter(HC.fecha < datetime.combine(hasta, datetime.max.time()))
+    if q:
+        like = f"%{q.lower()}%"
+        condiciones = [
+            func.lower(func.coalesce(HC.proveedor_nombre, "")).like(like),
+            func.lower(func.coalesce(HC.proveedor_identificacion, "")).like(like),
+            func.lower(func.coalesce(HC.numero_factura, "")).like(like),
+            func.lower(func.coalesce(HC.autorizacion, "")).like(like),
+            func.lower(func.coalesce(HC.observacion, "")).like(like),
+        ]
+        if q.isdigit():
+            condiciones.append(HC.id == int(q))
+            condiciones.append(HC.numero == int(q))
+        query = query.filter(or_(*condiciones))
+
+    filtrado_n, filtrado_total = query.with_entities(
+        func.count(HC.id), func.coalesce(func.sum(HC.total), 0)).one()
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+    except (TypeError, ValueError):
+        page = 1
+    paginacion = query.order_by(HC.fecha.desc(), HC.id.desc()).paginate(
+        page=page, per_page=PER_PAGE, error_out=False)
+    base_params = {k: v for k, v in filtros.items() if v not in ("", None)}
+    url_anterior = url_for("historial.historial_compras", page=paginacion.prev_num, **base_params) if paginacion.has_prev else None
+    url_siguiente = url_for("historial.historial_compras", page=paginacion.next_num, **base_params) if paginacion.has_next else None
+    return render_template(
+        "historial_compras.html", paginacion=paginacion, compras=paginacion.items,
+        resumen=resumen, filtros=filtros, filtrado_count=int(filtrado_n or 0),
+        filtrado_total=float(filtrado_total or 0), anios=anios,
+        url_anterior=url_anterior, url_siguiente=url_siguiente,
+    )
+
+
+@historial_bp.route("/compra/<int:compra_id>")
+@login_required
+@role_required("administrador")
+def historial_compra_detalle(compra_id):
+    compra = db.session.get(HistorialCompra, compra_id)
+    if not compra:
+        abort(404)
+    return render_template("historial_compra_detalle.html", compra=compra)

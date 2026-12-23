@@ -123,8 +123,23 @@ solicitado y valida conteos y montos contra el origen. Las líneas y clientes se
 vinculan a los productos/clientes de NovaSysT cuando coinciden por SKU o
 identificación/nombre.
 
-## Fase 3 (pendiente)
+## Fase 3: historial de compras 2026 (tablas separadas)
 
-Compras, pagos a proveedores, saldos y notas de crédito históricas, con
-controles de suma contra el reporte de migración. No ejecutar hasta definir el
-alcance y congelar SISCOM para un corte definitivo.
+Script: `herramientas/importar_siscom_compras_historial.py`
+
+- Importa las compras de 2026 en tablas separadas (`hist_compras`,
+  `hist_compra_detalles`, `hist_compra_pagos`) sin tocar compras, inventario ni
+  pagos operativos.
+- La consulta está en el menú **Inventario → Historial de Compras (SISCOM)**
+  (solo administrador), con filtros por estado, fechas y búsqueda por proveedor,
+  RUC, factura u observación.
+- Uso: igual que el de ventas (`--anio 2026`, simulación por defecto,
+  `--aplicar --database-url ...`, `--permitir-produccion` para MySQL).
+- Es idempotente: reemplaza solo el año solicitado y valida conteos, montos y
+  saldos contra el origen.
+
+## Fase 4 (pendiente)
+
+Saldos de clientes/proveedores, notas de crédito y conciliaciones históricas,
+según se requiera. No ejecutar hasta definir el alcance y congelar SISCOM para
+un corte definitivo.

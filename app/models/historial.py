@@ -96,6 +96,92 @@ class HistorialVentaDetalle(db.Model):
     product = db.relationship("Product")
 
 
+class HistorialCompra(db.Model):
+    __tablename__ = "hist_compras"
+
+    # Se usa el IDCompra original de SISCOM como clave primaria.
+    id = db.Column(db.Integer, primary_key=True)
+    anio = db.Column(db.Integer, nullable=False, index=True)
+    fecha = db.Column(db.DateTime, nullable=False, index=True)
+    numero = db.Column(db.Integer)
+    numero_factura = db.Column(db.String(80))
+    serie_secuencia = db.Column(db.String(40))
+    autorizacion = db.Column(db.String(80))
+    fecha_factura = db.Column(db.DateTime)
+    estado = db.Column(db.String(20), index=True)  # activa / inactiva
+    pagada = db.Column(db.Boolean, default=False)
+
+    proveedor_legacy_id = db.Column(db.Integer)
+    proveedor_nombre = db.Column(db.String(200))
+    proveedor_identificacion = db.Column(db.String(30), index=True)
+    supplier_id = db.Column(db.Integer, db.ForeignKey("suppliers.supplier_id"))
+
+    payment_type = db.Column(db.String(20), default="contado")
+    forma_pago = db.Column(db.String(30))
+    forma_pago_label = db.Column(db.String(60))
+    base = db.Column(db.Numeric(12, 2), default=0)
+    subtotal_0 = db.Column(db.Numeric(12, 2), default=0)
+    iva = db.Column(db.Numeric(12, 2), default=0)
+    iva_pct = db.Column(db.Numeric(5, 2), default=0)
+    retencion_fuente = db.Column(db.Numeric(12, 2), default=0)
+    retencion_iva = db.Column(db.Numeric(12, 2), default=0)
+    total = db.Column(db.Numeric(12, 2), default=0)
+    saldo = db.Column(db.Numeric(12, 2), default=0)
+    fecha_vencimiento = db.Column(db.DateTime)
+    observacion = db.Column(db.String(500))
+
+    supplier = db.relationship("Supplier", foreign_keys=[supplier_id])
+    detalles = db.relationship(
+        "HistorialCompraDetalle", backref="compra", cascade="all, delete-orphan",
+        order_by="HistorialCompraDetalle.linea")
+    pagos = db.relationship(
+        "HistorialCompraPago", backref="compra", cascade="all, delete-orphan",
+        order_by="HistorialCompraPago.linea")
+
+    def estado_label(self):
+        return {"activa": "Activa", "inactiva": "Inactiva"}.get(
+            self.estado, (self.estado or "").capitalize())
+
+
+class HistorialCompraDetalle(db.Model):
+    __tablename__ = "hist_compra_detalles"
+
+    id = db.Column(db.Integer, primary_key=True)
+    compra_id = db.Column(db.Integer, db.ForeignKey("hist_compras.id", ondelete="CASCADE"),
+                          nullable=False, index=True)
+    legacy_detalle_id = db.Column(db.Integer)
+    linea = db.Column(db.Integer)
+    legacy_articulo_id = db.Column(db.Integer)
+    product_id = db.Column(db.Integer, db.ForeignKey("products.product_id"))
+    codigo = db.Column(db.String(60))
+    nombre = db.Column(db.String(250))
+    cantidad = db.Column(db.Numeric(12, 2), default=0)
+    precio_unitario = db.Column(db.Numeric(12, 4), default=0)
+    descuento_pct = db.Column(db.Numeric(5, 2), default=0)
+    total_linea = db.Column(db.Numeric(12, 2), default=0)
+    estado_registro = db.Column(db.String(2))
+
+    product = db.relationship("Product")
+
+
+class HistorialCompraPago(db.Model):
+    __tablename__ = "hist_compra_pagos"
+
+    id = db.Column(db.Integer, primary_key=True)
+    compra_id = db.Column(db.Integer, db.ForeignKey("hist_compras.id", ondelete="CASCADE"),
+                          nullable=False, index=True)
+    legacy_pago_id = db.Column(db.Integer)
+    linea = db.Column(db.Integer)
+    forma_pago = db.Column(db.String(30))
+    forma_pago_label = db.Column(db.String(100))
+    tipo_cancelacion_id = db.Column(db.Integer)
+    monto = db.Column(db.Numeric(12, 2), default=0)
+    saldo = db.Column(db.Numeric(12, 2), default=0)
+    referencia = db.Column(db.String(100))
+    fecha_pago = db.Column(db.DateTime)
+    estado_registro = db.Column(db.String(2))
+
+
 class HistorialVentaPago(db.Model):
     __tablename__ = "hist_venta_pagos"
 

@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Compra histórica #{{ compra.id }}{% endblock %}
+{% block content %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="mb-0"><i class="bi bi-bag-check me-2 text-primary"></i>Compra histórica #{{ compra.id }}</h2>
+        <div class="text-muted small">Importada de SISCOM · no modifica inventario, pagos ni compras actuales.</div>
+    </div>
+    <div><a href="{{ url_for('historial.historial_compras') }}" class="btn btn-secondary btn-sm">← Volver al historial</a></div>
+</div>
+
+{% if compra.estado == 'inactiva' %}
+<div class="alert alert-secondary">Compra marcada como <strong>inactiva</strong> en SISCOM.</div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white"><strong>Datos de la compra</strong></div>
+            <div class="card-body">
+                <div class="row g-2 small">
+                    <div class="col-md-6"><span class="text-muted">Fecha:</span> <strong>{{ compra.fecha.strftime("%d/%m/%Y") }}</strong></div>
+                    <div class="col-md-6"><span class="text-muted">Número interno:</span> <strong>#{{ compra.id }}{% if compra.numero %} · N° {{ compra.numero }}{% endif %}</strong></div>
+                    <div class="col-md-6"><span class="text-muted">Factura proveedor:</span> <strong>{{ compra.numero_factura or '—' }}</strong></div>
+                    <div class="col-md-6"><span class="text-muted">Serie / secuencia:</span> {{ compra.serie_secuencia or '—' }}</div>
+                    <div class="col-md-6"><span class="text-muted">Fecha factura:</span> {{ compra.fecha_factura.strftime("%d/%m/%Y") if compra.fecha_factura else '—' }}</div>
+                    <div class="col-md-6"><span class="text-muted">Estado:</span>
+                        {% if compra.estado == 'activa' %}<span class="badge bg-success">Activa</span>{% else %}<span class="badge bg-secondary">Inactiva</span>{% endif %}
+                        {% if compra.saldo and compra.saldo > 0 %}<span class="badge bg-warning text-dark">Por pagar</span>{% else %}<span class="badge bg-success">Pagada</span>{% endif %}
+                    </div>
+                    {% if compra.autorizacion %}
+                    <div class="col-12"><span class="text-muted">Autorización / clave:</span> <code class="small">{{ compra.autorizacion }}</code></div>
+                    {% endif %}
+                    {% if compra.fecha_vencimiento %}
+                    <div class="col-md-6"><span class="text-muted">Vencimiento crédito:</span> {{ compra.fecha_vencimiento.strftime("%d/%m/%Y") }}</div>
+                    {% endif %}
+                    {% if compra.observacion %}
+                    <div class="col-12"><span class="text-muted">Observación:</span> {{ compra.observacion }}</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white"><strong>Proveedor y totales</strong></div>
+            <div class="card-body small">
+                <div class="mb-2">
+                    <span class="text-muted">Proveedor:</span> <strong>{{ compra.proveedor_nombre or '—' }}</strong>
+                    {% if compra.proveedor_identificacion %}<div class="text-muted">RUC / ID: {{ compra.proveedor_identificacion }}</div>{% endif %}
+                    {% if compra.supplier_id %}<div><a href="{{ url_for('products.supplier_edit', supplier_id=compra.supplier_id) }}">Ver proveedor en NovaSysT</a></div>{% endif %}
+                </div>
+                <div class="mb-2"><span class="text-muted">Tipo de pago:</span> {{ 'Crédito' if compra.payment_type == 'credito' else 'Contado' }}</div>
+                <div class="mb-2"><span class="text-muted">Forma de pago:</span> {{ compra.forma_pago_label or '—' }}</div>
+                <hr class="my-2">
+                <div class="d-flex justify-content-between"><span class="text-muted">Base imponible</span><span>${{ "%.2f"|format(compra.base or 0) }}</span></div>
+                {% if compra.subtotal_0 and compra.subtotal_0 > 0 %}
+                <div class="d-flex justify-content-between"><span class="text-muted">Subtotal 0%</span><span>${{ "%.2f"|format(compra.subtotal_0) }}</span></div>
+                {% endif %}
+                <div class="d-flex justify-content-between"><span class="text-muted">IVA{% if compra.iva_pct %} ({{ "%.0f"|format(compra.iva_pct) }}%){% endif %}</span><span>${{ "%.2f"|format(compra.iva or 0) }}</span></div>
+                {% if compra.retencion_fuente and compra.retencion_fuente > 0 %}
+                <div class="d-flex justify-content-between"><span class="text-muted">Retención fuente</span><span>${{ "%.2f"|format(compra.retencion_fuente) }}</span></div>
+                {% endif %}
+                {% if compra.retencion_iva and compra.retencion_iva > 0 %}
+                <div class="d-flex justify-content-between"><span class="text-muted">Retención IVA</span><span>${{ "%.2f"|format(compra.retencion_iva) }}</span></div>
+                {% endif %}
+                <div class="d-flex justify-content-between fs-5 fw-bold border-top pt-1 mt-1"><span>TOTAL</span><span>${{ "%.2f"|format(compra.total or 0) }}</span></div>
+                <div class="d-flex justify-content-between {% if compra.saldo and compra.saldo > 0 %}text-danger{% endif %}"><span>Saldo</span><span>${{ "%.2f"|format(compra.saldo or 0) }}</span></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-header bg-white"><strong>Productos / detalle ({{ compra.detalles|length }})</strong></div>
+    <div class="table-responsive">
+        <table class="table table-sm table-bordered mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>#</th>
+                    <th>Código</th>
+                    <th>Producto</th>
+                    <th class="text-end">Cantidad</th>
+                    <th class="text-end">Precio unit.</th>
+                    <th class="text-end">Desc. %</th>
+                    <th class="text-end">Total línea</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in compra.detalles %}
+                <tr>
+                    <td>{{ d.linea or loop.index }}</td>
+                    <td class="small">{{ d.codigo or '—' }}</td>
+                    <td>
+                        {% if d.product_id %}<a href="{{ url_for('products.product_edit', product_id=d.product_id) }}">{{ d.nombre }}</a>{% else %}{{ d.nombre }}{% endif %}
+                        {% if d.estado_registro == 'I' %}<span class="badge bg-secondary ms-1">inactiva</span>{% endif %}
+                    </td>
+                    <td class="text-end">{{ "%.2f"|format(d.cantidad or 0) }}</td>
+                    <td class="text-end">${{ "%.2f"|format(d.precio_unitario or 0) }}</td>
+                    <td class="text-end">{{ "%.2f"|format(d.descuento_pct or 0) }}</td>
+                    <td class="text-end fw-semibold">${{ "%.2f"|format(d.total_linea or 0) }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="text-center text-muted py-3">Sin líneas de detalle.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white"><strong>Pagos registrados ({{ compra.pagos|length }})</strong></div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>#</th>
+                    <th>Forma de pago</th>
+                    <th>Referencia</th>
+                    <th>Fecha</th>
+                    <th class="text-end">Monto</th>
+                    <th class="text-end">Saldo</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in compra.pagos %}
+                <tr>
+                    <td>{{ p.linea or loop.index }}</td>
+                    <td>{{ p.forma_pago_label or p.forma_pago or '—' }}</td>
+                    <td class="small">{{ p.referencia or '—' }}</td>
+                    <td class="small">{{ p.fecha_pago.strftime("%d/%m/%Y") if p.fecha_pago else '—' }}</td>
+                    <td class="text-end">${{ "%.2f"|format(p.monto or 0) }}</td>
+                    <td class="text-end">${{ "%.2f"|format(p.saldo or 0) }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="text-center text-muted py-3">Sin pagos registrados.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% endblock %}
