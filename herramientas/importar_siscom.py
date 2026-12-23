@@ -467,23 +467,47 @@ def aplicar_plan(plan, args):
                "clientes_creados": 0, "clientes_actualizados": 0,
                "productos_creados": 0, "productos_actualizados": 0}
 
-        # --- Categorias ---
+        # --- Categorias (insercion en bloque) ---
         cat_existentes = {norm(c.name): c for c in models.Category.query.all()}
-        cat_id_por_clave = {}
+        nuevas_cat = []
         for nombre in plan["categorias"]:
             clave = norm(nombre)
-            c = cat_existentes.get(clave)
-            if not c:
-                c = models.Category(name=nombre[:100])
-                db.session.add(c)
-                db.session.flush()
-                cat_existentes[clave] = c
-                res["categorias_creadas"] += 1
-            else:
+            if clave in cat_existentes:
                 res["categorias_existentes"] += 1
-            cat_id_por_clave[clave] = c.category_id
+            else:
+                nuevas_cat.append({"name": nombre[:100]})
+                cat_existentes[clave] = True
+                res["categorias_creadas"] += 1
+        if nuevas_cat:
+            db.session.execute(models.Category.__table__.insert(), nuevas_cat)
+            db.session.commit()
+            print(f"  Categorias insertadas: {len(nuevas_cat)}", flush=True)
+        cat_id_por_clave = {norm(c.name): c.category_id for c in models.Category.query.all()}
 
         # --- Proveedores ---
+        prov_ex = models.Supplier.query.all()
+        prov_por_ruc = {norm(s.ruc): s for s in prov_ex if s.ruc}
+        prov_por_nombre = {norm(s.name): s for s in prov_ex}
+        nuevos_prov = []
+        for d in plan["proveedores"]:
+            s = prov_por_ruc.get(norm(d["ruc"])) if d["ruc"] else None
+            if not s:
+                s = prov_por_nombre.get(norm(d["name"]))
+            if s:
+                s.name = d["name"]; s.ruc = d["ruc"] or s.ruc; s.phone = d["phone"] or s.phone
+                s.email = d["email"] or s.email; s.address = d["address"] or s.address
+                s.credit_term_days = d["credit_term_days"]
+                res["proveedores_actualizados"] += 1
+            else:
+                nuevos_prov.append({
+                    "name": d["name"], "ruc": d["ruc"], "phone": d["phone"],
+                    "email": d["email"], "address": d["address"],
+                    "credit_term_days": d["credit_term_days"],
+                })
+                res["proveedores_creados"] += 1
+        if nuevos_prov:
+            db.session.execute(models.Supplier.__table__.insert(), nuevos_prov)
+        db.session.commit()
         prov_por_ruc = {}
         prov_por_nombre = {}
         for s in models.Supplier.query.all():
@@ -496,22 +520,11 @@ def aplicar_plan(plan, args):
             if not s:
                 s = prov_por_nombre.get(norm(d["name"]))
             if s:
-                s.name = d["name"]; s.ruc = d["ruc"] or s.ruc; s.phone = d["phone"] or s.phone
-                s.email = d["email"] or s.email; s.address = d["address"] or s.address
-                s.credit_term_days = d["credit_term_days"]
-                res["proveedores_actualizados"] += 1
-            else:
-                s = models.Supplier(name=d["name"], ruc=d["ruc"], phone=d["phone"], email=d["email"],
-                                    address=d["address"], credit_term_days=d["credit_term_days"])
-                db.session.add(s); db.session.flush()
-                if s.ruc:
-                    prov_por_ruc[norm(s.ruc)] = s
-                prov_por_nombre[norm(s.name)] = s
-                res["proveedores_creados"] += 1
-            prov_id_por_legacy[d["legacy_id"]] = s.supplier_id
+                prov_id_por_legacy[d["legacy_id"]] = s.supplier_id
 
         # --- Vendedores ---
         vend_existentes = {norm(v.name): v for v in models.Seller.query.all()}
+        nuevos_vend = []
         for d in plan["vendedores"]:
             v = vend_existentes.get(norm(d["name"]))
             if v:
@@ -520,23 +533,24 @@ def aplicar_plan(plan, args):
                 v.active = d["active"]
                 res["vendedores_actualizados"] += 1
             else:
-                v = models.Seller(name=d["name"], phone=d["phone"],
-                                  commission_percent=d["commission_percent"], active=d["active"])
-                db.session.add(v); db.session.flush()
-                vend_existentes[norm(v.name)] = v
+                nuevos_vend.append({
+                    "name": d["name"], "phone": d["phone"],
+                    "commission_percent": d["commission_percent"], "active": d["active"],
+                })
                 res["vendedores_creados"] += 1
+        if nuevos_vend:
+            db.session.execute(models.Seller.__table__.insert(), nuevos_vend)
+        db.session.commit()
 
-        # --- Clientes ---
-        cli_por_ced = {}
+        # --- Clientes (insercion en bloque por lotes) ---
+        cli_ex = models.Customer.query.all()
+        cli_por_ced = {norm(c.cedula): c for c in cli_ex if c.cedula}
         cli_por_nombre = {}
-        for c in models.Customer.query.all():
-            if c.cedula:
-                cli_por_ced[norm(c.cedula)] = c
+        for c in cli_ex:
             cli_por_nombre.setdefault(norm(c.full_name), c)
+        nuevos_cli = []
         for d in plan["clientes"]:
-            c = None
-            if d["cedula"]:
-                c = cli_por_ced.get(norm(d["cedula"]))
+            c = cli_por_ced.get(norm(d["cedula"])) if d["cedula"] else None
             if not c:
                 c = cli_por_nombre.get(norm(d["full_name"]))
             if c:
@@ -553,25 +567,28 @@ def aplicar_plan(plan, args):
                 c.active = d["active"]
                 res["clientes_actualizados"] += 1
             else:
-                c = models.Customer(
-                    full_name=d["full_name"], cedula=d["cedula"], phone=d["phone"], email=d["email"],
-                    address=d["address"], customer_type=d["customer_type"], price_list=d["price_list"],
-                    credit_limit=d["credit_limit"], credit_term_days=d["credit_term_days"],
-                    active=d["active"],
-                )
-                db.session.add(c)
+                nuevos_cli.append({
+                    "full_name": d["full_name"], "cedula": d["cedula"], "phone": d["phone"],
+                    "email": d["email"], "address": d["address"], "customer_type": d["customer_type"],
+                    "price_list": d["price_list"], "credit_limit": d["credit_limit"],
+                    "credit_term_days": d["credit_term_days"], "active": d["active"], "points": 0,
+                })
                 res["clientes_creados"] += 1
-            if c.cedula:
-                cli_por_ced[norm(c.cedula)] = c
-            cli_por_nombre[norm(c.full_name)] = c
-        db.session.flush()
+        db.session.commit()
+        total_cli = len(nuevos_cli)
+        for i in range(0, total_cli, 500):
+            db.session.execute(models.Customer.__table__.insert(), nuevos_cli[i:i + 500])
+            db.session.commit()
+            print(f"  Clientes insertados: {min(i + 500, total_cli)}/{total_cli}", flush=True)
 
-        # --- Productos ---
+        # --- Productos (insercion en bloque por lotes de 1000) ---
         prod_existentes = {}
         for p in models.Product.query.all():
             if p.sku:
                 prod_existentes[norm(p.sku)] = p
-        for i, d in enumerate(plan["productos"], start=1):
+        nuevos_prod = []
+        actualizados_prod = []
+        for d in plan["productos"]:
             p = prod_existentes.get(norm(d["sku"]))
             cat_id = cat_id_por_clave.get(d["category_norm"]) if d["category_norm"] else None
             sup_id = prov_id_por_legacy.get(d["supplier_legacy"]) if d["supplier_legacy"] else None
@@ -589,51 +606,59 @@ def aplicar_plan(plan, args):
                 p.current_stock = d["current_stock"]
                 p.stock_matriz = d["stock_matriz"]
                 p.active = d["active"]
+                actualizados_prod.append(p)
                 res["productos_actualizados"] += 1
             else:
-                p = models.Product(
-                    sku=d["sku"], barcode=d["barcode"], name=d["name"],
-                    category_id=cat_id, supplier_id=sup_id,
-                    unit_measure=d["unit_measure"], presentacion=d["presentacion"],
-                    cost_price=d["cost_price"], sale_price=d["sale_price"],
-                    price_credito=d["price_credito"], price_mayorista=d["price_mayorista"],
-                    min_stock=d["min_stock"], max_stock=d["max_stock"],
-                    current_stock=d["current_stock"], stock_matriz=d["stock_matriz"],
-                    active=d["active"],
-                )
-                db.session.add(p)
-                prod_existentes[norm(d["sku"])] = p
+                nuevos_prod.append({
+                    "sku": d["sku"], "barcode": d["barcode"], "name": d["name"],
+                    "category_id": cat_id, "supplier_id": sup_id,
+                    "unit_measure": d["unit_measure"], "presentacion": d["presentacion"],
+                    "cost_price": d["cost_price"], "sale_price": d["sale_price"],
+                    "price_credito": d["price_credito"], "price_mayorista": d["price_mayorista"],
+                    "min_stock": d["min_stock"], "max_stock": d["max_stock"],
+                    "current_stock": d["current_stock"], "stock_matriz": d["stock_matriz"],
+                    "active": d["active"],
+                })
                 res["productos_creados"] += 1
-            if i % 1000 == 0:
-                db.session.flush()
+        if actualizados_prod:
+            db.session.commit()
+        total_prod = len(nuevos_prod)
+        for i in range(0, total_prod, 1000):
+            db.session.execute(models.Product.__table__.insert(), nuevos_prod[i:i + 1000])
+            db.session.commit()
+            print(f"  Productos insertados: {min(i + 1000, total_prod)}/{total_prod}", flush=True)
 
-        db.session.commit()
-
-        # --- Validacion contra el plan ---
-        todos = models.Product.query.all()
-        por_sku = {norm(p.sku): p for p in todos if p.sku}
+        # --- Validacion contra el plan (consulta ligera de columnas) ---
+        from sqlalchemy import select
+        filas = db.session.execute(select(
+            models.Product.sku, models.Product.current_stock, models.Product.stock_matriz,
+            models.Product.cost_price, models.Product.sale_price, models.Product.price_mayorista,
+            models.Product.active,
+        )).all()
+        por_sku = {norm(r[0]): r for r in filas if r[0]}
         faltantes = 0
         stock_local_t = 0
         stock_matriz_t = 0
         valor_t = 0.0
         activos_t = 0
-        muestra = []
         for d in plan["productos"]:
-            p = por_sku.get(norm(d["sku"]))
-            if not p:
+            r = por_sku.get(norm(d["sku"]))
+            if not r:
                 faltantes += 1
                 continue
-            stock_local_t += int(p.current_stock or 0)
-            stock_matriz_t += int(p.stock_matriz or 0)
-            valor_t += (int(p.current_stock or 0) + int(p.stock_matriz or 0)) * float(p.cost_price or 0)
-            if p.active:
+            stock_local_t += int(r[1] or 0)
+            stock_matriz_t += int(r[2] or 0)
+            valor_t += (int(r[1] or 0) + int(r[2] or 0)) * float(r[3] or 0)
+            if r[6]:
                 activos_t += 1
-            if len(muestra) < 5:
+        muestra = []
+        for d in plan["productos"][:5]:
+            r = por_sku.get(norm(d["sku"]))
+            if r:
                 muestra.append({
-                    "sku": p.sku, "name": p.name, "sale_price": float(p.sale_price or 0),
-                    "price_mayorista": float(p.price_mayorista or 0),
-                    "cost_price": float(p.cost_price or 0),
-                    "local": p.current_stock, "matriz": p.stock_matriz,
+                    "sku": r[0], "name": d["name"], "sale_price": float(r[4] or 0),
+                    "price_mayorista": float(r[5] or 0), "cost_price": float(r[3] or 0),
+                    "local": r[1], "matriz": r[2],
                 })
         esperado = plan["resumen"]
         validacion = {
@@ -654,6 +679,21 @@ def aplicar_plan(plan, args):
             "productos_ok", "stock_total_ok", "stock_local_ok", "stock_matriz_ok",
             "activos_ok", "valor_inventario_ok"))
         return res, validacion
+
+
+def _url_segura(url):
+    """Devuelve la URL destino sin usuario ni contraseña, para reportes."""
+    if not url:
+        return "(ninguno: simulacion)"
+    try:
+        from urllib.parse import urlparse
+        u = urlparse(url.replace("mysql+pymysql://", "mysql://"))
+        if u.scheme and u.hostname:
+            puerto = f":{u.port}" if u.port else ""
+            return f"{u.scheme}://{u.hostname}{puerto}/{u.path.lstrip('/')}"
+    except Exception:
+        pass
+    return "(destino configurado)"
 
 
 def main():
@@ -679,7 +719,7 @@ def main():
         "generado": datetime.now().isoformat(timespec="seconds"),
         "modo": "aplicado" if args.aplicar else "simulacion",
         "origen": args.origen,
-        "destino": destino_url or "(ninguno: simulacion)",
+        "destino": _url_segura(destino_url) if destino_url else "(ninguno: simulacion)",
         "opciones": {
             "clientes_eventuales": args.clientes_eventuales,
             "min_ventas_evento": args.min_ventas_evento,

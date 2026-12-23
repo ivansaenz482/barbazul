@@ -67,6 +67,15 @@ Opciones principales:
 5. Clientes eventuales: si se quieren todos (5.755 + formales) o solo recurrentes.
 6. "Precio dos": confirmar si es mayorista, crédito u otro.
 
+## Estado en producción
+
+- Aplicado el **2026-12-22** con las opciones por defecto.
+- Respaldo previo: `backups\produccion_pre_migracion_20261222_184627.sql` (94 KB, SHA256 en `.sha256`).
+- Resultado: 1.627 categorías, 74 proveedores, 8 vendedores, 2.757 clientes y 20.523 productos
+  cargados/actualizados; validación de stock y valor de inventario OK.
+- El importador ahora usa inserciones en bloque (la carga completa tomó ~41 s por el proxy
+  temporal de Railway, que se eliminó al terminar).
+
 ## Fase 2 (pendiente)
 
 Importación de compras, ventas, pagos, saldos y notas de crédito históricas,
