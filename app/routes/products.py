@@ -22,12 +22,20 @@ products_bp = Blueprint("products", __name__, url_prefix="/productos")
 @login_required
 @perm_required("can_view_inventario")
 def categories_list():
-    categories = Category.query.order_by(Category.name).all()
+    q = (request.args.get("q") or "").strip()[:100]
+    query = Category.query
+    if q:
+        like = f"%{q}%"
+        query = query.filter(db.or_(
+            Category.name.ilike(like),
+            Category.description.ilike(like),
+        ))
+    categories = query.order_by(Category.name).all()
     conteos = dict(
         db.session.query(Product.category_id, db.func.count(Product.product_id))
         .group_by(Product.category_id).all()
     )
-    return render_template("categories_list.html", categories=categories, conteos=conteos)
+    return render_template("categories_list.html", categories=categories, conteos=conteos, q=q)
 
 
 @products_bp.route("/categorias/nueva", methods=["GET", "POST"])
