@@ -260,6 +260,41 @@
         .caja-total-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .caja-total-actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
     }
+
+    /* ===== Reorganizacion Caja: buscador arriba, carrito y cobro grandes ===== */
+    .pos-shell { grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); align-items: stretch; }
+    .pos-cart-col, .pos-pay-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+    .pos-cart-col > .pos-card, .pos-pay-col { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+    .pos-cart-col .cart-list { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; }
+    .pos-cart-col .pos-card-head { flex: 0 0 auto; }
+    .pos-cart-col .totales { flex: 0 0 auto; }
+    .pos-pay-col .pay-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+    .pos-pay-col .pay-fields { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: .65rem .85rem .45rem; }
+    .pos-pay-col .pay-footer { flex: 0 0 auto; padding: .55rem .85rem .75rem; border-top: 1px solid #eef3f6; background: #fff; }
+    .pos-pay-col .pay-footer .btn-cobrar { margin-top: 0 !important; }
+    .pos-search-card { margin-bottom: 0; }
+    .cart-line .info .n { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .cart-list, .pos-grid, .pay-fields { scrollbar-width: thin; scrollbar-color: #0e7490 #e3eff4; }
+    .cart-list::-webkit-scrollbar, .pos-grid::-webkit-scrollbar, .pay-fields::-webkit-scrollbar { width: 10px; }
+    .cart-list::-webkit-scrollbar-track, .pos-grid::-webkit-scrollbar-track, .pay-fields::-webkit-scrollbar-track { background: #e3eff4; border-radius: 8px; }
+    .cart-list::-webkit-scrollbar-thumb, .pos-grid::-webkit-scrollbar-thumb, .pay-fields::-webkit-scrollbar-thumb { background: #0e7490; border-radius: 8px; border: 2px solid #e3eff4; }
+    .cart-list::-webkit-scrollbar-thumb:hover, .pos-grid::-webkit-scrollbar-thumb:hover, .pay-fields::-webkit-scrollbar-thumb:hover { background: #0b5e75; }
+    .modal .pos-grid { max-height: 64vh; overflow-y: auto; padding: .35rem .25rem .5rem; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+    @media (min-width: 1200px) {
+        body.pos-fixed-body .pos-page { display: flex; flex-direction: column; gap: .5rem; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+        body.pos-fixed-body .pos-search-card { flex: 0 0 auto; position: static; z-index: 30; padding: .55rem .75rem; }
+        body.pos-fixed-body .pos-search input { padding-top: .42rem; padding-bottom: .42rem; }
+        body.pos-fixed-body .pos-atajos { margin-top: .25rem; }
+        body.pos-fixed-body .pos-shell { flex: 1 1 auto; min-height: 0; overflow: hidden; align-items: stretch; }
+        body.pos-fixed-body .pos-cart-col, body.pos-fixed-body .pos-pay-col { min-height: 0; overflow: hidden; }
+        body.pos-fixed-body .caja-total-panel { flex: 0 0 auto; }
+        body.pos-fixed-body .pos-header { flex: 0 0 auto; }
+    }
+    @media (max-width: 1199.98px) {
+        .pos-shell { grid-template-columns: 1fr; }
+        .pos-cart-col .cart-list { max-height: 38vh; }
+        .pos-pay-col .pay-fields { overflow-y: visible; }
+    }
 </style>
 
 <div class="pos-page">
@@ -335,11 +370,7 @@
     </div>
 </div>
 
-<div class="pos-shell">
-
-    <!-- ===================== CATÁLOGO ===================== -->
-    <div class="pos-main">
-        <div class="pos-search-card">
+<div class="pos-search-card">
             <div class="pos-search-wrap">
                 <div class="pos-search">
                     <i class="bi bi-upc-scan"></i>
@@ -370,6 +401,9 @@
                     {% endfor %}
                 </select>
                 <div class="ms-auto d-flex align-items-center gap-1">
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modal-catalogo" title="Abrir catálogo de productos">
+                        <i class="bi bi-grid-3x3-gap me-1"></i>Ver catálogo
+                    </button>
                     <span class="small text-muted">Lista:</span>
                     <select id="lista-precios" class="form-select form-select-sm pos-select-lista">
                         <option value="contado">Contado</option>
@@ -384,13 +418,9 @@
             </div>
         </div>
 
-        <div class="pos-grid" id="grid-productos"></div>
-        <div class="small text-muted px-1 grid-bottom" id="grid-info"></div>
-    </div>
-
-    <!-- ===================== CARRITO Y COBRO ===================== -->
-    <aside class="pos-side">
-        <div class="pos-card">
+<div class="pos-shell">
+    <div class="pos-cart-col">
+<div class="pos-card">
             <div class="pos-card-head">
                 <strong><i class="bi bi-basket2 me-1"></i>Carrito <span class="badge bg-secondary" id="cart-count">0</span></strong>
                 <button type="button" class="btn btn-sm btn-outline-danger" onclick="limpiarCarrito()" title="Vaciar carrito">
@@ -410,8 +440,9 @@
                 <div class="total"><span>TOTAL</span><span id="total-label">$0.00</span></div>
             </div>
         </div>
+    </div>
 
-        <form method="POST" action="{{ url_for('caja.caja_registrar') }}" id="form-caja" class="pos-card">
+<form method="POST" action="{{ url_for('caja.caja_registrar') }}" id="form-caja" class="pos-card pos-pay-col">
             <input type="hidden" name="bodega" value="{{ bodega }}">
             <div id="cart-fields"></div>
 
@@ -559,7 +590,6 @@
                 </div>
             </div>
         </form>
-    </aside>
 </div>
 
 <div class="pos-mobile-bar d-xl-none">
@@ -804,6 +834,22 @@
                 <a href="{{ url_for('reports.mecanicos_reporte') }}" class="btn btn-sm btn-outline-primary">Ver reporte por mecánico</a>
             </div>
             {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Cat?logo de productos -->
+<div class="modal fade" id="modal-catalogo" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-grid-3x3-gap me-2 text-primary"></i>Cat?logo de productos</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="pos-grid" id="grid-productos"></div>
+                <div class="small text-muted px-1 mt-1" id="grid-info"></div>
+            </div>
         </div>
     </div>
 </div>
@@ -1207,7 +1253,7 @@ function actualizarEmisor() {
 function irACobrar() {
     if (!CART.length) { avisar('Agrega al menos un producto.', true); enfocarBuscador(); return; }
     if (window.innerWidth < 1200) {
-        const side = document.querySelector('.pos-side');
+        const side = document.querySelector('.pos-pay-col') || document.querySelector('.pos-side');
         if (side) side.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     setTimeout(() => $('btn-registrar').focus({ preventScroll: true }), 350);

@@ -283,23 +283,24 @@ body {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    scrollbar-gutter: stable;
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.45) rgba(0, 0, 0, 0.22);
+    scrollbar-color: rgba(255, 255, 255, 0.65) rgba(0, 0, 0, 0.32);
 }
 .sidebar-nav::-webkit-scrollbar {
-    width: 9px;
+    width: 10px;
 }
 .sidebar-nav::-webkit-scrollbar-track {
-    background: rgba(0, 0, 0, 0.20);
+    background: rgba(0, 0, 0, 0.30);
     border-radius: 8px;
 }
 .sidebar-nav::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.42);
+    background: rgba(255, 255, 255, 0.60);
     border-radius: 8px;
-    border: 2px solid rgba(0, 0, 0, 0.12);
+    border: 2px solid rgba(0, 0, 0, 0.16);
 }
 .sidebar-nav::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.65);
+    background: rgba(255, 255, 255, 0.85);
 }
 .sidebar-section-title {
     font-size: 0.65rem;
