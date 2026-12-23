@@ -9,9 +9,11 @@ duplica.
 RESPUESTAS = [
     # --- Uso del sistema ---
     ("¿Cómo hago una factura?",
-     "Entra a Caja, escanea o busca el producto, elige el cliente y el documento Factura. "
-     "Pulsa Cobrar. Atajos: F2 para buscar y F4 para cobrar. Si pagan en efectivo, "
-     "escribe lo recibido para calcular el vuelto."),
+     "Entra a Ventas → Caja, escanea o busca el producto y agrégalo a Productos a facturar. "
+     "Por defecto el cliente es Consumidor Final; si piden con datos usa Buscar cliente o Agregar cliente. "
+     "El vendedor en caja se asigna solo (tu usuario o Administrador). Elige Documento → Factura y el "
+     "RUC para facturar (Irma o Santiago). Elige la forma de pago (Efectivo, Tarjeta Débito/Crédito o "
+     "Transferencia) y pulsa Cobrar (F4). Luego imprime o envía el recibo por WhatsApp."),
     ("¿Cómo registro una compra?",
      "Entra a Compras y usa una de estas opciones: + Nueva Factura (manual), "
      "Importar SRI (XML del proveedor) o Factura por foto. Revisa los totales y confirma "
@@ -35,8 +37,9 @@ RESPUESTAS = [
      "Ve a Compras → Correo de proveedores y pulsa Revisar correo ahora. Las facturas "
      "pendientes aparecen en la bandeja para revisar e importar."),
     ("¿Cómo veo qué productos comprar?",
-     "Ve a Compras → Sugerencia de compras. Ajusta días de ventas, cobertura y días de "
-     "entrega; el sistema calcula las cantidades según la rotación y el stock."),
+     "Ve a Inventario → Pedido sugerido por proveedor. El sistema usa el stock actual (Local + Matriz), "
+     "el stock mínimo/máximo y las ventas del historial SISCOM 2026. Puedes filtrar por proveedor, categoría, "
+     "periodo (30/90/180 días o año 2026), cobertura (15/30/45/60 días) y ajustar cantidades antes de crear el pedido."),
     ("¿Cómo hago un respaldo?",
      "Ve a Administración → Respaldos y pulsa Generar respaldo ahora. Descarga el archivo y "
      "guárdalo fuera del sistema."),
@@ -58,7 +61,8 @@ RESPUESTAS = [
 
     # --- Datos de la empresa ---
     ("¿Cuál es el RUC de la empresa?",
-     "SALINAS ESCOBAR IRMA LILIANA — RUC 1803620234001."),
+     "Hay dos RUC/emisores: SALINAS ESCOBAR IRMA LILIANA — RUC 1803620234001 (E&S MOTOR PART'S, "
+     "predeterminado) y ESPINOZA VEGA WILSON SANTIAGO — RUC 0919263608001."),
     ("¿Cuál es el nombre comercial?",
      "E&S MOTOR PART'S."),
     ("¿Cuál es la dirección de la empresa?",
@@ -82,8 +86,60 @@ RESPUESTAS = [
      "⚠ Por confirmar. Edita esta respuesta en Administración → MEGAN (aprendizaje) "
      "con la política de devoluciones real."),
     ("¿Qué formas de pago aceptan?",
-     "El sistema registra efectivo, tarjeta, transferencia y cheque. "
-     "⚠ Confirma en MEGAN (aprendizaje) cuáles aplican realmente en el negocio."),
+     "En Caja puedes cobrar con Efectivo (calcula el vuelto), Tarjeta (debes elegir Débito o Crédito) "
+     "y Transferencia. También puedes registrar ventas a Crédito, pero requieren un cliente registrado. "
+     "El panel Caja Total separa Efectivo, Tarjeta Débito, Tarjeta Crédito, Transferencia y Crédito."),
+
+    # --- Funciones nuevas de Caja, SRI e historial ---
+    ("¿Cómo busco o agrego un cliente en Caja?",
+     "En Caja el cliente por defecto es Consumidor Final. Si piden con datos pulsa Buscar cliente "
+     "(por nombre, cédula/RUC o teléfono) o Agregar cliente para crearlo rápido y continuar la venta. "
+     "Si la cédula ya existe, el sistema avisa para que lo busques y lo selecciones."),
+    ("¿Cómo cobro con tarjeta de débito o crédito?",
+     "En Caja elige la forma de pago Tarjeta y luego pulsa Débito o Crédito (es obligatorio elegir uno). "
+     "El sistema guarda el tipo de tarjeta y lo muestra en el recibo, en el detalle de la venta y en Caja Total."),
+    ("¿Quién es el vendedor en caja?",
+     "El campo Vendedor en caja es automático: si entra un usuario normal sale ese usuario/vendedor; "
+     "si entra el administrador sale Administrador. No se puede escoger otro vendedor desde Caja. "
+     "El botón Vendedor / comisiones muestra solo el vendedor de esa caja."),
+    ("¿Cómo funciona el multi-RUC?",
+     "En Configuración SRI hay dos emisores: Irma (RUC 1803620234001, serie 001-002, Producción, "
+     "secuencial 32285, predeterminada) y Santiago (RUC 0919263608001, serie 001-002, Producción, "
+     "secuencial 19190). Ambos tienen certificado cargado. En Caja, al elegir Factura, escoge el RUC para facturar."),
+    ("¿Cómo consulto el historial de ventas SISCOM?",
+     "Ve a Ventas → Historial de Ventas (SISCOM). Puedes filtrar por RUC/emisor, documento, estado "
+     "(activas, anuladas, inactivas o todas), vendedor, fechas y buscar por cliente, cédula, número o clave. "
+     "Haz clic en Ver para revisar productos, pagos y datos SRI. No afecta caja ni stock actuales."),
+    ("¿Cómo consulto el historial de compras SISCOM?",
+     "Ve a Inventario → Historial de Compras (SISCOM). Filtra por estado, fechas o proveedor y abre Ver "
+     "para revisar productos, pagos y saldos. Está en tablas separadas y no afecta el inventario actual."),
+    ("¿Cómo funciona el pedido sugerido por proveedor?",
+     "Ve a Inventario → Pedido sugerido por proveedor. Calcula cuánto pedir según stock actual (Local + Matriz), "
+     "stock mínimo/máximo y ventas del historial SISCOM 2026. Ajusta el periodo de ventas y la cobertura; "
+     "puedes editar cantidades y costos y crear el pedido a cada proveedor."),
+    ("¿Cuáles son las bodegas del sistema?",
+     "Hay dos bodegas base: Bodega Local (stock local) y Bodega Matriz (stock matriz). Cada producto tiene "
+     "stock independiente en ambas. En SISCOM correspondían a LOCAL y BODEGA. Las sucursales adicionales "
+     "se crean en Clientes → Bodegas / Locales."),
+    ("¿Los productos se borran?",
+     "No. Un producto solo se puede archivar (eliminar del catálogo) cuando su stock total es 0; se conserva "
+     "su historial de ventas, compras, movimientos y kardex. Puedes verlo en Productos → Ver archivados."),
+    ("¿Cómo busco una categoría?",
+     "Ve a Inventario → Categorías y usa el buscador por nombre o descripción. También puedes crear, editar "
+     "o eliminar categorías sin productos asociados."),
+    ("¿Cómo configuro la impresora y el escáner?",
+     "El escáner debe estar en modo USB HID/teclado con sufijo Enter: en Caja pulsa F2, escanea y el producto "
+     "se agrega; F4 para cobrar. La impresora térmica se instala con su driver en Windows (papel 80 mm, "
+     "márgenes ninguno, escala 100 %). Para impresión automática usa Chrome/Edge con --kiosk-printing y la "
+     "térmica como predeterminada. El detalle está en la Guía de impresora y escáner."),
+    ("¿Cómo reviso las facturas electrónicas, XML y RIDE?",
+     "Ve a Ventas → Facturas SRI. Desde ahí puedes ver el estado (pendiente, autorizada, rechazada), abrir "
+     "Ver XML en el navegador, descargar/imprimir el RIDE y autorizar o enviar según corresponda. Las notas "
+     "de crédito están en Administración → Notas de Crédito."),
+    ("¿El historial SISCOM afecta mi caja o mi stock?",
+     "No. Las ventas y compras históricas de SISCOM 2026 están en tablas separadas (hist_ventas, "
+     "hist_venta_detalles, hist_venta_pagos, hist_compras, etc.). No cambian stock, caja, secuenciales SRI "
+     "ni las ventas o compras nuevas de NovaSysT."),
 ]
 
 
