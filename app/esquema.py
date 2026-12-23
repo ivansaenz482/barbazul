@@ -82,6 +82,12 @@ COLUMNAS_SRI_MULTI = {
     ],
 }
 
+# Color de interfaz por usuario y color por caja
+COLUMNAS_COLORES = {
+    "users": [("color", "VARCHAR(20) NULL")],
+    "caja_dias": [("color", "VARCHAR(20) NULL")],
+}
+
 
 def _columnas_existentes(tabla):
     try:
@@ -165,6 +171,11 @@ def asegurar_columnas_ventas(log=print):
 def asegurar_columnas_xml_sri(log=print):
     """Agrega las columnas que guardan el XML del SRI en facturas, notas y retenciones."""
     return _agregar_columnas(COLUMNAS_SRI_XML, log)
+
+
+def asegurar_columnas_colores(log=print):
+    """Agrega las columnas de color de usuario y de caja."""
+    return _agregar_columnas(COLUMNAS_COLORES, log)
 
 
 def asegurar_columnas_sri_multi(log=print):
@@ -296,6 +307,7 @@ def aplicar_ajustes_al_arrancar(app):
             agregadas += asegurar_columnas_apariencia(log=log)
             agregadas += asegurar_columnas_xml_sri(log=log)
             agregadas += asegurar_columnas_sri_multi(log=log)
+            agregadas += asegurar_columnas_colores(log=log)
             agregadas += asegurar_columnas_licencia(log=log)
             if agregadas:
                 app.logger.warning("Esquema: %s columna(s) agregadas", agregadas)

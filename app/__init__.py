@@ -102,9 +102,12 @@ def create_app():
         logo_disponible = False
         system_name = "NovaSysT"
         fondo_sistema = "azul"
+        color_ui = None
+        paleta_colores = []
         try:
             from app.models import CompanySetting
-            from app.utils import resolver_ruta_upload, FONDOS_SISTEMA
+            from app.utils import resolver_ruta_upload, FONDOS_SISTEMA, PALETA_COLORES, datos_color
+            paleta_colores = PALETA_COLORES
             company = CompanySetting.actual()
             if company and resolver_ruta_upload(company.logo_path, app.config["LOGO_FOLDER"]):
                 logo_url = url_for("settings.company_logo")
@@ -113,6 +116,12 @@ def create_app():
                 system_name = company.system_name
             if company and company.color_fondo in FONDOS_SISTEMA:
                 fondo_sistema = company.color_fondo
+            try:
+                from flask_login import current_user as _cu
+                if _cu.is_authenticated and getattr(_cu, "color", None):
+                    color_ui = datos_color(_cu.color)
+            except Exception:
+                pass
         except Exception:
             pass
         # Datos de la empresa emisora. Prioridad: configuracion SRI; si no hay,
@@ -155,6 +164,7 @@ def create_app():
         return {"current_year": datetime.now().year, "company_logo_url": logo_url,
                 "company_logo_disponible": logo_disponible,
                 "fondo_sistema": fondo_sistema,
+                "color_ui": color_ui, "paleta_colores": paleta_colores,
                 "system_name": system_name, "empresa": empresa, "ubicaciones": ubicaciones,
                 "ubicacion_label": ubicacion_label, "stock_en": stock_en}
 

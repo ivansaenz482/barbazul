@@ -1,0 +1,23 @@
+{% macro color_picker(name, value, uid, reset_label='Usar color por defecto') %}
+{% set actual = (value or '')|lower %}
+<div class="color-picker-widget" data-color-picker>
+    <div class="color-swatches" role="group" aria-label="Paleta de colores">
+        {% for hex, etiqueta in paleta_colores %}
+        <button type="button" class="color-swatch {% if actual == hex %}activo{% endif %}"
+                style="background: {{ hex }};" title="{{ etiqueta }}"
+                data-color="{{ hex }}" aria-label="{{ etiqueta }}"></button>
+        {% endfor %}
+    </div>
+    <div class="d-flex align-items-center flex-wrap gap-2 mt-2">
+        <input type="color" name="{{ name }}"
+               value="{{ actual if actual.startswith('#') and actual|length == 7 else '#0e7490' }}"
+               class="form-control form-control-color" title="Color personalizado">
+        <span class="small text-muted">Elige de la paleta o usa el selector personalizado</span>
+        {% if reset_label %}
+        <label class="small ms-auto mb-0 d-inline-flex align-items-center gap-1">
+            <input type="checkbox" name="{{ name }}_reset" value="1"> {{ reset_label }}
+        </label>
+        {% endif %}
+    </div>
+</div>
+{% endmacro %}

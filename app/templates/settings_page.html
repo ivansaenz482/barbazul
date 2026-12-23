@@ -1,8 +1,76 @@
 {% extends "base.html" %}
+{% from "_color_picker.html" import color_picker with context %}
 {% block title %}Configuración del Negocio{% endblock %}
 {% block content %}
 
 <h2 class="mb-3"><i class="bi bi-gear me-2 text-primary"></i>Configuración del Negocio</h2>
+
+<div class="card bg-white shadow-sm mb-4" style="max-width: 920px;">
+    <div class="card-body">
+        <h5 class="card-title">Colores de usuarios y cajas</h5>
+        <p class="text-muted small mb-3">
+            Asigna un color a cada usuario o caja. Cada persona puede cambiarlo luego según su gusto desde
+            <strong>Mi Perfil</strong>. Dos opciones para elegir: <strong>paleta de colores</strong> o
+            <strong>selector personalizado</strong>.
+        </p>
+        <form method="POST" action="{{ url_for('settings.save_colores_usuarios') }}">
+            <h6 class="small text-uppercase text-muted">Usuarios / cajas</h6>
+            <div class="table-responsive mb-3">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>Usuario</th><th>Rol</th><th style="width: 55%;">Color</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for u in usuarios %}
+                        <tr>
+                            <td>
+                                <span class="d-inline-block rounded-circle me-1" style="width:12px;height:12px;background:{{ u.color or '#cbd5e1' }};"></span>
+                                <strong>{{ u.full_name }}</strong>
+                                <div class="small text-muted">@{{ u.username }}</div>
+                            </td>
+                            <td><span class="badge bg-secondary">{{ u.role.role_name|capitalize }}</span></td>
+                            <td>
+                                {{ color_picker('color_' ~ u.user_id, u.color, 'cfg-u-' ~ u.user_id, reset_label='Color por defecto') }}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="3" class="text-muted text-center py-3">No hay usuarios registrados.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if cajas_hoy %}
+            <h6 class="small text-uppercase text-muted">Cajas abiertas hoy</h6>
+            <div class="table-responsive mb-3">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>Caja / usuario</th><th>Punto</th><th style="width: 55%;">Color de la caja</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for c in cajas_hoy %}
+                        <tr>
+                            <td><strong>{{ c.user.full_name if c.user else 'Usuario' }}</strong></td>
+                            <td>{{ c.punto or '—' }}</td>
+                            <td>
+                                {{ color_picker('color_caja_' ~ c.id, c.color, 'cfg-caja-' ~ c.id, reset_label='Usar color del usuario') }}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="alert alert-light border small mb-3">
+                Las cajas del día aparecerán aquí cuando se abran. También puedes asignar el color de cada caja en
+                <a href="{{ url_for('cajas.cajas_list') }}">Cajas por Punto</a>.
+            </div>
+            {% endif %}
+
+            <button class="btn btn-primary btn-sm">Guardar colores</button>
+        </form>
+    </div>
+</div>
 
 <div class="card bg-white shadow-sm mb-4" style="max-width: 720px;">
     <div class="card-body">

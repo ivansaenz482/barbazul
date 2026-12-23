@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_color_picker.html" import color_picker with context %}
 {% block title %}Cajas por Punto{% endblock %}
 {% block content %}
 
@@ -94,7 +95,7 @@
 </div>
 
 {% for f in filas %}
-<div class="card caja-card mb-3 shadow-sm">
+<div class="card caja-card mb-3 shadow-sm" style="{% if f.color %}border-left: 6px solid {{ f.color }};{% endif %}">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
         <div class="d-flex align-items-center gap-2">
             <span class="status-dot {{ 'bg-success' if f.cerrada else 'bg-secondary' }}"></span>
@@ -157,6 +158,11 @@
                                value="{{ '%.2f'|format(f.cierre) if f.cierre is not none else '' }}" placeholder="0.00">
                     </div>
                 </div>
+            </div>
+
+            <div class="mt-3">
+                <label class="form-label">Color de esta caja</label>
+                {{ color_picker('color_caja', f.color_caja, 'caja-' ~ f.user.user_id ~ '-' ~ fecha, reset_label='Usar color del usuario') }}
             </div>
 
             <div class="mt-3">

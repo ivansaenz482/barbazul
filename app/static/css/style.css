@@ -95,6 +95,24 @@ body {
         radial-gradient(760px 460px at -8% 108%, rgba(245, 158, 11, 0.10) 0%, rgba(245, 158, 11, 0) 62%),
         linear-gradient(160deg, #fcf1e7 0%, #faefe5 48%, #fdf7f0 100%) fixed;
 }
+
+/* Selector de color reutilizable (paleta + color personalizado) */
+.color-picker-widget {
+    border: 1px solid #e1ebf0;
+    border-radius: 10px;
+    padding: .45rem .55rem;
+    background: #f9fbfc;
+}
+.color-swatches { display: flex; flex-wrap: wrap; gap: .3rem; }
+.color-swatch {
+    width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff;
+    box-shadow: 0 0 0 1px #cbd5e1; cursor: pointer; padding: 0; transition: transform .1s ease;
+}
+.color-swatch:hover { transform: scale(1.08); }
+.color-swatch.activo { box-shadow: 0 0 0 2px #0b3a4f; transform: scale(1.1); }
+.color-picker-widget input[type="color"] {
+    width: 44px; height: 34px; padding: .15rem; cursor: pointer; flex: 0 0 auto;
+}
 .app-main {
     flex: 1 0 auto;
     padding-bottom: 2.5rem;

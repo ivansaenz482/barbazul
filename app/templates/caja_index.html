@@ -2,6 +2,17 @@
 {% block title %}Caja — Venta Rápida{% endblock %}
 {% block body_class %}pos-fixed-body{% endblock %}
 {% block content %}
+{% if color_ui_caja %}
+<style>
+    :root {
+        --user-accent: {{ color_ui_caja.hex }};
+        --user-accent-dark: {{ color_ui_caja.oscuro }};
+        --user-accent-text: {{ color_ui_caja.texto }};
+        --user-accent-soft: {{ color_ui_caja.suave }};
+        --user-accent-border: {{ color_ui_caja.borde }};
+    }
+</style>
+{% endif %}
 
 <style>
     .pos-shell { display: grid; grid-template-columns: minmax(0, 1fr) 410px; gap: 1rem; align-items: start; }
@@ -192,7 +203,20 @@
     .caja-total-actions { display: flex; flex-direction: column; gap: .25rem; justify-content: center; }
     .caja-total-actions .btn { font-size: .7rem; padding: .23rem .5rem; white-space: nowrap; }
     .pos-meta-row { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
-    .pos-side .pay-body { padding: .6rem .8rem .75rem; }
+    .pos-side .pay-body {
+        padding: 0; display: flex; flex-direction: column;
+        min-height: 0; flex: 1 1 auto; overflow: hidden;
+    }
+    .pos-side .pay-fields { padding: .6rem .8rem .45rem; min-height: 0; flex: 1 1 auto; overflow-y: auto; }
+    .pos-side .pay-footer {
+        flex: 0 0 auto; padding: .55rem .8rem .7rem;
+        border-top: 1px solid #eef3f6; background: #fff;
+    }
+    .pos-side .pay-footer .btn-cobrar { margin-top: 0 !important; }
+    .pos-side > .pos-card:first-child { flex: 0 0 auto; }
+    .pos-side form.pos-card {
+        flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+    }
     .pos-side .form-label { margin-bottom: .12rem; }
     .pos-side .cart-list { max-height: 22vh; }
     .modal .table { font-size: .86rem; }
@@ -221,7 +245,8 @@
         body.pos-fixed-body .pos-grid { flex: 1 1 auto; min-height: 0; max-height: none; margin-bottom: .25rem; }
         body.pos-fixed-body .pos-side {
             position: static; min-height: 0; max-height: 100%;
-            overflow-y: auto; padding-right: 2px;
+            overflow: hidden; padding-right: 2px;
+            display: flex; flex-direction: column;
         }
         body.pos-fixed-body .grid-bottom { flex: 0 0 auto; margin-top: 0 !important; }
         .pos-fixed-body .pos-header h2 { font-size: 1.15rem; }
@@ -391,6 +416,7 @@
             <div id="cart-fields"></div>
 
             <div class="pay-body">
+                <div class="pay-fields">
                 <div class="mb-2">
                     <label class="form-label small mb-1">Cliente</label>
                     <select name="customer_id" id="cliente-select" class="form-select form-select-sm">
@@ -522,12 +548,15 @@
                         <strong id="vuelto-label" class="text-success">$0.00</strong>
                     </div>
                 </div>
+                </div><!-- /pay-fields -->
 
-                <input type="hidden" name="receipt_number" value="">
-                <button type="submit" class="btn btn-success w-100 mt-3 btn-cobrar" id="btn-registrar">
-                    <i class="bi bi-check2-circle me-1"></i>Cobrar <span id="btn-total">$0.00</span>
-                    <span class="badge bg-dark bg-opacity-25 ms-1">F4</span>
-                </button>
+                <div class="pay-footer">
+                    <input type="hidden" name="receipt_number" value="">
+                    <button type="submit" class="btn btn-success w-100 btn-cobrar" id="btn-registrar">
+                        <i class="bi bi-check2-circle me-1"></i>Cobrar <span id="btn-total">$0.00</span>
+                        <span class="badge bg-dark bg-opacity-25 ms-1">F4</span>
+                    </button>
+                </div>
             </div>
         </form>
     </aside>

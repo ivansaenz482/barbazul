@@ -16,6 +16,70 @@ FONDOS_SISTEMA = {
     "melocoton": {"label": "Melocotón", "preview": "#fbefe6"},
 }
 
+# Paleta de colores de usuario/caja (opcion 1: elegir de la paleta; opcion 2: color personalizado)
+PALETA_COLORES = [
+    ("#0e7490", "Turquesa"),
+    ("#2563eb", "Azul"),
+    ("#7c3aed", "Violeta"),
+    ("#db2777", "Rosa"),
+    ("#dc2626", "Rojo"),
+    ("#ea580c", "Naranja"),
+    ("#ca8a04", "Dorado"),
+    ("#16a34a", "Verde"),
+    ("#0f766e", "Esmeralda"),
+    ("#475569", "Gris azulado"),
+    ("#92400e", "Marrón"),
+    ("#111827", "Negro"),
+]
+
+
+def normalizar_color(valor):
+    """Devuelve un color #RRGGBB valido o None."""
+    import re
+    texto = str(valor or "").strip()
+    if re.fullmatch(r"#[0-9a-fA-F]{6}", texto):
+        return texto.lower()
+    return None
+
+
+def _rgb(hex_color):
+    c = normalizar_color(hex_color) or "#0e7490"
+    return int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16)
+
+
+def oscurecer_color(hex_color, factor=0.6):
+    """Oscurece un color mezclandolo con negro (factor 0..1)."""
+    r, g, b = _rgb(hex_color)
+    r, g, b = int(r * factor), int(g * factor), int(b * factor)
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def color_contraste(hex_color):
+    """Texto blanco u oscuro segun la luminosidad del fondo."""
+    r, g, b = _rgb(hex_color)
+    lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+    return "#ffffff" if lum < 0.62 else "#0b1f2a"
+
+
+def rgba_color(hex_color, alpha=0.14):
+    r, g, b = _rgb(hex_color)
+    return f"rgba({r}, {g}, {b}, {alpha})"
+
+
+def datos_color(hex_color):
+    """Diccionario de variables CSS derivadas de un color de usuario/caja."""
+    color = normalizar_color(hex_color)
+    if not color:
+        return None
+    oscuro = oscurecer_color(color, 0.58)
+    return {
+        "hex": color,
+        "oscuro": oscuro,
+        "texto": color_contraste(oscuro),
+        "suave": rgba_color(color, 0.14),
+        "borde": rgba_color(color, 0.35),
+    }
+
 
 def ahora_local():
     """Hora actual en la zona horaria del negocio (Ecuador = UTC-5 por defecto)."""

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_color_picker.html" import color_picker with context %}
 {% block title %}{{ "Editar" if user else "Nuevo" }} Usuario{% endblock %}
 {% block content %}
 
@@ -56,6 +57,12 @@
             </div>
         </div>
         {% endif %}
+
+        <div class="col-12">
+            <label class="form-label">Color del usuario / su caja</label>
+            {{ color_picker('color', user.color if user else '', 'usuario', reset_label='Sin color personalizado') }}
+            <div class="form-text">Paleta o selector personalizado. Este color se aplica a la interfaz del usuario y como color por defecto de su caja.</div>
+        </div>
 
         <div class="col-12"><hr></div>
 

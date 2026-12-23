@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_color_picker.html" import color_picker with context %}
 {% block title %}Mi Perfil{% endblock %}
 {% block content %}
 
@@ -44,6 +45,11 @@
             <label class="form-label">Nueva contraseña</label>
             <input type="password" name="password" class="form-control">
             <div class="form-text">Déjalo en blanco para no cambiarla.</div>
+        </div>
+        <div class="col-12">
+            <label class="form-label">Color de mi interfaz</label>
+            {{ color_picker('color', user.color, 'perfil', reset_label='Usar color por defecto') }}
+            <div class="form-text">Dos opciones: elige un color de la paleta o usa el selector personalizado. El administrador también puede asignarte un color.</div>
         </div>
     </div>
 

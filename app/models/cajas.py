@@ -11,6 +11,7 @@ class CajaDia(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey("users.user_id"), nullable=False)
     fecha = db.Column(db.Date, nullable=False)
     punto = db.Column(db.String(60))  # nombre del punto de caja (opcional)
+    color = db.Column(db.String(20))  # color de identificacion de la caja (#RRGGBB)
     monto_apertura = db.Column(db.Numeric(12, 2), default=0)
     monto_cierre = db.Column(db.Numeric(12, 2))
     # Detalle del arqueo por denominaciones, guardado como JSON:

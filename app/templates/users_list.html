@@ -23,7 +23,10 @@
         <tbody>
             {% for u in users %}
             <tr class="{% if not u.active %}table-secondary text-muted{% endif %}">
-                <td>{{ u.full_name }}</td>
+                <td>
+                    <span class="d-inline-block rounded-circle me-1 align-middle" style="width:12px;height:12px;background:{{ u.color or '#cbd5e1' }};"></span>
+                    {{ u.full_name }}
+                </td>
                 <td>{{ u.username }}</td>
                 <td><span class="badge bg-secondary">{{ u.role.role_name|capitalize }}</span></td>
                 <td>

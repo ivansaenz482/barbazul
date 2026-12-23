@@ -32,6 +32,8 @@ class User(db.Model, UserMixin):
     active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.now)
     avatar_path = db.Column(db.String(300))
+    # Color de interfaz elegido por el usuario o asignado por el administrador (#RRGGBB)
+    color = db.Column(db.String(20))
 
     # Ubicacion asignada: "local", "matriz" o "sucursal:<branch_id>".
     # Si es NULL (ej. admin), el usuario puede operar/ver todas las ubicaciones.

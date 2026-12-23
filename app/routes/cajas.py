@@ -14,7 +14,7 @@ from flask_login import login_required, current_user
 
 from app.extensions import db
 from app.models import User, Payment, Sale, Expense, CajaDia, CompanySetting
-from app.utils import role_required
+from app.utils import role_required, normalizar_color
 from app.audit import registrar
 from app.dinero import parsear_monto, redondear, como_float, centavos
 
@@ -187,6 +187,8 @@ def cajas_list():
             "arqueo": _cargar_arqueo(caja),
             "cerrada": cierre is not None,
             "cerrado_at": (caja.cerrado_at if caja else None),
+            "color": ((caja.color if caja and caja.color else None) or (u.color or "")),
+            "color_caja": (caja.color if caja and caja.color else ""),
         })
         tot_apertura += apertura
         tot_cobros += cobros
@@ -275,6 +277,12 @@ def caja_guardar():
     caja.punto = punto or caja.punto
     caja.notas = notas
     caja.registrado_por = current_user.user_id
+    if request.form.get("color_caja_reset") == "1":
+        caja.color = None
+    elif "color_caja" in request.form:
+        color = normalizar_color(request.form.get("color_caja"))
+        if color:
+            caja.color = color
 
     if monto_cierre is not None:
         if caja.cerrado_at is None:

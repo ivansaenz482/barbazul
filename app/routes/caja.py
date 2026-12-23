@@ -4,10 +4,10 @@ from flask_login import login_required, current_user
 from sqlalchemy import func
 from app.extensions import db
 from app.models import (Product, Customer, Sale, SaleDetail, Branch, Payment, Seller, Employee,
-                        MechanicPayment, Category, SriConfig)
+                        MechanicPayment, Category, SriConfig, CajaDia)
 from app.dinero import redondear, parsear_monto, como_float
 from app.routes.sales import _validar_line_items, _ejecutar_entrega, _permite_venta_sin_stock, _avisar_stock_bajo
-from app.utils import generar_barcode_svg, role_required, perm_required, datos_empresa_desde_sri
+from app.utils import generar_barcode_svg, role_required, perm_required, datos_empresa_desde_sri, datos_color
 from app.etiquetas import TAMANOS, TAMANO_DEFAULT, obtener_tamano, codigo_de, precio_de
 from app.impuestos import iva_porcentaje_actual
 
@@ -101,6 +101,8 @@ def _info_producto(product):
 def caja_index():
     clientes = Customer.query.filter_by(active=True).order_by(Customer.full_name).all()
     hoy = date.today()
+    caja_hoy = CajaDia.query.filter_by(user_id=current_user.user_id, fecha=hoy).first()
+    color_ui_caja = datos_color(caja_hoy.color) if caja_hoy and caja_hoy.color else None
     inicio = datetime.combine(hoy, time.min)
     fin = datetime.combine(hoy + timedelta(days=1), time.min)
     ventas_hoy = (Sale.query
@@ -216,7 +218,7 @@ def caja_index():
     return render_template("caja_index.html",
                            productos_iniciales=productos_iniciales, total_productos=total_productos,
                            categorias_caja=categorias_caja, clientes=clientes,
-                           emisores=SriConfig.activos(),
+                           emisores=SriConfig.activos(), color_ui_caja=color_ui_caja,
                            ventas_hoy=ventas_hoy, total_hoy=total_hoy,
                            ultima_venta_id=ultima_venta_id, bodega=_bodega_caja(),
                            iva_pct=iva_porcentaje_actual(), frecuentes=frecuentes,

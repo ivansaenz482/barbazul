@@ -6,7 +6,7 @@ from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 from app.extensions import db
 from app.models import User, Category, Role
-from app.utils import role_required, resolver_ruta_upload
+from app.utils import role_required, resolver_ruta_upload, normalizar_color
 from app.audit import registrar
 
 users_bp = Blueprint("users", __name__, url_prefix="/usuarios")
@@ -56,6 +56,7 @@ def user_new():
             return render_template("user_form.html", roles=roles, user=None)
 
         password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+        color = None if request.form.get("color_reset") == "1" else normalizar_color(request.form.get("color"))
 
         new_user = User(
             username=username,
@@ -65,6 +66,7 @@ def user_new():
             phone=phone or None,
             role_id=int(role_id),
             bodega=bodega,
+            color=color,
             active=True,
         )
         db.session.add(new_user)
@@ -105,6 +107,12 @@ def user_edit(user_id):
         from app.stock import es_ubicacion_valida
         bodega = request.form.get("bodega") or None
         user.bodega = bodega if (bodega and es_ubicacion_valida(bodega)) else None
+        if request.form.get("color_reset") == "1":
+            user.color = None
+        else:
+            color = normalizar_color(request.form.get("color"))
+            if color:
+                user.color = color
         user.active = nuevo_activo
 
         new_password = request.form.get("password", "")
@@ -188,6 +196,12 @@ def mi_perfil():
         current_user.full_name = request.form.get("full_name", "").strip() or current_user.full_name
         current_user.email = request.form.get("email", "").strip() or None
         current_user.phone = request.form.get("phone", "").strip() or None
+        if request.form.get("color_reset") == "1":
+            current_user.color = None
+        else:
+            color = normalizar_color(request.form.get("color"))
+            if color:
+                current_user.color = color
 
         new_password = request.form.get("password", "")
         if new_password:

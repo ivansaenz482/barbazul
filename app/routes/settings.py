@@ -1,5 +1,6 @@
 import os
 import uuid
+from datetime import date
 
 from flask import (Blueprint, render_template, request, redirect, url_for,
                    flash, current_app, send_file, abort)
@@ -7,8 +8,8 @@ from flask_login import login_required
 from werkzeug.utils import secure_filename
 
 from app.extensions import db
-from app.models import CompanySetting
-from app.utils import role_required, resolver_ruta_upload
+from app.models import CompanySetting, User, CajaDia
+from app.utils import role_required, resolver_ruta_upload, normalizar_color
 
 settings_bp = Blueprint("settings", __name__, url_prefix="/configuracion")
 
@@ -24,7 +25,10 @@ def _allowed_logo(filename):
 def settings_page():
     from app.utils import FONDOS_SISTEMA
     company = CompanySetting.actual()
-    return render_template("settings_page.html", company=company, fondos=FONDOS_SISTEMA)
+    usuarios = User.query.order_by(User.full_name).all()
+    cajas_hoy = CajaDia.query.filter_by(fecha=date.today()).order_by(CajaDia.id).all()
+    return render_template("settings_page.html", company=company, fondos=FONDOS_SISTEMA,
+                           usuarios=usuarios, cajas_hoy=cajas_hoy)
 
 
 @settings_bp.route("/nombre", methods=["POST"])
@@ -38,6 +42,30 @@ def save_name():
     company.system_name = request.form.get("system_name", "").strip() or None
     db.session.commit()
     flash("Nombre del sistema actualizado.", "success")
+    return redirect(url_for("settings.settings_page"))
+
+
+@settings_bp.route("/colores-usuarios", methods=["POST"])
+@login_required
+@role_required("administrador")
+def save_colores_usuarios():
+    """El administrador asigna un color a cada usuario y a cada caja abierta hoy."""
+    for u in User.query.all():
+        if f"color_{u.user_id}_reset" in request.form:
+            u.color = None
+        elif f"color_{u.user_id}" in request.form:
+            color = normalizar_color(request.form.get(f"color_{u.user_id}"))
+            if color:
+                u.color = color
+    for caja in CajaDia.query.filter(CajaDia.fecha == date.today()).all():
+        if f"color_caja_{caja.id}_reset" in request.form:
+            caja.color = None
+        elif f"color_caja_{caja.id}" in request.form:
+            color = normalizar_color(request.form.get(f"color_caja_{caja.id}"))
+            if color:
+                caja.color = color
+    db.session.commit()
+    flash("Colores de usuarios y cajas actualizados.", "success")
     return redirect(url_for("settings.settings_page"))
 
 
