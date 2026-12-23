@@ -85,6 +85,13 @@ Opciones principales:
   `backups\produccion_pre_historial_20261222.sql` (+ `.sha256`). Reporte:
   `backups\reporte_importacion_siscom_historial_2026_prod.json`. El proxy
   temporal se eliminó al terminar.
+- **Historial de compras 2026 aplicado el 2026-12-22**: 389 compras
+  ($389.555,43; 386 activas por $381.266,35 con saldo $40.630,50 y 3 inactivas
+  por $8.289,08 con saldo $7.492,96), 5.924 líneas de detalle y 389 pagos
+  ($389.555,43). Validación OK. Se vincularon 388 compras a proveedores y 5.924
+  líneas a productos. Respaldo previo:
+  `backups\produccion_pre_compras_20261222.sql` (+ `.sha256`). Reporte:
+  `backups\reporte_importacion_siscom_compras_2026_prod.json`.
 
 ## Fase 2: historial de ventas 2026 (decidida: solo 2026, multi-RUC)
 
