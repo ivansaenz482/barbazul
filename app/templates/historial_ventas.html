@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+{% block title %}Historial de Ventas (SISCOM){% endblock %}
+{% block content %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <div>
+        <h2 class="mb-0"><i class="bi bi-clock-history me-2 text-primary"></i>Historial de Ventas (SISCOM)</h2>
+        <div class="text-muted small">Ventas históricas importadas de SISCOM{% if resumen.anio %} · Año {{ resumen.anio }}{% endif %}. No afectan caja, stock ni las ventas actuales.</div>
+    </div>
+</div>
+
+{% if not ventas and resumen.ventas_activas is not defined %}
+<div class="alert alert-info">
+    Todavía no hay historial importado. Ejecuta la importación de ventas 2026 desde el importador de SISCOM.
+</div>
+{% else %}
+
+<!-- Resumen del año -->
+<div class="row g-2 mb-3">
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body py-2 px-3">
+                <div class="small text-muted text-uppercase">Ventas activas {{ resumen.anio }}</div>
+                <div class="fs-4 fw-bold text-primary">{{ resumen.ventas_activas }}</div>
+                <div class="small">${{ "%.2f"|format(resumen.total_activo) }}</div>
+                <div class="small text-muted">Ticket promedio: ${{ "%.2f"|format(resumen.ticket_promedio) }}</div>
+            </div>
+        </div>
+    </div>
+    {% for e in resumen.por_ruc %}
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body py-2 px-3">
+                <div class="small text-muted text-uppercase">RUC {{ e.ruc }}</div>
+                <div class="fs-4 fw-bold">{{ e.count }} <span class="fs-6 fw-normal text-muted">fact.</span></div>
+                <div class="small fw-semibold">${{ "%.2f"|format(e.total) }}</div>
+                <div class="small text-muted text-truncate" title="{{ e.nombre }}">{{ e.nombre }}</div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body py-2 px-3">
+                <div class="small text-muted text-uppercase">Notas de venta</div>
+                <div class="fs-4 fw-bold">{{ resumen.notas_count }}</div>
+                <div class="small fw-semibold">${{ "%.2f"|format(resumen.notas_total) }}</div>
+                <div class="small text-muted">No electrónicas (sin RUC)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body py-2 px-3">
+                <div class="small text-muted text-uppercase">Anuladas / inactivas</div>
+                <div class="fs-4 fw-bold text-danger">{{ resumen.anuladas_count }}</div>
+                <div class="small fw-semibold">${{ "%.2f"|format(resumen.anuladas_total) }}</div>
+                <div class="small text-muted">Inactivas: {{ resumen.inactivas_count }} (${{ "%.2f"|format(resumen.inactivas_total) }})</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filtros -->
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body py-3">
+        <form method="GET" class="row g-2 align-items-end">
+            <div class="col-12 col-md-4 col-xl-3">
+                <label class="form-label small mb-1">Buscar</label>
+                <input type="text" name="q" value="{{ filtros.q }}" class="form-control form-control-sm"
+                       placeholder="Cliente, cédula, # factura, clave, vendedor...">
+            </div>
+            <div class="col-6 col-md-3 col-xl-2">
+                <label class="form-label small mb-1">Estado</label>
+                <select name="estado" class="form-select form-select-sm">
+                    <option value="activa" {% if filtros.estado == 'activa' %}selected{% endif %}>Activas</option>
+                    <option value="anulada" {% if filtros.estado == 'anulada' %}selected{% endif %}>Anuladas</option>
+                    <option value="inactiva" {% if filtros.estado == 'inactiva' %}selected{% endif %}>Inactivas</option>
+                    <option value="todas" {% if filtros.estado == 'todas' %}selected{% endif %}>Todas</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-3 col-xl-2">
+                <label class="form-label small mb-1">RUC / Emisor</label>
+                <select name="ruc" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    {% for ruc, nombre in rucs %}
+                    <option value="{{ ruc }}" {% if filtros.ruc == ruc %}selected{% endif %}>{{ ruc }} · {{ nombre or '' }}</option>
+                    {% endfor %}
+                    {% if hay_notas %}
+                    <option value="__sin_ruc__" {% if filtros.ruc == '__sin_ruc__' %}selected{% endif %}>Notas de venta (sin RUC)</option>
+                    {% endif %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2 col-xl-2">
+                <label class="form-label small mb-1">Documento</label>
+                <select name="documento" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    <option value="factura" {% if filtros.documento == 'factura' %}selected{% endif %}>Facturas</option>
+                    <option value="nota_venta" {% if filtros.documento == 'nota_venta' %}selected{% endif %}>Notas de venta</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-3 col-xl-2">
+                <label class="form-label small mb-1">Vendedor</label>
+                <select name="vendedor" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    {% for v in vendedores %}
+                    <option value="{{ v }}" {% if filtros.vendedor == v %}selected{% endif %}>{{ v }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2 col-xl-1">
+                <label class="form-label small mb-1">Desde</label>
+                <input type="date" name="desde" value="{{ filtros.desde }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-6 col-md-2 col-xl-1">
+                <label class="form-label small mb-1">Hasta</label>
+                <input type="date" name="hasta" value="{{ filtros.hasta }}" class="form-control form-control-sm">
+            </div>
+            {% if anios|length > 1 %}
+            <div class="col-6 col-md-2 col-xl-1">
+                <label class="form-label small mb-1">Año</label>
+                <select name="anio" class="form-select form-select-sm">
+                    {% for a in anios %}
+                    <option value="{{ a }}" {% if filtros.anio == a %}selected{% endif %}>{{ a }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+            <div class="col-12 col-md-auto d-flex gap-1">
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search me-1"></i>Filtrar</button>
+                <a href="{{ url_for('historial.historial_ventas') }}" class="btn btn-outline-secondary btn-sm">Limpiar</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <div class="small text-muted">
+        {{ filtrado_count }} venta(s) · Total: <strong>${{ "%.2f"|format(filtrado_total) }}</strong>
+    </div>
+    {% if paginacion.pages > 1 %}
+    <div class="small text-muted">Página {{ paginacion.page }} de {{ paginacion.pages }}</div>
+    {% endif %}
+</div>
+
+<div class="table-responsive">
+    <table class="table table-hover table-sm align-middle bg-white">
+        <thead class="table-dark">
+            <tr>
+                <th>Fecha</th>
+                <th>Documento</th>
+                <th>Emisor / RUC</th>
+                <th>Cliente</th>
+                <th>Vendedor</th>
+                <th>Forma de pago</th>
+                <th>Estado</th>
+                <th class="text-end">Total</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for v in ventas %}
+            <tr>
+                <td class="text-nowrap">{{ v.fecha.strftime("%d/%m/%Y %H:%M") }}</td>
+                <td>
+                    {% if v.documento == 'factura' %}
+                    <span class="badge bg-primary">Factura</span>
+                    {% else %}
+                    <span class="badge bg-secondary">Nota de venta</span>
+                    {% endif %}
+                    <div class="small text-muted">{{ v.numero_documento or ('#' ~ v.id) }}</div>
+                </td>
+                <td>
+                    {% if v.ruc_emisor %}
+                    <div class="small fw-semibold">{{ v.ruc_emisor }}</div>
+                    <div class="small text-muted">{{ v.emisor_nombre or '' }}</div>
+                    {% if v.establecimiento %}<div class="small text-muted">{{ v.establecimiento }}-{{ v.punto_emision }}-{{ v.secuencial }}</div>{% endif %}
+                    {% else %}
+                    <span class="text-muted small">—</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <div class="small">{{ v.cliente_nombre or '—' }}</div>
+                    {% if v.cliente_identificacion %}<div class="small text-muted">{{ v.cliente_identificacion }}</div>{% endif %}
+                </td>
+                <td class="small">{{ v.vendedor_nombre or '—' }}</td>
+                <td class="small">
+                    {{ v.forma_pago_label or '—' }}
+                    {% if v.payment_type == 'credito' %}<div><span class="badge bg-info text-dark">Crédito</span></div>{% endif %}
+                </td>
+                <td>
+                    {% if v.estado == 'activa' %}
+                    <span class="badge bg-success">Activa</span>
+                    {% elif v.estado == 'anulada' %}
+                    <span class="badge bg-danger">Anulada</span>
+                    {% else %}
+                    <span class="badge bg-secondary">Inactiva</span>
+                    {% endif %}
+                </td>
+                <td class="text-end fw-bold text-nowrap">${{ "%.2f"|format(v.total) }}</td>
+                <td class="text-end">
+                    <a href="{{ url_for('historial.historial_venta_detalle', venta_id=v.id) }}" class="btn btn-sm btn-outline-primary">Ver</a>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="9" class="text-center text-muted py-4">No hay ventas con los filtros seleccionados.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if paginacion.pages > 1 %}
+<nav class="d-flex justify-content-between align-items-center">
+    <div>
+        {% if url_anterior %}<a class="btn btn-outline-primary btn-sm" href="{{ url_anterior }}"><i class="bi bi-chevron-left"></i> Anterior</a>{% endif %}
+    </div>
+    <div class="small text-muted">Página {{ paginacion.page }} de {{ paginacion.pages }}</div>
+    <div>
+        {% if url_siguiente %}<a class="btn btn-outline-primary btn-sm" href="{{ url_siguiente }}">Siguiente <i class="bi bi-chevron-right"></i></a>{% endif %}
+    </div>
+</nav>
+{% endif %}
+
+{% endif %}
+{% endblock %}

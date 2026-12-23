@@ -76,8 +76,45 @@ Opciones principales:
 - El importador ahora usa inserciones en bloque (la carga completa tomó ~41 s por el proxy
   temporal de Railway, que se eliminó al terminar).
 
-## Fase 2 (pendiente)
+## Fase 2: historial de ventas 2026 (decidida: solo 2026, multi-RUC)
 
-Importación de compras, ventas, pagos, saldos y notas de crédito históricas,
-con controles de suma contra el reporte de migración. No ejecutar hasta definir
-las decisiones anteriores y congelar SISCOM para un corte definitivo.
+Script: `herramientas/importar_siscom_historial.py`
+
+Decisión aplicada:
+- Importar **solo las ventas de 2026** (por `Venta.Fecha`).
+- Mantener el **multi-RUC**: cada factura conserva su RUC/emisor original
+  (`1803620234001` Irma y `0919263608001` Santiago) y las notas de venta quedan
+  como documento sin RUC.
+- Cargar en **tablas históricas separadas** para no tocar las tablas operativas
+  (`sales`, `sale_details`, `payments`), ni stock, caja, secuenciales SRI o
+  reportes actuales:
+  - `hist_ventas` (cabecera, con estado activa/anulada/inactiva y datos SRI)
+  - `hist_venta_detalles` (líneas con producto, cantidad, precio y total)
+  - `hist_venta_pagos` (formas de pago originales)
+- Se importan las 47.764 ventas de 2026: 46.511 activas ($627.730,40),
+  1.250 anuladas ($26.510,92) y 3 inactivas ($69,99). Los resúmenes y filtros
+  por defecto muestran las activas; las anuladas/inactivas se conservan marcadas.
+- La consulta está en el menú **Ventas → Historial de Ventas (SISCOM)** (solo
+  administrador), con filtros por RUC/emisor, documento, estado, vendedor,
+  fechas y búsqueda por cliente, cédula, número o clave de acceso.
+
+Uso:
+
+```powershell
+# Simulación (solo lectura; guarda reporte JSON)
+python herramientas\importar_siscom_historial.py --anio 2026
+
+# Aplicar en base local SQLite
+python herramientas\importar_siscom_historial.py --anio 2026 --aplicar --database-url sqlite:///C:/ruta/local.db
+```
+
+Es idempotente: al re-ejecutar con `--aplicar` reemplaza únicamente el año
+solicitado y valida conteos y montos contra el origen. Las líneas y clientes se
+vinculan a los productos/clientes de NovaSysT cuando coinciden por SKU o
+identificación/nombre.
+
+## Fase 3 (pendiente)
+
+Compras, pagos a proveedores, saldos y notas de crédito históricas, con
+controles de suma contra el reporte de migración. No ejecutar hasta definir el
+alcance y congelar SISCOM para un corte definitivo.

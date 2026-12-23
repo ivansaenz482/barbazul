@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}Venta histórica #{{ venta.id }}{% endblock %}
+{% block content %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="mb-0"><i class="bi bi-receipt me-2 text-primary"></i>Venta histórica #{{ venta.id }}</h2>
+        <div class="text-muted small">Importada de SISCOM · no modifica caja, stock ni ventas actuales.</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('historial.historial_ventas') }}" class="btn btn-secondary btn-sm">← Volver al historial</a>
+    </div>
+</div>
+
+{% if venta.estado == 'anulada' %}
+<div class="alert alert-danger">
+    <strong>Venta ANULADA</strong>
+    {% if venta.anulacion_fecha %} el {{ venta.anulacion_fecha.strftime("%d/%m/%Y %H:%M") }}{% endif %}
+    {% if venta.anulacion_motivo %} — Motivo: {{ venta.anulacion_motivo }}{% endif %}
+</div>
+{% elif venta.estado == 'inactiva' %}
+<div class="alert alert-secondary">Venta marcada como <strong>inactiva</strong> en SISCOM (no anulada).</div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white"><strong>Datos del documento</strong></div>
+            <div class="card-body">
+                <div class="row g-2 small">
+                    <div class="col-md-6"><span class="text-muted">Fecha:</span> <strong>{{ venta.fecha.strftime("%d/%m/%Y %H:%M") }}</strong></div>
+                    <div class="col-md-6"><span class="text-muted">Documento:</span> <strong>{{ venta.documento_label }}</strong></div>
+                    <div class="col-md-6"><span class="text-muted">Número:</span> <strong>{{ venta.numero_documento or ('#' ~ venta.id) }}</strong></div>
+                    <div class="col-md-6"><span class="text-muted">Estado:</span>
+                        {% if venta.estado == 'activa' %}<span class="badge bg-success">Activa</span>
+                        {% elif venta.estado == 'anulada' %}<span class="badge bg-danger">Anulada</span>
+                        {% else %}<span class="badge bg-secondary">Inactiva</span>{% endif %}
+                    </div>
+                    <div class="col-md-6"><span class="text-muted">Emisor:</span> <strong>{{ venta.emisor_nombre or '—' }}</strong></div>
+                    <div class="col-md-6"><span class="text-muted">RUC:</span> <strong>{{ venta.ruc_emisor or '—' }}</strong></div>
+                    {% if venta.establecimiento %}
+                    <div class="col-md-6"><span class="text-muted">Serie:</span> <strong>{{ venta.establecimiento }}-{{ venta.punto_emision }}-{{ venta.secuencial }}</strong></div>
+                    {% endif %}
+                    <div class="col-md-6"><span class="text-muted">SRI:</span>
+                        {% if venta.documento == 'factura' %}
+                            {% if venta.sri_autorizado %}<span class="badge bg-success">Autorizada</span>{% else %}<span class="badge bg-warning text-dark">No autorizada / sin dato</span>{% endif %}
+                            {% if venta.sri_fecha %}<span class="text-muted"> {{ venta.sri_fecha.strftime("%d/%m/%Y %H:%M") }}</span>{% endif %}
+                        {% else %}<span class="text-muted">No aplica (nota de venta)</span>{% endif %}
+                    </div>
+                    {% if venta.ambiente %}
+                    <div class="col-md-6"><span class="text-muted">Ambiente:</span> {{ venta.ambiente }}</div>
+                    {% endif %}
+                    {% if venta.clave_acceso %}
+                    <div class="col-12"><span class="text-muted">Clave de acceso:</span> <code class="small">{{ venta.clave_acceso }}</code></div>
+                    {% endif %}
+                    {% if venta.observacion %}
+                    <div class="col-12"><span class="text-muted">Observación:</span> {{ venta.observacion }}</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white"><strong>Cliente y pago</strong></div>
+            <div class="card-body small">
+                <div class="mb-2">
+                    <span class="text-muted">Cliente:</span> <strong>{{ venta.cliente_nombre or '—' }}</strong>
+                    {% if venta.cliente_identificacion %}<div class="text-muted">Identificación: {{ venta.cliente_identificacion }}</div>{% endif %}
+                    {% if venta.customer_id %}<div><a href="{{ url_for('customers.customer_edit', customer_id=venta.customer_id) }}">Ver cliente en NovaSysT</a></div>{% endif %}
+                </div>
+                <div class="mb-2"><span class="text-muted">Vendedor:</span> {{ venta.vendedor_nombre or '—' }}</div>
+                <div class="mb-2"><span class="text-muted">Tipo de pago:</span> {{ 'Crédito' if venta.payment_type == 'credito' else 'Contado' }}</div>
+                <div class="mb-2"><span class="text-muted">Forma de pago:</span> {{ venta.forma_pago_label or '—' }}</div>
+                <hr class="my-2">
+                <div class="d-flex justify-content-between"><span class="text-muted">Base imponible</span><span>${{ "%.2f"|format(venta.base_imponible or 0) }}</span></div>
+                {% if venta.base_0 and venta.base_0 > 0 %}
+                <div class="d-flex justify-content-between"><span class="text-muted">Base 0%</span><span>${{ "%.2f"|format(venta.base_0) }}</span></div>
+                {% endif %}
+                <div class="d-flex justify-content-between"><span class="text-muted">IVA</span><span>${{ "%.2f"|format(venta.iva or 0) }}</span></div>
+                <div class="d-flex justify-content-between fs-5 fw-bold border-top pt-1 mt-1"><span>TOTAL</span><span>${{ "%.2f"|format(venta.total or 0) }}</span></div>
+                {% if venta.saldo and venta.saldo > 0 %}
+                <div class="d-flex justify-content-between text-danger"><span>Saldo pendiente</span><span>${{ "%.2f"|format(venta.saldo) }}</span></div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-header bg-white"><strong>Productos / detalle ({{ venta.detalles|length }})</strong></div>
+    <div class="table-responsive">
+        <table class="table table-sm table-bordered mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>#</th>
+                    <th>Código</th>
+                    <th>Producto</th>
+                    <th class="text-end">Cantidad</th>
+                    <th class="text-end">Precio unit.</th>
+                    <th class="text-end">Desc. %</th>
+                    <th class="text-end">IVA %</th>
+                    <th class="text-end">Total línea</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in venta.detalles %}
+                <tr>
+                    <td>{{ d.linea or loop.index }}</td>
+                    <td class="small">{{ d.codigo or '—' }}</td>
+                    <td>
+                        {% if d.product_id %}
+                        <a href="{{ url_for('products.product_edit', product_id=d.product_id) }}">{{ d.nombre }}</a>
+                        {% else %}
+                        {{ d.nombre }}
+                        {% endif %}
+                        {% if d.estado_registro == 'I' %}<span class="badge bg-secondary ms-1">inactiva</span>{% endif %}
+                    </td>
+                    <td class="text-end">{{ "%.2f"|format(d.cantidad or 0) }}</td>
+                    <td class="text-end">${{ "%.2f"|format(d.precio_unitario or 0) }}</td>
+                    <td class="text-end">{{ "%.2f"|format(d.descuento_pct or 0) }}</td>
+                    <td class="text-end">{{ "%.2f"|format(d.iva_pct or 0) }}</td>
+                    <td class="text-end fw-semibold">${{ "%.2f"|format(d.total_linea or 0) }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" class="text-center text-muted py-3">Sin líneas de detalle.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white"><strong>Pagos registrados ({{ venta.pagos|length }})</strong></div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>#</th>
+                    <th>Forma de pago</th>
+                    <th>Referencia</th>
+                    <th>Plazo</th>
+                    <th class="text-end">Monto</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in venta.pagos %}
+                <tr>
+                    <td>{{ p.linea or loop.index }}</td>
+                    <td>{{ p.forma_pago_label or p.forma_pago or '—' }}</td>
+                    <td class="small">{{ p.referencia or '—' }}</td>
+                    <td class="small">{{ p.plazo_texto or '—' }}</td>
+                    <td class="text-end">${{ "%.2f"|format(p.monto or 0) }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="text-center text-muted py-3">Sin pagos registrados.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% endblock %}

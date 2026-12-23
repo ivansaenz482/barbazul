@@ -46,6 +46,7 @@ def create_app():
     from app.routes.ia import ia_bp
     from app.routes.metricas import metricas_bp
     from app.routes.control import control_bp
+    from app.routes.historial import historial_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
@@ -76,6 +77,7 @@ def create_app():
     app.register_blueprint(ia_bp)
     app.register_blueprint(metricas_bp)
     app.register_blueprint(control_bp)
+    app.register_blueprint(historial_bp)
 
     # Ajustes de esquema idempotentes (por si el comando de inicio de produccion
     # no ejecuta las migraciones). Nunca impide que la app arranque.
