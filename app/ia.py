@@ -894,7 +894,9 @@ def _demo(pregunta):
 
     # --- Inventario / stock bajo ---
     if any(k in texto for k in ["stock", "agot", "reponer", "bajo", "comprar", "inventario", "bodega"]):
-        if "inventario" in texto and not any(k in texto for k in ["agot", "bajo", "reponer", "mas vendido"]):
+        if ("inventario" in texto or "bodega local" in texto or "bodega matriz" in texto
+                or "bodegas" in texto or "cuanto stock hay" in texto or "stock total" in texto) and not any(
+                k in texto for k in ["agot", "bajo", "reponer", "mas vendido"]):
             inv = resumen_inventario()
             return (f"Inventario: {inv['productos']} productos ({inv['activos']} activos), "
                     f"{inv['unidades']} unidades (Local {inv['bodega_local']} / Matriz {inv['bodega_matriz']}).\n"

@@ -13,7 +13,7 @@ from app.models import (Supplier, Product, SupplierOrder, SupplierOrderDetail,
                         InventoryMovement, PurchaseInvoice, PurchaseInvoiceDetail,
                         HistorialVenta, HistorialVentaDetalle,
                         HistorialCompra, HistorialCompraDetalle)
-from app.utils import role_required
+from app.utils import role_required, fecha_local
 from app.audit import registrar
 from app.dinero import redondear, como_float, parsear_monto
 
@@ -122,7 +122,7 @@ def pedidos_sugeridos():
         cobertura = 30
     min_ventas = 2 if request.args.get("min_ventas") == "2" else 0
 
-    hoy = date.today()
+    hoy = fecha_local()
     anio_hist = db.session.query(func.max(HistorialVenta.anio)).scalar() or 2026
     if periodo_raw == "2026":
         periodo = "2026"
