@@ -322,6 +322,28 @@
                 try { localStorage.setItem(STORAGE_KEY, JSON.stringify(collapsed)); } catch (e) {}
             });
         });
+
+        // Barra de desplazamiento del menu: conserva la posicion al cambiar de pagina
+        const nav = document.querySelector('.sidebar-nav');
+        if (nav) {
+            const SCROLL_KEY = 'sidebar_scroll_top';
+            const guardarScroll = function () {
+                try { localStorage.setItem(SCROLL_KEY, String(Math.round(nav.scrollTop))); } catch (e) {}
+            };
+            try {
+                const guardado = Number(localStorage.getItem(SCROLL_KEY) || '0');
+                if (guardado > 0) nav.scrollTop = guardado;
+            } catch (e) {}
+            let scrollTimer = null;
+            nav.addEventListener('scroll', function () {
+                clearTimeout(scrollTimer);
+                scrollTimer = setTimeout(guardarScroll, 60);
+            }, { passive: true });
+            nav.querySelectorAll('a').forEach(function (a) {
+                a.addEventListener('click', guardarScroll);
+            });
+            window.addEventListener('beforeunload', guardarScroll);
+        }
     })();
     </script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

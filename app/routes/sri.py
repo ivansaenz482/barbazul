@@ -384,8 +384,10 @@ def factura_xml(sale_id):
         flash("El XML se generó SIN firmar (falta el certificado .p12 o las librerías de firma).", "info")
 
     nombre = f"factura_{sale.sale_id}.xml"
+    ver_en_navegador = request.args.get("ver") == "1"
+    disposicion = "inline" if ver_en_navegador else "attachment"
     return Response(xml, mimetype="application/xml",
-                    headers={"Content-Disposition": f"attachment; filename={nombre}"})
+                    headers={"Content-Disposition": f"{disposicion}; filename={nombre}"})
 
 
 @sri_bp.route("/facturas/<int:sale_id>/autorizar", methods=["POST"])

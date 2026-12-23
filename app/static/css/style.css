@@ -168,9 +168,12 @@ body {
     position: sticky;
     top: 0;
     height: 100vh;
-    overflow-y: auto;
+    overflow: hidden;
     box-shadow: 4px 0 26px rgba(4, 18, 31, 0.35);
     z-index: 1040;
+}
+.sidebar-brand {
+    flex-shrink: 0;
 }
 .sidebar::-webkit-scrollbar {
     width: 6px;
@@ -258,7 +261,27 @@ body {
 }
 .sidebar-nav {
     padding: 0.8rem 0.75rem 2rem;
-    flex: 1;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.45) rgba(0, 0, 0, 0.22);
+}
+.sidebar-nav::-webkit-scrollbar {
+    width: 9px;
+}
+.sidebar-nav::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.20);
+    border-radius: 8px;
+}
+.sidebar-nav::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.42);
+    border-radius: 8px;
+    border: 2px solid rgba(0, 0, 0, 0.12);
+}
+.sidebar-nav::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.65);
 }
 .sidebar-section-title {
     font-size: 0.65rem;
