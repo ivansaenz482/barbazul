@@ -290,9 +290,11 @@
         .caja-total-actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
     }
 
-    /* ===== Reorganizacion Caja: buscador arriba, carrito y cobro grandes ===== */
-    .pos-shell { grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); align-items: stretch; }
+    /* ===== Reorganizacion Caja: buscador y cobro lado a lado ===== */
+    .pos-shell { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
     .pos-cart-col, .pos-pay-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+    .pos-cart-col { gap: .65rem; }
+    .pos-cart-col > .pos-search-card { flex: 0 0 auto; }
     .pos-cart-col > .pos-card, .pos-pay-col { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
     .pos-cart-col .cart-list { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; }
     .pos-cart-col .pos-card-head { flex: 0 0 auto; }
@@ -311,11 +313,12 @@
     .modal .pos-grid { max-height: 64vh; overflow-y: auto; padding: .35rem .25rem .5rem; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
     @media (min-width: 1200px) {
         body.pos-fixed-body .pos-page { display: flex; flex-direction: column; gap: .5rem; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+        body.pos-fixed-body .pos-cart-col { min-height: 0; overflow: visible; }
         body.pos-fixed-body .pos-search-card { flex: 0 0 auto; position: static; z-index: 30; padding: .55rem .75rem; }
         body.pos-fixed-body .pos-search input { padding-top: .42rem; padding-bottom: .42rem; }
         body.pos-fixed-body .pos-atajos { margin-top: .25rem; }
         body.pos-fixed-body .pos-shell { flex: 1 1 auto; min-height: 0; overflow: hidden; align-items: stretch; }
-        body.pos-fixed-body .pos-cart-col, body.pos-fixed-body .pos-pay-col { min-height: 0; overflow: hidden; }
+        body.pos-fixed-body .pos-pay-col { min-height: 0; overflow: hidden; }
         body.pos-fixed-body .caja-total-panel { flex: 0 0 auto; }
         body.pos-fixed-body .pos-header { flex: 0 0 auto; }
     }
@@ -343,15 +346,11 @@
         {% else %}
         <span class="badge bg-secondary">{{ current_user.bodega_label() }}</span>
         {% endif %}
-        <button class="btn btn-sm btn-outline-success" type="button" data-bs-toggle="modal" data-bs-target="#modal-comisiones" title="Vendedor y comisiones de hoy">
-            <i class="bi bi-cash-coin me-1"></i>Vendedor / comisiones
-        </button>
-        <button class="btn btn-sm btn-outline-warning" type="button" data-bs-toggle="modal" data-bs-target="#modal-mecanicos" title="Mecánicos y pagos">
-            <i class="bi bi-wrench-adjustable me-1"></i>Mecánicos / pagos
-        </button>
     </div>
 </div>
 
+<div class="pos-shell">
+    <div class="pos-cart-col">
 <div class="pos-search-card">
             <div class="pos-search-wrap">
                 <div class="pos-search">
@@ -404,9 +403,6 @@
                 <div id="pos-frecuentes" class="d-flex flex-wrap gap-1"></div>
             </div>
         </div>
-
-<div class="pos-shell">
-    <div class="pos-cart-col">
 <div class="pos-card">
             <div class="pos-card-head">
                 <strong><i class="bi bi-basket2 me-1"></i>Productos a facturar <span class="badge bg-secondary" id="cart-count">0</span></strong>
@@ -627,158 +623,6 @@
                 <button type="button" class="btn btn-secondary" id="btn-no-imprimir">No imprimir</button>
                 <button type="button" class="btn btn-dark" id="btn-imprimir"><i class="bi bi-printer me-1"></i>Imprimir recibo</button>
             </div>
-        </div>
-    </div>
-</div>
-
-<!-- Modal: Cuadro de comisiones de vendedores -->
-<div class="modal fade" id="modal-comisiones" tabindex="-1">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-cash-coin me-2 text-success"></i>Vendedor y comisiones de hoy</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                {% if sin_vendedor_count %}
-                <div class="alert alert-warning py-2 small">
-                    <strong>{{ sin_vendedor_count }}</strong> venta(s) de hoy por <strong>${{ "%.2f"|format(ventas_sin_vendedor) }}</strong>
-                    no tienen vendedor asignado, por lo que no generan comisión.
-                </div>
-                {% endif %}
-                <div class="table-responsive">
-                    <table class="table table-sm table-hover align-middle mb-0">
-                        <thead class="table-dark">
-                            <tr>
-                                <th>Vendedor</th>
-                                <th class="text-center">% Com.</th>
-                                <th class="text-center"># Ventas</th>
-                                <th class="text-end">Vendido hoy</th>
-                                <th class="text-end">Comisión hoy</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for f in filas_comision %}
-                            <tr>
-                                <td>{{ f.seller.name }}{% if not f.seller.active %} <span class="badge bg-secondary">inactivo</span>{% endif %}</td>
-                                <td class="text-center">{{ "%.2f"|format(f.pct) }}%</td>
-                                <td class="text-center">{{ f.num }}</td>
-                                <td class="text-end">${{ "%.2f"|format(f.ventas) }}</td>
-                                <td class="text-end fw-bold">${{ "%.2f"|format(f.comision) }}</td>
-                            </tr>
-                            {% else %}
-                            <tr><td colspan="5" class="text-center text-muted py-3">No hay vendedores registrados.</td></tr>
-                            {% endfor %}
-                        </tbody>
-                        {% if filas_comision %}
-                        <tfoot class="table-light">
-                            <tr>
-                                <th colspan="4" class="text-end">Total comisiones de hoy</th>
-                                <th class="text-end">${{ "%.2f"|format(total_comision) }}</th>
-                            </tr>
-                        </tfoot>
-                        {% endif %}
-                    </table>
-                </div>
-            </div>
-            {% if current_user.is_admin() %}
-            <div class="modal-footer justify-content-between">
-                <a href="{{ url_for('sellers.sellers_list') }}" class="btn btn-sm btn-outline-secondary">Administrar vendedores</a>
-                <a href="{{ url_for('reports.comisiones') }}" class="btn btn-sm btn-success">Ver reporte de comisiones</a>
-            </div>
-            {% endif %}
-        </div>
-    </div>
-</div>
-
-<!-- Modal: Mecánicos, aporte y pagos -->
-<div class="modal fade" id="modal-mecanicos" tabindex="-1">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-wrench-adjustable me-2 text-warning"></i>Mecánicos: aporte y pagos de hoy</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="table-responsive">
-                    <table class="table table-sm table-hover align-middle mb-0">
-                        <thead class="table-dark">
-                            <tr>
-                                <th>Mecánico</th>
-                                <th class="text-center">Trabajos</th>
-                                <th class="text-end">Facturado</th>
-                                <th class="text-end">Aporte hoy</th>
-                                <th class="text-end">Pagado hoy</th>
-                                <th class="text-end">Saldo</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for f in filas_mecanicos %}
-                            <tr>
-                                <td>{{ f.mecanico.name }}</td>
-                                <td class="text-center">{{ f.num }}</td>
-                                <td class="text-end">${{ "%.2f"|format(f.facturado) }}</td>
-                                <td class="text-end fw-bold">${{ "%.2f"|format(f.aporte) }}</td>
-                                <td class="text-end text-success">${{ "%.2f"|format(f.pagado) }}</td>
-                                <td class="text-end fw-bold {% if f.saldo > 0 %}text-danger{% else %}text-success{% endif %}">${{ "%.2f"|format(f.saldo) }}</td>
-                            </tr>
-                            {% else %}
-                            <tr><td colspan="6" class="text-center text-muted py-3">No hay mecánicos activos. Créalos en Personal con el rol "Mecánico".</td></tr>
-                            {% endfor %}
-                        </tbody>
-                        {% if filas_mecanicos %}
-                        <tfoot class="table-light">
-                            <tr>
-                                <th colspan="3" class="text-end">Totales de hoy</th>
-                                <th class="text-end">${{ "%.2f"|format(total_mec_aporte) }}</th>
-                                <th class="text-end">${{ "%.2f"|format(total_mec_pagado) }}</th>
-                                <th class="text-end">${{ "%.2f"|format(total_mec_saldo) }}</th>
-                            </tr>
-                        </tfoot>
-                        {% endif %}
-                    </table>
-                </div>
-
-                {% if current_user.is_admin() and filas_mecanicos %}
-                <hr>
-                <h6 class="mb-2"><i class="bi bi-cash-stack me-1"></i>Pagar al mecánico</h6>
-                <form method="POST" action="{{ url_for('reports.mecanico_pagar') }}" class="row g-2 align-items-end">
-                    <input type="hidden" name="volver" value="caja">
-                    <div class="col-md-5">
-                        <label class="form-label small mb-1">Mecánico</label>
-                        <select name="employee_id" id="pago-mec-select" class="form-select form-select-sm" required onchange="sugerirPagoMecanico()">
-                            <option value="">-- Seleccionar --</option>
-                            {% for f in filas_mecanicos %}
-                            <option value="{{ f.mecanico.employee_id }}" data-saldo="{{ '%.2f'|format(f.saldo) }}">{{ f.mecanico.name }} (saldo ${{ "%.2f"|format(f.saldo) }})</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label small mb-1">Fecha</label>
-                        <input type="date" name="fecha" class="form-control form-control-sm" value="{{ hoy }}" required>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small mb-1">Monto a pagar</label>
-                        <div class="input-group input-group-sm">
-                            <span class="input-group-text">$</span>
-                            <input type="number" step="0.01" min="0.01" name="amount" id="pago-mec-monto" class="form-control" required>
-                        </div>
-                    </div>
-                    <div class="col-md-8">
-                        <input type="text" name="notas" class="form-control form-control-sm" placeholder="Notas (opcional)">
-                    </div>
-                    <div class="col-md-4">
-                        <button class="btn btn-success btn-sm w-100">Registrar pago</button>
-                    </div>
-                </form>
-                {% endif %}
-            </div>
-            {% if current_user.is_admin() %}
-            <div class="modal-footer justify-content-between">
-                <a href="{{ url_for('employees.employees_list') }}" class="btn btn-sm btn-outline-secondary">Administrar personal</a>
-                <a href="{{ url_for('reports.mecanicos_reporte') }}" class="btn btn-sm btn-outline-primary">Ver reporte por mecánico</a>
-            </div>
-            {% endif %}
         </div>
     </div>
 </div>
@@ -1239,14 +1083,6 @@ function ponerAporteMec(pct) {
     if (!sel || !sel.value) return;
     const t = totalCarrito();
     $('mecanico-pago').value = (Math.round(t * Number(pct)) / 100).toFixed(2);
-}
-function sugerirPagoMecanico() {
-    const sel = $('pago-mec-select');
-    const monto = $('pago-mec-monto');
-    if (!sel || !monto) return;
-    const opt = sel.options[sel.selectedIndex];
-    const saldo = opt ? parseFloat(opt.dataset.saldo || '0') : 0;
-    if (saldo > 0) monto.value = saldo.toFixed(2);
 }
 
 function actualizarDesglose(total) {
