@@ -232,8 +232,9 @@
         </table>
 
         <div class="form-text mb-2">
-            Al elegir un producto se carga su <strong>último costo de compra</strong> (editable) y su <strong>% de ganancia</strong>
-            para calcular el <strong>precio de venta</strong> (también editable). El precio de venta se guarda en el producto al confirmar la compra.
+            Al elegir un producto se carga su <strong>costo registrado (migración SISCOM / últimas compras)</strong> como inicio
+            (editable) y su <strong>% de ganancia</strong> para calcular el <strong>precio de venta</strong> (también editable).
+            El costo y el precio de venta se guardan en el producto al confirmar la compra.
         </div>
         <button type="button" class="btn btn-outline-secondary btn-sm mb-3" onclick="addRow()">+ Agregar producto</button>
 
@@ -392,7 +393,7 @@ function buildSearchable(select) {
             el.addEventListener('click', () => {
                 select.value = item.value; input.value = item.text; list.style.display = 'none';
                 if (nuevoInput) nuevoInput.value = '';
-                select.dispatchEvent(new Event('change'));
+                select.dispatchEvent(new Event('change', { bubbles: true }));
             });
             list.appendChild(el);
         });
@@ -411,7 +412,7 @@ function buildSearchable(select) {
                 if (nuevoInput) nuevoInput.value = term.trim();
                 input.value = term.trim();
                 list.style.display = 'none';
-                select.dispatchEvent(new Event('change'));
+                select.dispatchEvent(new Event('change', { bubbles: true }));
                 const qty = fila ? fila.querySelector('input[name="quantity[]"]') : null;
                 if (qty) qty.focus();
             });
@@ -441,7 +442,8 @@ function aplicarProductoCompra(select) {
     const costo = parseFloat(opt.dataset.costo || '0') || 0;
     const precio = parseFloat(opt.dataset.precio || '0') || 0;
     if (costoInput) {
-        costoInput.value = costo ? costo.toFixed(2) : '';
+        const costoTexto = costo > 0 ? String(Math.round(costo * 10000) / 10000) : '';
+        costoInput.value = costoTexto;
         costoInput.dispatchEvent(new Event('input', { bubbles: true }));
     }
     let pct = 30;
