@@ -2328,28 +2328,44 @@ def ventas_por_marca():
         d["total"] += total
         d["periodos"][clave] = d["periodos"].get(clave, 0.0) + total
 
-    # 1) Historial SISCOM (tablas separadas)
+    # 1) Historial SISCOM (tablas separadas): se distribuye el total de cada
+    #    factura/nota entre sus lineas/marcas de forma proporcional.
     HV, HD, HAM = HistorialVenta, HistorialVentaDetalle, HistorialArticuloMarca
-    filas_hist = (
+    cabeceras = {
+        hid: (fecha, documento, float(total or 0))
+        for hid, fecha, documento, total in db.session.query(
+            HV.id, HV.fecha, HV.documento, HV.total
+        ).filter(HV.estado == "activa", HV.fecha >= inicio_dt, HV.fecha < fin_dt).all()
+    }
+    lineas_hist = (
         db.session.query(
-            HV.fecha, HD.cantidad, HD.total_linea, HD.iva_pct,
-            HV.documento, Product.brand, HAM.marca,
+            HD.venta_id, HD.cantidad, HD.total_linea, HD.iva_pct,
+            Product.brand, HAM.marca,
         )
-        .join(HD, HD.venta_id == HV.id)
+        .join(HV, HV.id == HD.venta_id)
         .outerjoin(Product, Product.product_id == HD.product_id)
         .outerjoin(HAM, HAM.legacy_articulo_id == HD.legacy_articulo_id)
         .filter(HV.estado == "activa", HV.fecha >= inicio_dt, HV.fecha < fin_dt)
         .all()
     )
-    for fecha, cantidad, total_linea, iva_pct, documento, brand_prod, brand_hist in filas_hist:
-        marca = brand_prod or brand_hist or "Sin marca"
-        cant = float(cantidad or 0)
-        neto = float(total_linea or 0)
-        if documento == "factura":
-            total = neto * (1 + float(iva_pct or 0) / 100.0)
-        else:
-            total = neto
-        _acumular(marca, fecha, cant, neto, total)
+    por_venta = {}
+    for vid, cantidad, total_linea, iva_pct, brand_prod, brand_hist in lineas_hist:
+        if vid not in cabeceras:
+            continue
+        por_venta.setdefault(vid, []).append((cantidad, total_linea, iva_pct, brand_prod, brand_hist))
+    for vid, filas in por_venta.items():
+        fecha, documento, total_cab = cabeceras[vid]
+        suma_lineas = sum(float(t or 0) for _c, t, _iv, _bp, _bh in filas)
+        factor = (total_cab / suma_lineas) if suma_lineas > 0 and total_cab > 0 else 1.0
+        for cantidad, total_linea, iva_pct, brand_prod, brand_hist in filas:
+            marca = brand_prod or brand_hist or "Sin marca"
+            cant = float(cantidad or 0)
+            total = float(total_linea or 0) * factor
+            if documento == "factura":
+                neto = total / (1 + float(iva_pct or 0) / 100.0) if float(iva_pct or 0) > 0 else total
+            else:
+                neto = total
+            _acumular(marca, fecha, cant, neto, total)
 
     # 2) Ventas nuevas de NovaSysT (operativas)
     filas_nuevas = (
