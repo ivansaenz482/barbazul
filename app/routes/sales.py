@@ -150,8 +150,15 @@ def _card_type_valido(payment_method, card_type):
     return None
 
 
+def _transfer_bank_valido(payment_method, transfer_bank):
+    b = (transfer_bank or "").strip().lower()
+    if (payment_method or "").strip().lower() == "transferencia" and b in ("guayaquil", "pichincha", "deuna"):
+        return b
+    return None
+
+
 def _ejecutar_entrega(sale, descontar_stock=True, marcar_pagada=True, payment_method="efectivo", receipt_number=None,
-                      card_type=None):
+                      card_type=None, transfer_bank=None):
     """
     Descuenta stock, registra movimientos de inventario y, si corresponde,
     marca la venta como pagada de inmediato. Se usa tanto al crear una
@@ -206,6 +213,7 @@ def _ejecutar_entrega(sale, descontar_stock=True, marcar_pagada=True, payment_me
             amount=total_amount,
             payment_method=payment_method,
             card_type=_card_type_valido(payment_method, card_type),
+            transfer_bank=_transfer_bank_valido(payment_method, transfer_bank),
             receipt_number=receipt_number,
             registered_by=current_user.user_id,
         ))
@@ -277,6 +285,7 @@ def sale_new():
         marcar_pagada = request.form.get("marcar_pagada") == "on"
         payment_method_inicial = request.form.get("initial_payment_method", "efectivo")
         card_type_inicial = request.form.get("initial_card_type", "") or request.form.get("card_type", "")
+        transfer_bank_inicial = request.form.get("initial_transfer_bank", "") or request.form.get("transfer_bank", "")
         receipt_number_inicial = request.form.get("initial_receipt_number", "").strip() or None
         vendedor_id = request.form.get("vendedor_id") or None
         bodega = _bodega_formulario()
@@ -348,7 +357,8 @@ def sale_new():
             ok, error = _ejecutar_entrega(sale, marcar_pagada=marcar_pagada,
                                            payment_method=payment_method_inicial,
                                            receipt_number=receipt_number_inicial,
-                                           card_type=card_type_inicial)
+                                           card_type=card_type_inicial,
+                                           transfer_bank=transfer_bank_inicial)
             if not ok:
                 db.session.rollback()
                 flash(error, "danger")
@@ -596,11 +606,12 @@ def sale_liquidar(sale_id):
     marcar_pagada = request.form.get("marcar_pagada") == "on"
     payment_method_inicial = request.form.get("initial_payment_method", "efectivo")
     card_type_inicial = request.form.get("initial_card_type", "") or request.form.get("card_type", "")
+    transfer_bank_inicial = request.form.get("initial_transfer_bank", "") or request.form.get("transfer_bank", "")
     receipt_number_inicial = request.form.get("initial_receipt_number", "").strip() or None
 
     ok, error = _ejecutar_entrega(sale, marcar_pagada=marcar_pagada,
                                    payment_method=payment_method_inicial, receipt_number=receipt_number_inicial,
-                                   card_type=card_type_inicial)
+                                   card_type=card_type_inicial, transfer_bank=transfer_bank_inicial)
     if not ok:
         db.session.rollback()
         flash(error, "danger")
@@ -653,6 +664,7 @@ def sale_edit_payment_status(sale_id):
                 amount=saldo,
                 payment_method=metodo_cancelacion,
                 card_type=_card_type_valido(metodo_cancelacion, request.form.get("card_type")),
+                transfer_bank=_transfer_bank_valido(metodo_cancelacion, request.form.get("transfer_bank")),
                 receipt_number=request.form.get("receipt_number", "").strip() or None,
                 registered_by=current_user.user_id,
             ))
@@ -715,6 +727,7 @@ def sale_add_payment(sale_id):
         amount=amount,
         payment_method=metodo_pago,
         card_type=_card_type_valido(metodo_pago, request.form.get("card_type")),
+        transfer_bank=_transfer_bank_valido(metodo_pago, request.form.get("transfer_bank")),
         receipt_number=request.form.get("receipt_number", "").strip() or None,
         registered_by=current_user.user_id,
     ))

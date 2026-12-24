@@ -182,6 +182,14 @@ class HistorialCompraPago(db.Model):
     estado_registro = db.Column(db.String(2))
 
 
+class HistorialArticuloMarca(db.Model):
+    """Marca original de SISCOM por IDArticulo (para reportes de ventas historicas)."""
+    __tablename__ = "hist_articulo_marcas"
+
+    legacy_articulo_id = db.Column(db.Integer, primary_key=True)
+    marca = db.Column(db.String(100), index=True)
+
+
 class HistorialVentaPago(db.Model):
     __tablename__ = "hist_venta_pagos"
 

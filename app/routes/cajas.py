@@ -312,6 +312,51 @@ def caja_guardar():
     return redirect(url_for("cajas.cajas_list", fecha=fecha.strftime("%Y-%m-%d")))
 
 
+@cajas_bp.route("/abrir", methods=["POST"])
+@login_required
+@role_required("administrador")
+def caja_abrir():
+    """El administrador da apertura a la caja de un punto de venta (usuario activo)."""
+    try:
+        user_id = int(request.form.get("user_id"))
+    except (TypeError, ValueError):
+        user_id = None
+    fecha = _fecha_arg(request.form.get("fecha")) or date.today()
+    usuario = User.query.get(user_id) if user_id else None
+    if not usuario or not usuario.active:
+        flash("Selecciona un punto de venta / usuario activo.", "danger")
+        return redirect(url_for("main.dashboard"))
+
+    caja = _caja_de(usuario.user_id, fecha)
+    if caja and caja.monto_cierre is not None:
+        flash(f"La caja de {usuario.full_name} ya está cerrada para el {fecha.strftime('%d/%m/%Y')}.",
+              "warning")
+        return redirect(url_for("cajas.cajas_list", fecha=fecha.strftime("%Y-%m-%d")))
+
+    if not caja:
+        caja = CajaDia(user_id=usuario.user_id, fecha=fecha)
+        db.session.add(caja)
+    monto_txt = (request.form.get("monto_apertura") or "").strip()
+    if monto_txt:
+        apertura = _num(monto_txt)
+    elif caja.monto_apertura is not None:
+        apertura = _num(caja.monto_apertura)
+    else:
+        apertura = _num(_apertura_sugerida(usuario.user_id, fecha))
+    caja.monto_apertura = max(0.0, apertura)
+    caja.punto = (request.form.get("punto") or "").strip()[:50] or caja.punto
+    caja.registrado_por = current_user.user_id
+    db.session.commit()
+    registrar(
+        "caja_abierta",
+        detalle=f"Caja abierta para {usuario.full_name} ({fecha.strftime('%d/%m/%Y')}) · fondo ${caja.monto_apertura:.2f}",
+        entidad="caja", entidad_id=usuario.user_id,
+    )
+    flash(f"Caja abierta para {usuario.full_name} con fondo de ${float(caja.monto_apertura or 0):,.2f}.",
+          "success")
+    return redirect(url_for("cajas.cajas_list", fecha=fecha.strftime("%Y-%m-%d")))
+
+
 @cajas_bp.route("/mi-caja")
 @login_required
 def mi_caja():

@@ -14,6 +14,12 @@
             <label class="form-label">SKU / Código</label>
             <input type="text" name="sku" class="form-control" value="{{ product.sku if product else '' }}">
         </div>
+        <div class="col-md-6">
+            <label class="form-label">Marca</label>
+            <input type="text" name="brand" class="form-control" maxlength="100"
+                   value="{{ product.brand if product else '' }}" placeholder="Ej. HAO, GUHE, MOTUL, SUZUKI">
+            <div class="form-text">Se usa para el reporte de ventas por marca (SISCOM Marca).</div>
+        </div>
 
         <div class="col-12">
             <label class="form-label">Imagen del producto</label>
@@ -95,9 +101,9 @@
             <div class="form-text">Costo de compra del producto.</div>
         </div>
         <div class="col-md-4">
-            <label class="form-label">Precio Contado</label>
+            <label class="form-label">Precio 1 (Contado)</label>
             <input type="number" step="0.01" min="0" name="sale_price" id="sale_price" class="form-control" value="{{ product.sale_price if product else 0 }}">
-            <div class="form-text">Lista para clientes de contado / efectivo.</div>
+            <div class="form-text">Precio uno (RGN1): lista para clientes de contado / efectivo.</div>
             <div class="small fw-semibold" id="margen_contado">Ganancia: —</div>
         </div>
         <div class="col-md-4">
@@ -107,9 +113,9 @@
             <div class="small fw-semibold" id="margen_credito">Ganancia: —</div>
         </div>
         <div class="col-md-4">
-            <label class="form-label">Precio Mayorista</label>
+            <label class="form-label">Precio 2 (Mayorista)</label>
             <input type="number" step="0.01" min="0" name="price_mayorista" id="price_mayorista" class="form-control" value="{{ product.price_mayorista if product else 0 }}">
-            <div class="form-text">Lista para clientes mayoristas.</div>
+            <div class="form-text">Precio dos (RGN2): lista para clientes mayoristas.</div>
             <div class="small fw-semibold" id="margen_mayorista">Ganancia: —</div>
         </div>
 

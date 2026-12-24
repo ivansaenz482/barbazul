@@ -296,6 +296,96 @@ def api_generar_barcode():
     return jsonify({"barcode": _barcode_unico(base)})
 
 
+@products_bp.route("/api/buscar")
+@login_required
+@perm_required("can_view_inventario")
+def api_buscar_productos():
+    """Búsqueda rápida de productos (autocompletar estilo Caja)."""
+    q = (request.args.get("q") or "").strip()[:80]
+    ver_inactivos = request.args.get("inactivos") == "1"
+    solo_pendientes = request.args.get("pendientes") == "1" and not ver_inactivos
+    try:
+        limit = max(1, min(25, int(request.args.get("limit") or 12)))
+    except (TypeError, ValueError):
+        limit = 12
+    query = Product.query.filter(Product.active.is_(not ver_inactivos))
+    if solo_pendientes:
+        query = query.filter((Product.sale_price.is_(None)) | (Product.sale_price <= 0))
+    if q:
+        tokens = [t for t in q.split() if t][:5]
+        for tok in tokens:
+            patron = f"%{tok}%"
+            query = query.filter(db.or_(
+                Product.name.ilike(patron),
+                Product.sku.ilike(patron),
+                Product.barcode.ilike(patron),
+                Product.brand.ilike(patron),
+            ))
+    items = query.order_by(Product.name).limit(limit).all()
+    exacto = None
+    if q:
+        exacto = query.filter(Product.barcode == q).first()
+        if not exacto:
+            exacto = query.filter(db.func.lower(Product.sku) == q.lower()).first()
+        if not exacto and q.isdigit():
+            exacto = query.filter(Product.product_id == int(q)).first()
+    if exacto:
+        items = [exacto] + [p for p in items if p.product_id != exacto.product_id]
+        items = items[:limit]
+    puede_editar = current_user.can_edit_stock() if hasattr(current_user, "can_edit_stock") else False
+    salida = []
+    for p in items:
+        if puede_editar and p.active:
+            destino = url_for("products.product_edit", product_id=p.product_id)
+        else:
+            destino = url_for("products.product_kardex", product_id=p.product_id)
+        salida.append({
+            "product_id": p.product_id, "sku": p.sku or "", "barcode": p.barcode or "",
+            "name": p.name, "brand": p.brand or "",
+            "category": p.category.name if p.category else "",
+            "sale_price": float(p.sale_price or 0),
+            "price_mayorista": float(p.price_mayorista or 0),
+            "price_credito": float(p.price_credito or 0),
+            "stock_local": int(p.current_stock or 0),
+            "stock_matriz": int(p.stock_matriz or 0),
+            "active": bool(p.active), "url": destino,
+        })
+    return jsonify({"items": salida})
+
+
+@products_bp.route("/<int:product_id>/precios", methods=["POST"])
+@login_required
+@perm_required("can_edit_stock")
+def product_update_precios(product_id):
+    """Actualiza Precio 1 (contado), Precio 2 (mayorista) y sincroniza crédito si aplica."""
+    product = Product.query.get_or_404(product_id)
+    data = request.get_json(silent=True) or request.form
+    try:
+        nuevo1 = round(float(data.get("sale_price", 0) or 0), 2)
+        nuevo2 = round(float(data.get("price_mayorista", 0) or 0), 2)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Precio inválido."}), 400
+    if nuevo1 < 0 or nuevo2 < 0:
+        return jsonify({"error": "El precio no puede ser negativo."}), 400
+    old1 = float(product.sale_price or 0)
+    old2 = float(product.price_mayorista or 0)
+    product.sale_price = nuevo1
+    product.price_mayorista = nuevo2
+    # Si crédito estaba igual al contado (o vacío), mantenerlo sincronizado
+    if float(product.price_credito or 0) <= 0 or abs(float(product.price_credito or 0) - old1) < 0.005:
+        product.price_credito = nuevo1
+    db.session.commit()
+    registrar(
+        "producto_precios",
+        detalle=(f"'{product.name}' Precio 1 ${old1:.2f}->${nuevo1:.2f} | "
+                 f"Precio 2 ${old2:.2f}->${nuevo2:.2f}"),
+        entidad="producto", entidad_id=product.product_id,
+    )
+    return jsonify({"ok": True, "sale_price": float(product.sale_price),
+                    "price_mayorista": float(product.price_mayorista),
+                    "price_credito": float(product.price_credito or 0)})
+
+
 @products_bp.route("/")
 @login_required
 @perm_required("can_view_inventario")
@@ -313,6 +403,7 @@ def products_list():
             (Product.name.ilike(f"%{search}%"))
             | (Product.sku.ilike(f"%{search}%"))
             | (Product.barcode.ilike(f"%{search}%"))
+            | (Product.brand.ilike(f"%{search}%"))
         )
     sin_precio_query = Product.query.filter(
         Product.active.is_(True),
@@ -364,6 +455,7 @@ def product_new():
 
         product = Product(
             name=name,
+            brand=request.form.get("brand", "").strip()[:100] or None,
             sku=sku,
             barcode=request.form.get("barcode", "").strip() or None,
             category_id=request.form.get("category_id") or None,
@@ -418,6 +510,7 @@ def product_edit(product_id):
             return render_template("product_form.html", product=product, categories=categories, suppliers=suppliers)
 
         product.name = request.form.get("name", "").strip()
+        product.brand = request.form.get("brand", "").strip()[:100] or None
         product.sku = sku
         product.barcode = request.form.get("barcode", "").strip() or None
         if not product.barcode:

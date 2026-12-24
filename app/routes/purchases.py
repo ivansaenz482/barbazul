@@ -174,6 +174,30 @@ def _buscar_o_crear_producto(item, supplier):
     return product, True
 
 
+def _precio_venta_compra(costo, profit_raw, sale_raw):
+    """Calcula el precio de venta (Precio 1) desde el costo y % de ganancia o precio escrito."""
+    venta = None
+    if str(sale_raw or "").strip():
+        venta = parsear_monto(sale_raw)
+    pct = None
+    try:
+        pct = float(str(profit_raw or "").replace(",", "."))
+    except (TypeError, ValueError):
+        pct = None
+    if (venta is None or venta <= 0) and pct is not None and pct > 0 and costo > 0:
+        venta = redondear(costo * (1 + pct / 100.0))
+    return float(venta) if venta is not None and venta > 0 else None
+
+
+def _aplicar_precio_venta_compra(product, venta):
+    if venta is None or venta <= 0:
+        return
+    old_sale = float(product.sale_price or 0)
+    product.sale_price = como_float(redondear(venta))
+    if float(product.price_credito or 0) <= 0 or abs(float(product.price_credito or 0) - old_sale) < 0.005:
+        product.price_credito = product.sale_price
+
+
 def _previsualizar_items(texto):
     """Parsea los items del texto y marca si cada producto ya existe (match)."""
     from app.invoice_parser import parsear_items
@@ -336,10 +360,12 @@ def purchase_new():
             nuevos_nombres = request.form.getlist("nuevo_nombre[]")
             quantities = request.form.getlist("quantity[]")
             costs = request.form.getlist("unit_cost[]")
+            profits = request.form.getlist("profit_pct[]")
+            sale_prices = request.form.getlist("sale_price[]")
 
             line_items = []
             nuevos_creados = 0
-            for pid, nuevo_nombre, qty, cost in zip(product_ids, nuevos_nombres, quantities, costs):
+            for idx, (pid, nuevo_nombre, qty, cost) in enumerate(zip(product_ids, nuevos_nombres, quantities, costs)):
                 if not pid or not qty or not cost:
                     continue
                 try:
@@ -367,6 +393,12 @@ def purchase_new():
 
                 if not product or quantity <= 0 or unit_cost < 0:
                     continue
+                venta = _precio_venta_compra(
+                    unit_cost,
+                    profits[idx] if idx < len(profits) else "",
+                    sale_prices[idx] if idx < len(sale_prices) else "",
+                )
+                _aplicar_precio_venta_compra(product, venta)
                 line_items.append((product, quantity, unit_cost))
 
             if not line_items:
@@ -514,8 +546,9 @@ def purchase_new():
             estado_txt = "Pendiente de pago" if invoice.status == "pendiente" else "Pagada"
             flash(f"Factura de compra #{invoice.invoice_id} registrada ({estado_txt}, {payment_type}, vencimiento {due_date.strftime('%d/%m/%Y') if due_date else '—'}). Stock actualizado (bodega {bodega_destino}). Ya puedes imprimir etiquetas con el botón «Etiquetas».", "success")
             registrar("compra_creada", detalle=f"Compra #{invoice.invoice_id} por ${float(invoice.total_amount or 0):.2f}", entidad="compra", entidad_id=invoice.invoice_id)
-            if nuevos_creados:
-                flash(f"{nuevos_creados} producto(s) nuevo(s) se crearon SIN precio de venta. Asígnalo ahora.", "warning")
+            pendientes_precio = _productos_precio_pendiente(invoice)
+            if pendientes_precio:
+                flash(f"{len(pendientes_precio)} producto(s) quedaron SIN precio de venta. Asígnalo ahora.", "warning")
                 return redirect(url_for("purchases.purchase_prices", invoice_id=invoice.invoice_id))
             return redirect(url_for("purchases.purchase_detail", invoice_id=invoice.invoice_id))
 
@@ -569,7 +602,9 @@ def purchase_new():
                 codigos = request.form.getlist("it_codigo[]")
                 cants = request.form.getlist("it_cant[]")
                 costos = request.form.getlist("it_costo[]")
-                for d, c, q, co in zip(descs, codigos, cants, costos):
+                profits_it = request.form.getlist("it_profit[]")
+                precios_it = request.form.getlist("it_precio[]")
+                for i, (d, c, q, co) in enumerate(zip(descs, codigos, cants, costos)):
                     d = (d or "").strip()
                     if not d:
                         continue
@@ -581,7 +616,9 @@ def purchase_new():
                     if q <= 0:
                         continue
                     items.append({"descripcion": d[:150], "codigo": (c or "").strip()[:50],
-                                  "cantidad": q, "costo": redondear(costo)})
+                                  "cantidad": q, "costo": redondear(costo),
+                                  "profit_pct": profits_it[i] if i < len(profits_it) else "",
+                                  "precio_venta": precios_it[i] if i < len(precios_it) else ""})
             else:
                 items = parsear_items(ocr_text)
 
@@ -631,6 +668,8 @@ def purchase_new():
                 sumar_stock(product, bodega_destino, it["cantidad"])
                 if costo > 0:
                     product.cost_price = como_float(costo)
+                venta_item = _precio_venta_compra(costo, it.get("profit_pct"), it.get("precio_venta"))
+                _aplicar_precio_venta_compra(product, venta_item)
                 db.session.add(InventoryMovement(
                     product_id=product.product_id, movement_type="entrada",
                     quantity=it["cantidad"], reference_type="compra",
@@ -644,8 +683,9 @@ def purchase_new():
             registrar("compra_importada",
                       detalle=f"Compra #{invoice.invoice_id}: {nuevos} nuevos, {sumados} sumados",
                       entidad="compra", entidad_id=invoice.invoice_id)
-            if nuevos:
-                flash(f"{len(set(nuevos_ids))} producto(s) nuevo(s) quedaron SIN precio de venta. "
+            pendientes_precio = _productos_precio_pendiente(invoice)
+            if pendientes_precio:
+                flash(f"{len(pendientes_precio)} producto(s) quedaron SIN precio de venta. "
                       "Asigna ahora el precio al que se venderán.", "warning")
                 return redirect(url_for("purchases.purchase_prices", invoice_id=invoice.invoice_id))
             return redirect(url_for("purchases.purchase_detail", invoice_id=invoice.invoice_id))
@@ -1156,8 +1196,11 @@ def _datos_desde_form():
     codigos = request.form.getlist("item_codigo[]")
     cantidades = request.form.getlist("item_cantidad[]")
     costos = request.form.getlist("item_costo[]")
+    descuentos = request.form.getlist("item_descuento[]")
+    profits = request.form.getlist("item_profit[]")
+    precios = request.form.getlist("item_precio[]")
 
-    for desc, codigo, cantidad, costo in zip(descripciones, codigos, cantidades, costos):
+    for i, (desc, codigo, cantidad, costo) in enumerate(zip(descripciones, codigos, cantidades, costos)):
         desc = (desc or "").strip()
         if not desc:
             continue
@@ -1166,12 +1209,22 @@ def _datos_desde_form():
         except (TypeError, ValueError):
             cant = 1
         valor = parsear_monto(costo) or 0
+        desc_pct = 0.0
+        if i < len(descuentos) and str(descuentos[i] or "").strip():
+            try:
+                desc_pct = float(str(descuentos[i]).replace(",", "."))
+            except ValueError:
+                desc_pct = 0.0
         items.append({
             "codigo": (codigo or "").strip()[:50],
             "descripcion": desc[:150],
             "cantidad": cant,
             "precio_unitario": como_float(valor),
             "total_linea": como_float(redondear(valor * cant)),
+            "descuento_pct": round(desc_pct, 2),
+            "descuento_monto": como_float(redondear(valor * cant * desc_pct / 100.0)),
+            "profit_pct": profits[i] if i < len(profits) else "",
+            "precio_venta": precios[i] if i < len(precios) else "",
         })
 
     subtotal = como_float(redondear(sum(i["total_linea"] for i in items)))
@@ -1209,47 +1262,43 @@ def purchase_photo():
     from app.utils import fecha_local
 
     if request.method == "GET":
-        return render_template("purchase_photo.html", ia_activa=ia_facturas.disponible())
+        return render_template("purchase_photo.html", ia_activa=ia_facturas.disponible(), lectura_local=True)
 
     archivo = request.files.get("foto")
     if not archivo or not archivo.filename:
         flash("Selecciona o toma una foto de la factura.", "danger")
-        return render_template("purchase_photo.html", ia_activa=ia_facturas.disponible())
+        return render_template("purchase_photo.html", ia_activa=ia_facturas.disponible(), lectura_local=True)
 
-    if not ia_facturas.disponible():
-        flash("Falta configurar AI_API_KEY para leer la factura con IA. "
-              "Mientras tanto usa la importación XML del SRI o el ingreso manual.", "warning")
-        return render_template("purchase_photo.html", ia_activa=False)
-
-    limite = int(current_app.config.get("AI_LIMITE_FOTOS", 30))
-    inicio = datetime.combine(fecha_local(), datetime.min.time())
-    usadas = (AuditLog.query
-              .filter(AuditLog.accion == "ia_foto", AuditLog.created_at >= inicio)
-              .count())
-    if usadas >= limite:
-        flash("Llegaste al límite de lecturas por foto de hoy. Intenta mañana.", "warning")
-        return render_template("purchase_photo.html", ia_activa=True)
+    if ia_facturas.disponible():
+        limite = int(current_app.config.get("AI_LIMITE_FOTOS", 30))
+        inicio = datetime.combine(fecha_local(), datetime.min.time())
+        usadas = (AuditLog.query
+                  .filter(AuditLog.accion == "ia_foto", AuditLog.created_at >= inicio)
+                  .count())
+        if usadas >= limite:
+            flash("Llegaste al límite de lecturas por foto de hoy. Intenta mañana.", "warning")
+            return render_template("purchase_photo.html", ia_activa=True, lectura_local=True)
 
     ruta, extension, error = _guardar_foto(archivo)
     if error:
         flash(error, "danger")
-        return render_template("purchase_photo.html", ia_activa=True)
+        return render_template("purchase_photo.html", ia_activa=ia_facturas.disponible(), lectura_local=True)
 
     try:
         datos = ia_facturas.extraer(ruta, extension)
     except ia_facturas.SinIA:
         _borrar_archivo(ruta)
         flash("Falta configurar AI_API_KEY.", "warning")
-        return render_template("purchase_photo.html", ia_activa=False)
+        return render_template("purchase_photo.html", ia_activa=False, lectura_local=True)
     except ia_facturas.LecturaFallida as fallo:
         _borrar_archivo(ruta)
         flash(str(fallo), "danger")
-        return render_template("purchase_photo.html", ia_activa=True)
+        return render_template("purchase_photo.html", ia_activa=ia_facturas.disponible(), lectura_local=True)
     except Exception as fallo:  # noqa: BLE001
         _borrar_archivo(ruta)
         current_app.logger.warning("Error leyendo factura por foto: %s", fallo)
         flash("No se pudo leer la factura. Revisa la conexión e inténtalo de nuevo.", "danger")
-        return render_template("purchase_photo.html", ia_activa=True)
+        return render_template("purchase_photo.html", ia_activa=ia_facturas.disponible(), lectura_local=True)
 
     # Si la IA avisa que los precios ya incluyen IVA, se convierten a costo sin IVA
     aviso_iva = False

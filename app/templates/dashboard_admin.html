@@ -2,6 +2,79 @@
 {% block title %}Panel Administrador{% endblock %}
 {% block content %}
 
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <strong><i class="bi bi-safe2 me-1 text-primary"></i>Cajas en movimiento (hoy {{ hoy }})</strong>
+        <div class="d-flex gap-2 align-items-center">
+            <span class="badge bg-success">{{ cajas_abiertas|length }} abierta(s)</span>
+            <a href="{{ url_for('cajas.cajas_list') }}" class="btn btn-sm btn-outline-primary">Ver todas las cajas</a>
+        </div>
+    </div>
+    <div class="card-body">
+        {% if cajas_abiertas %}
+        <div class="table-responsive mb-3">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                    <tr><th>Punto / usuario</th><th>Punto de caja</th><th class="text-end">Apertura</th><th class="text-end">Cobros</th><th class="text-end">Gastos</th><th class="text-end">Esperado</th></tr>
+                </thead>
+                <tbody>
+                    {% for c in cajas_abiertas %}
+                    <tr>
+                        <td><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:{{ c.color or '#0e7490' }};"></span><strong>{{ c.user.full_name }}</strong></td>
+                        <td>{{ c.punto }}</td>
+                        <td class="text-end">${{ "%.2f"|format(c.apertura) }}</td>
+                        <td class="text-end text-success">+${{ "%.2f"|format(c.cobros) }}</td>
+                        <td class="text-end text-danger">-${{ "%.2f"|format(c.gastos) }}</td>
+                        <td class="text-end fw-bold">${{ "%.2f"|format(c.esperado) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-light border small mb-3">No hay cajas abiertas en movimiento en este momento.</div>
+        {% endif %}
+
+        <h6 class="fw-bold mb-2"><i class="bi bi-shop me-1"></i>Apertura de caja por punto de venta activo</h6>
+        <div class="row g-2">
+            {% for p in puntos %}
+            <div class="col-md-6 col-xl-4">
+                <div class="border rounded p-2 h-100 d-flex flex-column gap-2">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <div>
+                            <strong class="small">{{ p.user.full_name }}</strong>
+                            <div class="text-muted small">Punto: {{ p.punto }}</div>
+                        </div>
+                        {% if p.abierta %}<span class="badge bg-success">Abierta</span>
+                        {% elif p.cerrada %}<span class="badge bg-secondary">Cerrada</span>
+                        {% else %}<span class="badge bg-warning text-dark">Sin abrir</span>{% endif %}
+                    </div>
+                    {% if p.cerrada %}
+                    <a href="{{ url_for('cajas.cajas_list') }}" class="btn btn-sm btn-outline-secondary mt-auto">Ver caja / acta</a>
+                    {% else %}
+                    <form method="POST" action="{{ url_for('cajas.caja_abrir') }}" class="d-flex gap-1 mt-auto">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="user_id" value="{{ p.user.user_id }}">
+                        <input type="hidden" name="fecha" value="{{ hoy }}">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text">$</span>
+                            <input type="number" step="0.01" min="0" name="monto_apertura" class="form-control"
+                                   value="{{ '%.2f'|format(p.apertura) }}" aria-label="Fondo de apertura">
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-success text-nowrap">
+                            {{ 'Actualizar' if p.abierta else 'Abrir caja' }}
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+            {% else %}
+            <div class="col-12 text-muted small">No hay usuarios activos para apertura de caja.</div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
 <h2>Panel de Administrador</h2>
 <p class="text-muted">Bienvenido, {{ user.full_name }}. Aquí tienes control total del sistema.</p>
 

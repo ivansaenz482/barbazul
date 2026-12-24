@@ -85,6 +85,8 @@
     }
     .card-type button.activo { border-color: #2563eb; background: rgba(37,99,235,.12); color: #1d4ed8; box-shadow: 0 0 0 2px rgba(37,99,235,.12); }
     .card-type button.error { border-color: #dc2626; background: rgba(220,38,38,.08); color: #b91c1c; }
+    .transfer-bank { grid-template-columns: repeat(3, 1fr); }
+    .transfer-bank button { font-size: .72rem; padding-left: .15rem; padding-right: .15rem; }
     .quick-cash { display: flex; gap: .3rem; flex-wrap: wrap; margin-top: .4rem; }
     .quick-cash button { border: 1px solid #d8e3e9; background: #fff; border-radius: 8px; font-size: .75rem; padding: .25rem .55rem; color: #37505f; }
     .cliente-box { border: 1px solid #dbe6ec; border-radius: 10px; padding: .5rem .6rem; background: #f9fcfd; }
@@ -162,7 +164,7 @@
     .sug-item .sug-nombre { font-weight: 700; font-size: .88rem; color: #16303f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sug-item .sug-meta { font-size: .7rem; color: #7a8e9d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sug-item .sug-precio { font-weight: 800; font-size: .92rem; color: #0e7490; white-space: nowrap; }
-    .sug-item .sug-stock { font-size: .68rem; min-width: 64px; text-align: right; white-space: nowrap; }
+    .sug-item .sug-stock { font-size: .66rem; min-width: 78px; text-align: right; white-space: nowrap; line-height: 1.15; }
     .sug-vacio { padding: .85rem .7rem; text-align: center; color: #7b8b98; font-size: .84rem; }
     .pos-atajos {
         display: flex; flex-wrap: wrap; gap: .25rem .7rem;
@@ -332,12 +334,6 @@
         <p class="text-muted mb-0">Escanea, busca por nombre y cobra en segundos.</p>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
-        {% if current_user.is_admin() %}
-        <a href="{{ url_for('supplier_orders.pedidos_sugeridos') }}" class="btn btn-sm btn-outline-primary" title="Productos en o bajo stock mínimo agrupados por proveedor">
-            <i class="bi bi-clipboard-plus me-1"></i>Pedido sugerido por proveedor
-            {% if sugeridos_count %}<span class="badge bg-danger ms-1">{{ sugeridos_count }}</span>{% endif %}
-        </a>
-        {% endif %}
         {% if current_user.ve_todas_bodegas() %}
         <select onchange="location.search='?bodega='+this.value" class="form-select form-select-sm pos-select-bodega">
             {% for clave, etq in ubicaciones %}
@@ -347,56 +343,10 @@
         {% else %}
         <span class="badge bg-secondary">{{ current_user.bodega_label() }}</span>
         {% endif %}
-        <span class="badge bg-dark fs-6">Ventas de hoy: ${{ "%.2f"|format(total_hoy) }}</span>
-    </div>
-</div>
-
-<!-- Panel Caja Total -->
-<div class="caja-total-panel" id="caja-total-panel">
-    <div class="caja-total-card total">
-        <div class="lbl">Caja total (hoy)</div>
-        <div class="val">${{ "%.2f"|format(resumen_caja.total) }}</div>
-        <div class="sub">{{ resumen_caja.num_ventas }} venta(s)</div>
-    </div>
-    <div class="caja-total-card">
-        <div class="lbl">Efectivo</div>
-        <div class="val">${{ "%.2f"|format(resumen_caja.efectivo) }}</div>
-    </div>
-    <div class="caja-total-card">
-        <div class="lbl">Tarjeta</div>
-        <div class="val">${{ "%.2f"|format(resumen_caja.tarjeta) }}</div>
-        <div class="sub">Débito: ${{ "%.2f"|format(resumen_caja.tarjeta_debito) }}</div>
-        <div class="sub">Crédito: ${{ "%.2f"|format(resumen_caja.tarjeta_credito) }}</div>
-        {% if resumen_caja.tarjeta_sin_tipo > 0 %}
-        <div class="sub">Sin tipo: ${{ "%.2f"|format(resumen_caja.tarjeta_sin_tipo) }}</div>
-        {% endif %}
-    </div>
-    <div class="caja-total-card">
-        <div class="lbl">Transferencia</div>
-        <div class="val">${{ "%.2f"|format(resumen_caja.transferencia) }}</div>
-    </div>
-    <div class="caja-total-card">
-        <div class="lbl">Crédito / por cobrar</div>
-        <div class="val">${{ "%.2f"|format(resumen_caja.credito) }}</div>
-    </div>
-    <div class="caja-total-card">
-        <div class="lbl">Ventas / ticket</div>
-        <div class="val">{{ resumen_caja.num_ventas }}</div>
-        <div class="sub">Prom. ${{ "%.2f"|format(resumen_caja.ticket) }}</div>
-    </div>
-    <div class="caja-total-card">
-        <div class="lbl">Comisión de hoy</div>
-        <div class="val">${{ "%.2f"|format(total_comision) }}</div>
-        <div class="sub">Mecánicos: ${{ "%.2f"|format(total_mec_aporte) }}</div>
-    </div>
-    <div class="caja-total-actions">
-        <button class="btn btn-outline-dark" type="button" data-bs-toggle="modal" data-bs-target="#modal-ventas-hoy">
-            <i class="bi bi-clock-history me-1"></i>Ventas de hoy ({{ ventas_hoy|length }})
-        </button>
-        <button class="btn btn-outline-success" type="button" data-bs-toggle="modal" data-bs-target="#modal-comisiones">
+        <button class="btn btn-sm btn-outline-success" type="button" data-bs-toggle="modal" data-bs-target="#modal-comisiones" title="Vendedor y comisiones de hoy">
             <i class="bi bi-cash-coin me-1"></i>Vendedor / comisiones
         </button>
-        <button class="btn btn-outline-warning" type="button" data-bs-toggle="modal" data-bs-target="#modal-mecanicos">
+        <button class="btn btn-sm btn-outline-warning" type="button" data-bs-toggle="modal" data-bs-target="#modal-mecanicos" title="Mecánicos y pagos">
             <i class="bi bi-wrench-adjustable me-1"></i>Mecánicos / pagos
         </button>
     </div>
@@ -409,6 +359,14 @@
                     <input type="text" id="busqueda-input" class="form-control"
                            placeholder="Escanea el código o escribe nombre, SKU o código..."
                            autocomplete="off" autocapitalize="off" spellcheck="false" autofocus>
+                    <button type="button" class="btn-limpiar-busqueda" id="btn-pegar-busqueda"
+                            title="Pegar código o nombre desde el portapapeles (Ctrl+V)" aria-label="Pegar búsqueda">
+                        <i class="bi bi-clipboard"></i>
+                    </button>
+                    <button type="button" class="btn-limpiar-busqueda" id="btn-copiar-busqueda"
+                            title="Copiar búsqueda" aria-label="Copiar búsqueda">
+                        <i class="bi bi-clipboard-check"></i>
+                    </button>
                     <button type="button" class="btn-limpiar-busqueda d-none" id="buscar-limpiar"
                             title="Limpiar búsqueda (Esc)" aria-label="Limpiar búsqueda">
                         <i class="bi bi-x-lg"></i>
@@ -435,9 +393,9 @@
                 <div class="ms-auto d-flex align-items-center gap-1">
                     <span class="small text-muted">Lista:</span>
                     <select id="lista-precios" class="form-select form-select-sm pos-select-lista">
-                        <option value="contado">Contado</option>
+                        <option value="contado">Precio 1 (Contado)</option>
                         <option value="credito">Crédito</option>
-                        <option value="mayorista">Mayorista</option>
+                        <option value="mayorista">Precio 2 (Mayorista)</option>
                     </select>
                 </div>
             </div>
@@ -597,6 +555,15 @@
                             <button type="button" data-card="credito"><i class="bi bi-credit-card"></i> Crédito</button>
                         </div>
                     </div>
+                    <input type="hidden" name="transfer_bank" id="transfer-bank" value="">
+                    <div id="transfer-bank-field" class="d-none">
+                        <label class="form-label small mb-1 mt-2">Banco de la transferencia</label>
+                        <div class="card-type transfer-bank" id="transfer-bank-buttons">
+                            <button type="button" data-bank="guayaquil">Guayaquil</button>
+                            <button type="button" data-bank="pichincha">Pichincha</button>
+                            <button type="button" data-bank="deuna">DeUna</button>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="form-check form-switch mt-2">
@@ -659,71 +626,6 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" id="btn-no-imprimir">No imprimir</button>
                 <button type="button" class="btn btn-dark" id="btn-imprimir"><i class="bi bi-printer me-1"></i>Imprimir recibo</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Modal: Ventas registradas hoy -->
-<div class="modal fade" id="modal-ventas-hoy" tabindex="-1">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-clock-history me-2 text-primary"></i>Ventas registradas hoy ({{ ventas_hoy|length }})</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-dark">
-                            <tr>
-                                <th>#</th>
-                                <th>Hora</th>
-                                <th>Cliente</th>
-                                <th>Vendedor</th>
-                                <th>Mecánico</th>
-                                <th>Documento</th>
-                                <th class="text-end">Total</th>
-                                <th>Estado</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for s in ventas_hoy %}
-                            <tr>
-                                <td>#{{ s.sale_id }}</td>
-                                <td>{{ s.sale_date.strftime("%H:%M") }}</td>
-                                <td>{{ s.customer.full_name }}</td>
-                                <td>{{ s.vendedor.name if s.vendedor else "—" }}</td>
-                                <td>
-                                    {% if s.mecanico %}
-                                        {{ s.mecanico.name }}
-                                        {% if (s.mecanico_pago or 0) > 0 %}<div class="small text-muted">Aporte: ${{ "%.2f"|format(s.mecanico_pago) }}</div>{% endif %}
-                                    {% else %}—{% endif %}
-                                </td>
-                                <td>
-                                    {{ s.document_type_label() }}
-                                    {% if s.sri_emisor %}<div class="small text-muted">{{ s.sri_emisor.alias or s.sri_emisor.razon_social }} · RUC {{ s.sri_emisor.ruc }}</div>{% endif %}
-                                </td>
-                                <td class="text-end fw-bold">${{ "%.2f"|format(s.total_amount) }}</td>
-                                <td>
-                                    {% if s.status == 'pagado' %}<span class="badge bg-success">Cancelada</span>
-                                    {% elif s.status == 'vencido' %}<span class="badge bg-danger">Vencida</span>
-                                    {% else %}<span class="badge bg-warning text-dark">Pendiente</span>{% endif %}
-                                </td>
-                                <td class="text-end">
-                                    <div class="d-flex gap-1 justify-content-end">
-                                        <a href="{{ url_for('caja.caja_recibo', sale_id=s.sale_id) }}" target="_blank" class="btn btn-sm btn-outline-dark" title="Imprimir recibo"><i class="bi bi-printer"></i></a>
-                                        <a href="{{ url_for('sales.sale_detail', sale_id=s.sale_id) }}" class="btn btn-sm btn-outline-primary">Ver</a>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% else %}
-                            <tr><td colspan="9" class="text-center text-muted py-4">Aún no hay ventas registradas hoy.</td></tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
             </div>
         </div>
     </div>
@@ -1099,13 +1001,19 @@ function pintarSugerenciasDesde(items, texto) {
     } else {
         panel.innerHTML = SUGERENCIAS.map(function (p, i) {
             const agotado = Number(p.current_stock) <= 0;
+            const stockLocal = Number(p.stock_local || 0);
+            const stockMatriz = Number(p.stock_matriz || 0);
             const meta = [p.sku, p.barcode, p.category].filter(Boolean).map(esc).join(' · ') || 'Sin código';
             return `<button type="button" class="sug-item ${i === SUG_INDEX ? 'activa' : ''}" data-idx="${i}" role="option" aria-selected="${i === SUG_INDEX}">
                 <span class="sug-info">
                     <span class="sug-nombre">${esc(p.name)}</span>
                     <span class="sug-meta">${meta}</span>
                 </span>
-                <span class="sug-stock ${agotado ? 'text-danger fw-bold' : 'text-success'}">${agotado ? 'Agotado' : 'Stock ' + p.current_stock}</span>
+                <span class="sug-stock ${agotado ? 'text-danger fw-bold' : 'text-success'}">
+                    ${agotado ? 'Agotado<br>' : ''}
+                    <span class="d-block">Local: ${stockLocal}</span>
+                    <span class="d-block">Matriz: ${stockMatriz}</span>
+                </span>
                 <span class="sug-precio">${money(precioLista(p))}</span>
             </button>`;
         }).join('');
@@ -1294,6 +1202,7 @@ function pintarCarrito() {
                 <div class="info">
                     <div class="n">${esc(c.name)}</div>
                     <div class="c">${money(c.price)} c/u ${c.barcode ? '· ' + esc(c.barcode) : ''}</div>
+                    <div class="c">Stock Local: ${Number(c.stock_local || 0)} · Matriz: ${Number(c.stock_matriz || 0)}</div>
                 </div>
                 <div class="qty-box">
                     <button type="button" onclick="cambiarCantidad(${i}, -1)" aria-label="Quitar uno">−</button>
@@ -1430,10 +1339,19 @@ function limpiarTipoTarjeta() {
     document.querySelectorAll('#card-type-buttons button').forEach(x => x.classList.remove('activo', 'error'));
 }
 
+function limpiarBancoTransferencia() {
+    $('transfer-bank').value = '';
+    document.querySelectorAll('#transfer-bank-buttons button').forEach(x => x.classList.remove('activo', 'error'));
+}
+
 function actualizarTipoTarjeta() {
-    const esTarjeta = $('payment-method').value === 'tarjeta';
+    const metodo = $('payment-method').value;
+    const esTarjeta = metodo === 'tarjeta';
     $('card-type-field').classList.toggle('d-none', !esTarjeta);
     if (!esTarjeta) limpiarTipoTarjeta();
+    const esTransferencia = metodo === 'transferencia';
+    $('transfer-bank-field').classList.toggle('d-none', !esTransferencia);
+    if (!esTransferencia) limpiarBancoTransferencia();
 }
 
 document.querySelectorAll('#metodos button').forEach(function (b) {
@@ -1455,6 +1373,15 @@ document.querySelectorAll('#card-type-buttons button').forEach(function (b) {
         document.querySelectorAll('#card-type-buttons button').forEach(x => x.classList.remove('activo', 'error'));
         b.classList.add('activo');
         $('card-type').value = b.dataset.card;
+        actualizarPago();
+    });
+});
+
+document.querySelectorAll('#transfer-bank-buttons button').forEach(function (b) {
+    b.addEventListener('click', function () {
+        document.querySelectorAll('#transfer-bank-buttons button').forEach(x => x.classList.remove('activo', 'error'));
+        b.classList.add('activo');
+        $('transfer-bank').value = b.dataset.bank;
         actualizarPago();
     });
 });
@@ -1668,6 +1595,49 @@ if (btnLimpiar) btnLimpiar.addEventListener('click', function (e) {
     limpiarBusqueda();
 });
 
+$('btn-copiar-busqueda').addEventListener('click', async function () {
+    const valor = (input.value || '').trim();
+    if (!valor) { avisar('No hay texto para copiar.', true); return; }
+    try {
+        await navigator.clipboard.writeText(valor);
+        avisar('Texto copiado.');
+    } catch (e) { avisar('No se pudo copiar al portapapeles.', true); }
+});
+
+$('btn-pegar-busqueda').addEventListener('click', async function () {
+    let texto = '';
+    try {
+        texto = (await navigator.clipboard.readText() || '').trim();
+    } catch (e) {
+        avisar('Permite el acceso al portapapeles o usa Ctrl+V en el buscador.', true);
+        enfocarBuscador();
+        return;
+    }
+    if (!texto) { avisar('El portapapeles está vacío.', true); return; }
+    const partes = texto.split(/[\r\n,;\t]+/).map(x => x.trim()).filter(Boolean);
+    if (partes.length <= 1) {
+        input.value = texto;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        enfocarBuscador();
+        return;
+    }
+    // Varios códigos pegados: buscar cada uno y agregar los encontrados
+    let agregados = 0, noEncontrados = 0;
+    for (const codigo of partes.slice(0, 60)) {
+        try {
+            const res = await fetch(API_PRODUCTO + '?q=' + encodeURIComponent(codigo), { headers: { 'Accept': 'application/json' } });
+            if (!res.ok) { noEncontrados++; continue; }
+            const p = prepararProducto(await res.json());
+            if (p && p.product_id && agregar(p)) agregados++;
+            else noEncontrados++;
+        } catch (e) { noEncontrados++; }
+    }
+    input.value = '';
+    ocultarSugerencias();
+    avisar(`${agregados} producto(s) agregado(s)${noEncontrados ? ' · ' + noEncontrados + ' no encontrado(s)' : ''}`, agregados === 0);
+    enfocarBuscador();
+});
+
 document.addEventListener('click', function (e) {
     if (!e.target.closest || !e.target.closest('.pos-search-wrap')) {
         const panel = $('pos-sugerencias');
@@ -1735,6 +1705,15 @@ $('form-caja').addEventListener('submit', function (e) {
         document.querySelectorAll('#card-type-buttons button').forEach(x => x.classList.add('error'));
         $('card-type-field').scrollIntoView({ behavior: 'smooth', block: 'center' });
         avisar('Elige si la tarjeta es de débito o de crédito antes de cobrar.', true);
+        return;
+    }
+    if ($('payment-type').value === 'efectivo' && $('marcar-pagada').checked &&
+        $('payment-method').value === 'transferencia' && !$('transfer-bank').value) {
+        e.preventDefault();
+        $('transfer-bank-field').classList.remove('d-none');
+        document.querySelectorAll('#transfer-bank-buttons button').forEach(x => x.classList.add('error'));
+        $('transfer-bank-field').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        avisar('Elige el banco de la transferencia (Guayaquil, Pichincha o DeUna).', true);
         return;
     }
     $('cart-fields').innerHTML = CART.map(c =>

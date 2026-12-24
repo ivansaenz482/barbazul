@@ -16,11 +16,11 @@
 </div>
 
 {% if not ia_activa %}
-<div class="alert alert-warning">
-    <i class="bi bi-exclamation-triangle me-1"></i>
-    Falta configurar la IA de lectura. Agrega <code>AI_API_KEY</code> en las variables de entorno
-    (Railway o tu <code>.env</code>) y reinicia el servicio.
-    Mientras tanto, usa la <strong>importación XML del SRI</strong> (más exacta) o el ingreso manual.
+<div class="alert alert-info">
+    <i class="bi bi-info-circle me-1"></i>
+    <strong>Modo local:</strong> los PDF de facturas con texto se leen automáticamente sin IA.
+    Para fotos o PDF escaneados se usa OCR (Tesseract) si está instalado; si agregas <code>AI_API_KEY</code>
+    en las variables de entorno se activa la lectura con IA de visión.
 </div>
 {% endif %}
 
@@ -43,8 +43,8 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <button type="submit" class="btn btn-primary w-100" {% if not ia_activa %}disabled{% endif %}>
-                        <i class="bi bi-stars me-1"></i>Leer factura con IA
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-stars me-1"></i>Leer factura (PDF / foto)
                     </button>
                 </form>
             </div>

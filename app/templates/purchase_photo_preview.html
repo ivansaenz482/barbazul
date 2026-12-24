@@ -65,12 +65,15 @@
                 <table class="table align-middle mb-0" id="tabla-items">
                     <thead class="table-dark">
                         <tr>
-                            <th style="width: 12%;">Código</th>
+                            <th style="width: 10%;">Código</th>
                             <th>Descripción</th>
-                            <th style="width: 9%;">Cant.</th>
-                            <th style="width: 13%;">Costo unit.</th>
-                            <th style="width: 12%;" class="text-end">Subtotal</th>
-                            <th style="width: 40px;"></th>
+                            <th style="width: 7%;">Cant.</th>
+                            <th style="width: 11%;">Costo unit.</th>
+                            <th style="width: 8%;">Desc. %</th>
+                            <th style="width: 9%;">Ganancia %</th>
+                            <th style="width: 10%;">Precio venta</th>
+                            <th style="width: 10%;" class="text-end">Subtotal</th>
+                            <th style="width: 36px;"></th>
                         </tr>
                     </thead>
                     <tbody id="items-body">
@@ -79,7 +82,10 @@
                             <td><input type="text" name="item_codigo[]" class="form-control form-control-sm" value="{{ item.codigo }}"></td>
                             <td><input type="text" name="item_desc[]" class="form-control form-control-sm" value="{{ item.descripcion }}"></td>
                             <td><input type="number" name="item_cantidad[]" class="form-control form-control-sm text-center item-cant" min="1" value="{{ item.cantidad }}"></td>
-                            <td><input type="number" step="0.01" name="item_costo[]" class="form-control form-control-sm text-end item-costo" min="0" value="{{ '%.2f'|format(item.precio_unitario) }}"></td>
+                            <td><input type="number" step="0.0001" name="item_costo[]" class="form-control form-control-sm text-end item-costo" min="0" value="{{ '%.4f'|format(item.precio_unitario) }}"></td>
+                            <td><input type="number" step="0.01" min="0" max="100" name="item_descuento[]" class="form-control form-control-sm text-end" value="{{ '%.2f'|format(item.descuento_pct or 0) }}"></td>
+                            <td><input type="number" step="0.1" min="0" name="item_profit[]" class="form-control form-control-sm text-end item-profit" value="30"></td>
+                            <td><input type="number" step="0.01" min="0" name="item_precio[]" class="form-control form-control-sm text-end item-precio" value=""></td>
                             <td class="text-end item-sub">$0.00</td>
                             <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="quitarFila(this)">✕</button></td>
                         </tr>
@@ -151,14 +157,33 @@ let totalManual = {{ 'true' if (datos.total - (datos.subtotal + datos.iva))|abs 
 
 function dinero(n) { return '$' + (Math.round(n * 100) / 100).toFixed(2); }
 
+function recalcularFila(fila, origen) {
+    if (!fila) return 0;
+    const cantEl = fila.querySelector('.item-cant');
+    const costoEl = fila.querySelector('.item-costo');
+    const pctEl = fila.querySelector('.item-profit');
+    const ventaEl = fila.querySelector('.item-precio');
+    const cant = parseInt(cantEl ? cantEl.value : '0', 10) || 0;
+    const costo = parseFloat(costoEl ? costoEl.value : '0') || 0;
+    if (pctEl && ventaEl) {
+        if (origen === 'venta') {
+            const venta = parseFloat(ventaEl.value) || 0;
+            if (costo > 0 && venta > 0) pctEl.value = (((venta / costo) - 1) * 100).toFixed(1);
+        } else {
+            const pct = parseFloat(pctEl.value) || 0;
+            if (costo > 0) ventaEl.value = (Math.round(costo * (1 + pct / 100) * 100) / 100).toFixed(2);
+        }
+    }
+    const linea = cant * costo;
+    const sub = fila.querySelector('.item-sub');
+    if (sub) sub.textContent = dinero(linea);
+    return linea;
+}
+
 function recalcular() {
     let subtotal = 0;
     cuerpo.querySelectorAll('tr').forEach(fila => {
-        const cant = parseInt(fila.querySelector('.item-cant').value) || 0;
-        const costo = Math.round((parseFloat(fila.querySelector('.item-costo').value) || 0) * 100);
-        const linea = cant * costo;
-        subtotal += linea;
-        fila.querySelector('.item-sub').textContent = dinero(linea / 100);
+        subtotal += recalcularFila(fila, null);
     });
     subtotal = subtotal / 100;
     const pct = parseFloat(document.getElementById('iva-pct').value) || 0;
@@ -181,7 +206,13 @@ function recalcular() {
 }
 
 cuerpo.addEventListener('input', function (e) {
-    if (e.target.classList.contains('item-cant') || e.target.classList.contains('item-costo')) recalcular();
+    const fila = e.target.closest('tr');
+    if (e.target.classList.contains('item-precio')) {
+        recalcularFila(fila, 'venta');
+    } else if (e.target.classList.contains('item-cant') || e.target.classList.contains('item-costo') || e.target.classList.contains('item-profit')) {
+        recalcularFila(fila, 'pct');
+        recalcular();
+    }
 });
 document.getElementById('iva-pct').addEventListener('input', function () { totalManual = false; recalcular(); });
 document.getElementById('total-input').addEventListener('input', function () { totalManual = true; recalcular(); });

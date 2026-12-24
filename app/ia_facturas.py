@@ -26,8 +26,10 @@ class LecturaFallida(Exception):
     """La IA no pudo leer la factura."""
 
 
-PROMPT = """Eres un experto en facturas de Ecuador. Analiza la imagen de la factura
-y devuelve SOLO un objeto JSON con esta forma exacta:
+PROMPT = """Eres un experto en facturas de Ecuador (incluidas las emitidas por
+SISCOM / E&S MOTOR PART'S con RUC 1803620234001 o 0919263608001 y las de
+distintos proveedores locales). Analiza la imagen o PDF de la factura y
+devuelve SOLO un objeto JSON con esta forma exacta:
 
 {
   "supplier_ruc": "13 dígitos o vacío",
@@ -35,13 +37,15 @@ y devuelve SOLO un objeto JSON con esta forma exacta:
   "invoice_number": "estab-pto-secuencial o el número visible",
   "date": "AAAA-MM-DD",
   "subtotal": 0.00,
+  "discount": 0.00,
   "tax_rate": 15,
   "tax": 0.00,
   "total": 0.00,
   "prices_include_tax": false,
   "items": [
     {"code": "código si aparece", "description": "descripción",
-     "quantity": 1, "unit_price": 0.00, "line_total": 0.00}
+     "quantity": 1, "unit_price": 0.00, "discount_percent": 0.00,
+     "discount": 0.00, "line_total": 0.00}
   ],
   "confidence": "alta|media|baja",
   "notes": "aclaraciones breves"
@@ -49,6 +53,13 @@ y devuelve SOLO un objeto JSON con esta forma exacta:
 
 Reglas:
 - Montos como números, sin símbolos ni separadores de miles. Usa punto decimal.
+- Cada proveedor tiene su propio formato: revisa columnas de cantidad,
+  descripción, precio unitario, descuento (por línea o global), subtotal, IVA
+  (15 % u otro) y total. A veces hay recargos o descuentos globales antes del IVA.
+- Si un producto tiene descuento, "unit_price" es el precio de lista y
+  "line_total" es el valor final de la línea después del descuento; si solo hay
+  porcentaje de descuento, ponlo en "discount_percent". No mezcles el descuento
+  global con el subtotal: el total del JSON debe ser el TOTAL impreso.
 - Si un dato no se ve con claridad, usa null o cadena vacía y baja la confianza.
 - No inventes productos ni líneas.
 - "unit_price" es el precio unitario SIN IVA si la factura lo muestra así.
@@ -161,21 +172,69 @@ def _fecha(valor):
     return fecha_local()
 
 
-def extraer(ruta, extension):
-    """Lee la factura y devuelve los datos normalizados."""
-    if not disponible():
-        raise SinIA("Falta configurar AI_API_KEY para leer facturas por foto.")
+def extraer_local(ruta, extension):
+    """Lee un PDF con texto (o imagen con Tesseract) sin usar IA externa."""
+    from app.ocr_utils import configure_tesseract, extract_text, OCRNotAvailableError
+    from app.invoice_parser import parsear_factura
 
-    b64, mime = _imagen_desde_archivo(ruta, extension)
-    mensajes = [
-        {"role": "system", "content": PROMPT},
-        {"role": "user", "content": [
-            {"type": "text", "text": "Lee esta factura y devuelve el JSON."},
-            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
-        ]},
-    ]
-    crudo = _json_de(_pedir_json(mensajes))
-    return normalizar(crudo)
+    try:
+        configure_tesseract(current_app.config.get("TESSERACT_CMD"))
+        texto = extract_text(ruta, (extension or "").lower().lstrip("."))
+    except OCRNotAvailableError as error:
+        raise LecturaFallida(str(error)) from error
+    except Exception as error:  # noqa: BLE001
+        raise LecturaFallida(f"No se pudo leer el archivo: {error}") from error
+
+    datos = parsear_factura(texto or "")
+    if not datos.get("items"):
+        raise LecturaFallida(
+            "No se detectaron productos. Si es un PDF escaneado o una foto, "
+            "instala el OCR o configúralo; también puedes usar el ingreso manual."
+        )
+    items = []
+    for it in datos["items"]:
+        items.append({
+            "codigo": it.get("codigo", ""), "descripcion": it.get("descripcion", ""),
+            "cantidad": it.get("cantidad", 1),
+            "precio_unitario": round(float(it.get("costo") or it.get("precio_unitario") or 0), 4),
+            "precio_lista": it.get("precio_lista"),
+            "descuento_pct": it.get("descuento_pct", 0),
+            "descuento_monto": it.get("descuento_monto", 0),
+            "total_linea": it.get("total_linea", 0),
+        })
+    return {
+        "ruc": datos.get("ruc") or "", "proveedor": datos.get("proveedor") or "",
+        "numero": datos.get("numero") or "",
+        "fecha": _fecha(datos.get("fecha")).isoformat(),
+        "subtotal": round(float(datos.get("subtotal") or 0), 2),
+        "descuento": round(float(datos.get("descuento") or 0), 2),
+        "iva_pct": round(float(datos.get("iva_pct") or 0), 2),
+        "iva": round(float(datos.get("iva") or 0), 2),
+        "total": round(float(datos.get("total") or 0), 2),
+        "precios_incluyen_iva": False,
+        "items": items,
+        "confianza": "media",
+        "notas": "Leído localmente desde el PDF/OCR. Revisa montos y descuentos antes de guardar.",
+    }
+
+
+def extraer(ruta, extension):
+    """Lee la factura (IA si está configurada; si no, lector local de PDF/OCR)."""
+    if disponible():
+        try:
+            b64, mime = _imagen_desde_archivo(ruta, extension)
+            mensajes = [
+                {"role": "system", "content": PROMPT},
+                {"role": "user", "content": [
+                    {"type": "text", "text": "Lee esta factura y devuelve el JSON."},
+                    {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
+                ]},
+            ]
+            crudo = _json_de(_pedir_json(mensajes))
+            return normalizar(crudo)
+        except Exception as error:  # noqa: BLE001
+            current_app.logger.warning("Lectura IA falló, se intenta lector local: %s", error)
+    return extraer_local(ruta, extension)
 
 
 def normalizar(crudo):
@@ -194,15 +253,27 @@ def normalizar(crudo):
         cantidad = max(1, int(round(cantidad)))
         unitario = _numero(item.get("unit_price"))
         total_linea = _numero(item.get("line_total"))
+        desc_pct = _numero(item.get("discount_percent") or item.get("discount_pct"))
+        desc_monto = _numero(item.get("discount"))
         if not unitario and total_linea and cantidad:
             unitario = total_linea / cantidad
+        if unitario and desc_pct and not total_linea and not desc_monto:
+            total_linea = round(unitario * cantidad * (1 - desc_pct / 100.0), 2)
         if not total_linea and unitario:
-            total_linea = unitario * cantidad
+            total_linea = round(unitario * cantidad, 2)
+        if not desc_monto and unitario and total_linea and unitario * cantidad > total_linea:
+            desc_monto = round(unitario * cantidad - total_linea, 2)
+        if not desc_pct and unitario and desc_monto and unitario * cantidad > 0:
+            desc_pct = round(desc_monto / (unitario * cantidad) * 100.0, 2)
+        neto_unit = (total_linea / cantidad) if (total_linea and cantidad) else unitario
         items.append({
             "codigo": str(item.get("code") or "").strip()[:50],
             "descripcion": descripcion,
             "cantidad": cantidad,
-            "precio_unitario": round(unitario, 2),
+            "precio_unitario": round(neto_unit, 4),
+            "precio_lista": round(unitario, 4),
+            "descuento_pct": round(desc_pct, 2),
+            "descuento_monto": round(desc_monto, 2),
             "total_linea": round(total_linea, 2),
         })
 
@@ -281,7 +352,7 @@ def crear_compra(datos, bodega, usuario_id):
         supplier_id=proveedor.supplier_id,
         invoice_number=numero,
         invoice_date=fecha,
-        source_type="imagen",
+        source_type=("pdf" if str(datos.get("archivo") or "").lower().endswith(".pdf") else "imagen"),
         file_path=datos.get("archivo"),
         registered_by=usuario_id,
         payment_type="efectivo",
@@ -311,6 +382,19 @@ def crear_compra(datos, bodega, usuario_id):
         sumar_stock(producto, bodega, cantidad)
         if costo > 0:
             producto.cost_price = como_float(costo)
+        # Precio de venta / % de ganancia indicado en la revisión
+        venta = parsear_monto(linea.get("precio_venta")) if str(linea.get("precio_venta") or "").strip() else None
+        try:
+            pct = float(str(linea.get("profit_pct") or "").replace(",", "."))
+        except (TypeError, ValueError):
+            pct = None
+        if (venta is None or venta <= 0) and pct is not None and pct > 0 and costo > 0:
+            venta = como_float(redondear(costo * (1 + pct / 100.0)))
+        if venta is not None and venta > 0:
+            old_sale = float(producto.sale_price or 0)
+            producto.sale_price = como_float(redondear(venta))
+            if float(producto.price_credito or 0) <= 0 or abs(float(producto.price_credito or 0) - old_sale) < 0.005:
+                producto.price_credito = producto.sale_price
 
     db.session.commit()
     return factura

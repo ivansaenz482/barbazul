@@ -8,7 +8,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
-from app.models import Sale, Customer, User, DeliveryGuide, Payment, Product, Category, Supplier, PurchaseInvoice, SupplierPayment, Seller, Expense, Employee, CommissionPayment, MechanicPayment, SalesGoal, AuditLog, InventoryMovement
+from app.models import Sale, SaleDetail, Customer, User, DeliveryGuide, Payment, Product, Category, Supplier, PurchaseInvoice, SupplierPayment, Seller, Expense, Employee, CommissionPayment, MechanicPayment, SalesGoal, AuditLog, InventoryMovement, HistorialVenta, HistorialVentaDetalle, HistorialArticuloMarca
 from app.extensions import db
 from app.utils import role_required, perm_required
 from app.dinero import parsear_monto, como_float
@@ -2254,3 +2254,182 @@ def mecanico_pago_eliminar(payment_id):
     if request.form.get("volver") == "caja":
         return redirect(url_for("caja.caja_index"))
     return redirect(url_for("reports.mecanicos_reporte"))
+
+
+# =====================================================================
+# REPORTE DE VENTAS POR MARCA (día / mes / año, de fecha a fecha)
+# =====================================================================
+
+_MESES_CORTOS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun",
+                 "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
+
+
+def _fecha_marca(valor, defecto):
+    try:
+        return datetime.strptime((valor or "").strip(), "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        return defecto
+
+
+def _clave_periodo_marca(fecha, agrupacion):
+    if agrupacion == "dia":
+        return fecha.strftime("%Y-%m-%d")
+    if agrupacion == "anio":
+        return fecha.strftime("%Y")
+    return fecha.strftime("%Y-%m")
+
+
+def _etiqueta_periodo_marca(clave, agrupacion):
+    try:
+        if agrupacion == "dia":
+            y, m, d = clave.split("-")
+            return f"{d}/{m}/{y}"
+        if agrupacion == "anio":
+            return clave
+        y, m = clave.split("-")
+        return f"{_MESES_CORTOS[int(m) - 1]} {y}"
+    except (ValueError, IndexError):
+        return clave
+
+
+@reports_bp.route("/ventas-por-marca")
+@login_required
+@role_required("administrador")
+def ventas_por_marca():
+    """Ventas por marca (historial SISCOM + ventas nuevas), por día, mes o año."""
+    hoy = date.today()
+    agrupacion = (request.args.get("agrupacion") or "mes").strip().lower()
+    if agrupacion not in ("dia", "mes", "anio"):
+        agrupacion = "mes"
+    marca_sel = (request.args.get("marca") or "").strip()
+    desde = _fecha_marca(request.args.get("desde"), date(hoy.year, 1, 1))
+    hasta = _fecha_marca(request.args.get("hasta"), hoy)
+    if hasta < desde:
+        desde, hasta = hasta, desde
+    inicio_dt = datetime.combine(desde, datetime.min.time())
+    fin_dt = datetime.combine(hasta + timedelta(days=1), datetime.min.time())
+
+    marcas_data = {}
+    periodos = set()
+
+    def _acumular(marca, fecha, cantidad, neto, total):
+        marca = (marca or "Sin marca").strip() or "Sin marca"
+        if marca_sel and marca.lower() != marca_sel.lower():
+            return
+        clave = _clave_periodo_marca(fecha, agrupacion)
+        periodos.add(clave)
+        mk = marca.lower()
+        d = marcas_data.get(mk)
+        if d is None:
+            d = {"marca": marca, "unidades": 0.0, "neto": 0.0, "total": 0.0, "periodos": {}}
+            marcas_data[mk] = d
+        d["unidades"] += cantidad
+        d["neto"] += neto
+        d["total"] += total
+        d["periodos"][clave] = d["periodos"].get(clave, 0.0) + total
+
+    # 1) Historial SISCOM (tablas separadas)
+    HV, HD, HAM = HistorialVenta, HistorialVentaDetalle, HistorialArticuloMarca
+    filas_hist = (
+        db.session.query(
+            HV.fecha, HD.cantidad, HD.total_linea, HD.iva_pct,
+            HV.documento, Product.brand, HAM.marca,
+        )
+        .join(HD, HD.venta_id == HV.id)
+        .outerjoin(Product, Product.product_id == HD.product_id)
+        .outerjoin(HAM, HAM.legacy_articulo_id == HD.legacy_articulo_id)
+        .filter(HV.estado == "activa", HV.fecha >= inicio_dt, HV.fecha < fin_dt)
+        .all()
+    )
+    for fecha, cantidad, total_linea, iva_pct, documento, brand_prod, brand_hist in filas_hist:
+        marca = brand_prod or brand_hist or "Sin marca"
+        cant = float(cantidad or 0)
+        neto = float(total_linea or 0)
+        if documento == "factura":
+            total = neto * (1 + float(iva_pct or 0) / 100.0)
+        else:
+            total = neto
+        _acumular(marca, fecha, cant, neto, total)
+
+    # 2) Ventas nuevas de NovaSysT (operativas)
+    filas_nuevas = (
+        db.session.query(
+            Sale.sale_date, SaleDetail.quantity, SaleDetail.unit_price,
+            Sale.document_type, Sale.iva_porcentaje, Product.brand,
+        )
+        .join(SaleDetail, SaleDetail.sale_id == Sale.sale_id)
+        .join(Product, Product.product_id == SaleDetail.product_id)
+        .filter(
+            Sale.liquidada.is_(True),
+            Sale.document_type != "proforma",
+            Sale.sale_date >= inicio_dt,
+            Sale.sale_date < fin_dt,
+        )
+        .all()
+    )
+    for fecha, cantidad, precio, documento, iva_pct, brand_prod in filas_nuevas:
+        marca = brand_prod or "Sin marca"
+        cant = float(cantidad or 0)
+        bruto = float(precio or 0) * cant
+        if documento == "factura" and float(iva_pct or 0) > 0:
+            neto = bruto / (1 + float(iva_pct) / 100.0)
+            total = bruto
+        else:
+            neto = bruto
+            total = bruto
+        _acumular(marca, fecha, cant, neto, total)
+
+    totales_marcas = sorted(marcas_data.values(), key=lambda x: (-x["total"], x["marca"]))
+    gran_total = sum(m["total"] for m in totales_marcas)
+    gran_unidades = sum(m["unidades"] for m in totales_marcas)
+    resumen_marcas = []
+    for m in totales_marcas:
+        resumen_marcas.append({
+            "marca": m["marca"],
+            "unidades": round(m["unidades"], 2),
+            "neto": round(m["neto"], 2),
+            "total": round(m["total"], 2),
+            "participacion": round((m["total"] / gran_total * 100.0) if gran_total else 0.0, 2),
+        })
+    top_marcas = totales_marcas[:12]
+
+    claves_periodos = sorted(periodos)
+    etiquetas_periodos = [_etiqueta_periodo_marca(k, agrupacion) for k in claves_periodos]
+    matriz_filas = []
+    for m in top_marcas:
+        matriz_filas.append({
+            "marca": m["marca"],
+            "valores": [round(m["periodos"].get(k, 0.0), 2) for k in claves_periodos],
+            "total": round(m["total"], 2),
+        })
+    totales_periodo = [round(sum(m["periodos"].get(k, 0.0) for m in marcas_data.values()), 2)
+                       for k in claves_periodos]
+
+    marcas_opciones = set()
+    try:
+        for (b,) in db.session.query(Product.brand).filter(Product.brand.isnot(None)).distinct().all():
+            if b and b.strip():
+                marcas_opciones.add(b.strip())
+        for (b,) in db.session.query(HAM.marca).filter(HAM.marca.isnot(None)).distinct().all():
+            if b and b.strip():
+                marcas_opciones.add(b.strip())
+    except Exception:
+        pass
+    marcas_opciones = sorted(marcas_opciones, key=lambda x: x.lower())
+
+    return render_template(
+        "reports_ventas_por_marca.html",
+        agrupacion=agrupacion,
+        agrupacion_label={"dia": "Día", "mes": "Mes", "anio": "Año"}.get(agrupacion, "Mes"),
+        marca_sel=marca_sel,
+        desde=desde.isoformat(), hasta=hasta.isoformat(),
+        resumen_marcas=resumen_marcas,
+        matriz_filas=matriz_filas,
+        etiquetas_periodos=etiquetas_periodos,
+        totales_periodo=totales_periodo,
+        gran_total=round(gran_total, 2),
+        gran_unidades=round(gran_unidades, 2),
+        total_marcas=len(resumen_marcas),
+        marcas_opciones=marcas_opciones,
+        generado=datetime.now().strftime("%d/%m/%Y %H:%M"),
+    )

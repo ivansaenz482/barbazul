@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{% block title %}Ventas por Marca{% endblock %}
+{% block content %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3 no-print">
+    <div>
+        <h2 class="mb-1"><i class="bi bi-graph-up me-2 text-primary"></i>Reporte de Ventas por Marca</h2>
+        <p class="text-muted mb-0">Historial SISCOM + ventas nuevas de NovaSysT · de fecha a fecha · por día, mes o año.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-dark" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimir</button>
+        <a href="{{ url_for('reports.ventas_por_cliente') }}" class="btn btn-outline-secondary">Reportes</a>
+    </div>
+</div>
+
+<form method="GET" class="card border-0 shadow-sm mb-3 no-print" id="form-marca">
+    <div class="card-body py-3">
+        <div class="row g-2 align-items-end">
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1">Desde</label>
+                <input type="date" name="desde" id="desde" value="{{ desde }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1">Hasta</label>
+                <input type="date" name="hasta" id="hasta" value="{{ hasta }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1">Agrupar por</label>
+                <select name="agrupacion" class="form-select form-select-sm">
+                    <option value="dia" {% if agrupacion == 'dia' %}selected{% endif %}>Día</option>
+                    <option value="mes" {% if agrupacion == 'mes' %}selected{% endif %}>Mes</option>
+                    <option value="anio" {% if agrupacion == 'anio' %}selected{% endif %}>Año</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small text-muted mb-1">Marca</label>
+                <select name="marca" class="form-select form-select-sm">
+                    <option value="">Todas las marcas</option>
+                    {% for m in marcas_opciones %}
+                    <option value="{{ m }}" {% if marca_sel|lower == m|lower %}selected{% endif %}>{{ m }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-3 d-flex flex-wrap gap-1">
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search me-1"></i>Consultar</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rangoRapido('hoy')">Hoy</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rangoRapido('mes')">Este mes</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rangoRapido('anio')">Este año</button>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div class="d-none d-print-block mb-3">
+    <h3>Reporte de Ventas por Marca</h3>
+    <div class="small text-muted">Del {{ desde }} al {{ hasta }} · Agrupado por {{ agrupacion_label|lower }}{% if marca_sel %} · Marca: {{ marca_sel }}{% endif %} · Generado {{ generado }}</div>
+</div>
+
+<div class="row g-2 mb-3">
+    <div class="col-6 col-lg-4">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+            <div class="small text-muted text-uppercase">Venta total del periodo</div>
+            <div class="fs-4 fw-bold text-primary">${{ "%.2f"|format(gran_total) }}</div>
+            <div class="small text-muted">Del {{ desde }} al {{ hasta }}</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-lg-4">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+            <div class="small text-muted text-uppercase">Unidades vendidas</div>
+            <div class="fs-4 fw-bold">{{ "%.0f"|format(gran_unidades) }}</div>
+            <div class="small text-muted">Agrupación: {{ agrupacion_label }}</div>
+        </div></div>
+    </div>
+    <div class="col-12 col-lg-4">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+            <div class="small text-muted text-uppercase">Marcas con ventas</div>
+            <div class="fs-4 fw-bold">{{ total_marcas }}</div>
+            <div class="small text-muted">{% if marca_sel %}Filtro: {{ marca_sel }}{% else %}Top 12 en la matriz{% endif %}</div>
+        </div></div>
+    </div>
+</div>
+
+<div class="alert alert-light border small">
+    <i class="bi bi-info-circle me-1"></i>
+    Incluye el <strong>historial SISCOM</strong> y las <strong>ventas nuevas</strong> de NovaSysT en el rango elegido.
+    La <strong>venta total</strong> suma IVA en facturas; en notas de venta usa el total registrado. La <strong>venta neta</strong> no incluye IVA.
+</div>
+
+{% if not resumen_marcas %}
+<div class="alert alert-warning">No hay ventas registradas en el rango seleccionado.</div>
+{% else %}
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-bold">
+        Evolución por {{ agrupacion_label|lower }} · Top {{ matriz_filas|length }} marca(s)
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-bordered align-middle mb-0 marca-matriz">
+            <thead class="table-light">
+                <tr>
+                    <th class="sticky-col">Marca</th>
+                    {% for etq in etiquetas_periodos %}
+                    <th class="text-end text-nowrap">{{ etq }}</th>
+                    {% endfor %}
+                    <th class="text-end text-nowrap table-dark">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in matriz_filas %}
+                <tr>
+                    <td class="sticky-col fw-semibold text-nowrap">{{ f.marca }}</td>
+                    {% for v in f.valores %}
+                    <td class="text-end text-nowrap">{% if v %}${% endif %}{{ "%.2f"|format(v) if v else "—" }}</td>
+                    {% endfor %}
+                    <td class="text-end text-nowrap fw-bold">${{ "%.2f"|format(f.total) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr class="table-light fw-bold">
+                    <td class="sticky-col">Total</td>
+                    {% for v in totales_periodo %}
+                    <td class="text-end text-nowrap">${{ "%.2f"|format(v) }}</td>
+                    {% endfor %}
+                    <td class="text-end text-nowrap">${{ "%.2f"|format(gran_total) }}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-bold">Resumen por marca ({{ resumen_marcas|length }})</span>
+        <input type="text" id="filtro-tabla-marca" class="form-control form-control-sm no-print" style="max-width: 260px;"
+               placeholder="Filtrar marca en la tabla...">
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle mb-0" id="tabla-marcas">
+            <thead class="table-dark">
+                <tr>
+                    <th>#</th>
+                    <th>Marca</th>
+                    <th class="text-end">Unidades</th>
+                    <th class="text-end">Venta neta</th>
+                    <th class="text-end">Venta total</th>
+                    <th class="text-end">% participación</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in resumen_marcas %}
+                <tr data-marca="{{ m.marca|lower }}">
+                    <td class="small text-muted">{{ loop.index }}</td>
+                    <td class="fw-semibold">{{ m.marca }}</td>
+                    <td class="text-end">{{ "%.0f"|format(m.unidades) }}</td>
+                    <td class="text-end">${{ "%.2f"|format(m.neto) }}</td>
+                    <td class="text-end fw-bold">${{ "%.2f"|format(m.total) }}</td>
+                    <td class="text-end">{{ "%.2f"|format(m.participacion) }}%</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot class="table-light fw-bold">
+                <tr>
+                    <td colspan="2" class="text-end">Total</td>
+                    <td class="text-end">{{ "%.0f"|format(gran_unidades) }}</td>
+                    <td class="text-end">${{ "%.2f"|format(resumen_marcas|sum(attribute='neto')) }}</td>
+                    <td class="text-end">${{ "%.2f"|format(gran_total) }}</td>
+                    <td class="text-end">100.00%</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+
+{% endif %}
+
+<script>
+function rangoRapido(tipo) {
+    const hoy = new Date();
+    const y = hoy.getFullYear(), m = String(hoy.getMonth() + 1).padStart(2, '0'), d = String(hoy.getDate()).padStart(2, '0');
+    const iso = y + '-' + m + '-' + d;
+    const desde = document.getElementById('desde'), hasta = document.getElementById('hasta');
+    if (!desde || !hasta) return;
+    if (tipo === 'hoy') { desde.value = iso; hasta.value = iso; }
+    else if (tipo === 'mes') { desde.value = y + '-' + m + '-01'; hasta.value = iso; }
+    else { desde.value = y + '-01-01'; hasta.value = iso; }
+    document.getElementById('form-marca').submit();
+}
+(function () {
+    const inp = document.getElementById('filtro-tabla-marca');
+    if (!inp) return;
+    inp.addEventListener('input', function () {
+        const t = inp.value.trim().toLowerCase();
+        document.querySelectorAll('#tabla-marcas tbody tr').forEach(function (tr) {
+            tr.style.display = (!t || (tr.dataset.marca || '').includes(t)) ? '' : 'none';
+        });
+    });
+})();
+</script>
+
+<style>
+    .marca-matriz th, .marca-matriz td { font-size: .82rem; }
+    .marca-matriz .sticky-col { position: sticky; left: 0; background: #fff; z-index: 2; min-width: 150px; }
+    .marca-matriz thead .sticky-col { background: #f8f9fa; z-index: 3; }
+    @media print {
+        .no-print, nav, .navbar, footer, .sidebar, .topbar, .app-footer, .ia-fab, .ia-offcanvas { display: none !important; }
+        body { background: #fff !important; }
+        .card { border: 1px solid #dee2e6 !important; box-shadow: none !important; break-inside: avoid; }
+        .table-responsive { overflow: visible !important; }
+        .marca-matriz th, .marca-matriz td { font-size: .7rem; padding: .2rem .3rem; }
+        .marca-matriz .sticky-col { position: static; }
+    }
+</style>
+
+{% endblock %}

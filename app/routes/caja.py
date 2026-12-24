@@ -109,6 +109,7 @@ def _info_producto(product):
         "sku": product.sku or "",
         "barcode": product.barcode or "",
         "name": product.name,
+        "brand": product.brand or "",
         "presentacion": product.presentacion or product.unit_measure or "unidad",
         "category": product.category.name if product.category else "",
         "sale_price": float(product.sale_price or 0),
@@ -154,36 +155,8 @@ def caja_index():
         ids_cat = {c.category_id for c in current_user.allowed_categories}
         categorias_caja = [c for c in categorias_caja if c[0] in ids_cat]
 
-    # ---- Panel "Caja Total": cobros por metodo y credito pendiente del dia ----
+    # ---- Totales del dia para comisiones y mecanicos ----
     ids_ventas_hoy = [s.sale_id for s in ventas_hoy]
-    pagos_hoy = (Payment.query.filter(Payment.sale_id.in_(ids_ventas_hoy)).all()
-                 if ids_ventas_hoy else [])
-    por_metodo = {"efectivo": 0.0, "tarjeta": 0.0, "transferencia": 0.0, "cheque": 0.0, "otro": 0.0}
-    tarjeta_debito = tarjeta_credito = tarjeta_sin_tipo = 0.0
-    for pago in pagos_hoy:
-        metodo = pago.payment_method or "otro"
-        monto_pago = float(pago.amount or 0)
-        if metodo == "tarjeta":
-            if getattr(pago, "card_type", None) == "credito":
-                tarjeta_credito += monto_pago
-            elif getattr(pago, "card_type", None) == "debito":
-                tarjeta_debito += monto_pago
-            else:
-                tarjeta_sin_tipo += monto_pago
-        por_metodo[metodo if metodo in por_metodo else "otro"] += monto_pago
-    por_metodo = {k: round(v, 2) for k, v in por_metodo.items()}
-    credito_pendiente = round(sum(max(0.0, s.saldo_pendiente()) for s in ventas_hoy), 2)
-    resumen_caja = {
-        "num_ventas": len(ventas_hoy),
-        "total": round(total_hoy, 2),
-        "ticket": round(total_hoy / len(ventas_hoy), 2) if ventas_hoy else 0.0,
-        "cobrado": round(sum(por_metodo.values()), 2),
-        "credito": credito_pendiente,
-        "tarjeta_debito": round(tarjeta_debito, 2),
-        "tarjeta_credito": round(tarjeta_credito, 2),
-        "tarjeta_sin_tipo": round(tarjeta_sin_tipo, 2),
-        **por_metodo,
-    }
 
     # ---- Vendedor de la caja y su comision de hoy ----
     # Solo el vendedor que esta en caja (el usuario actual); el administrador usa "Administrador".
@@ -217,13 +190,6 @@ def caja_index():
     total_mec_aporte = round(sum(f["aporte"] for f in filas_mecanicos), 2)
     total_mec_pagado = round(sum(f["pagado"] for f in filas_mecanicos), 2)
     total_mec_saldo = round(max(0.0, total_mec_aporte - total_mec_pagado), 2)
-
-    # ---- Pedido sugerido por proveedor: productos en o bajo stock minimo ----
-    sugeridos_count = 0
-    if current_user.is_admin():
-        for prod in Product.query.filter(Product.active.is_(True), Product.min_stock > 0).all():
-            if prod.total_stock() <= (prod.min_stock or 0):
-                sugeridos_count += 1
 
     # Productos mas vendidos de los ultimos 30 dias (accesos rapidos para el cajero)
     frecuentes = []
@@ -261,12 +227,11 @@ def caja_index():
                            ultima_venta_id=ultima_venta_id, bodega=_bodega_caja(),
                            iva_pct=iva_porcentaje_actual(), frecuentes=frecuentes,
                            vendedores=vendedores, vendedor_caja=vendedor_caja, mecanicos=mecanicos,
-                           resumen_caja=resumen_caja, filas_comision=filas_comision,
                            total_comision=total_comision, ventas_sin_vendedor=ventas_sin_vendedor,
                            sin_vendedor_count=sin_vendedor_count,
                            filas_mecanicos=filas_mecanicos, total_mec_aporte=total_mec_aporte,
                            total_mec_pagado=total_mec_pagado, total_mec_saldo=total_mec_saldo,
-                           sugeridos_count=sugeridos_count, hoy=hoy.isoformat())
+                           hoy=hoy.isoformat())
 
 
 @caja_bp.route("/recibo/<int:sale_id>")
@@ -494,6 +459,12 @@ def caja_registrar():
     if payment_type == "efectivo" and marcar_pagada and payment_method == "tarjeta" and not card_type:
         flash("Elige si el pago con tarjeta es de débito o de crédito.", "danger")
         return redirect(url_for("caja.caja_index"))
+    transfer_bank = (request.form.get("transfer_bank") or "").strip().lower()
+    if payment_method != "transferencia" or transfer_bank not in ("guayaquil", "pichincha", "deuna"):
+        transfer_bank = None
+    if payment_type == "efectivo" and marcar_pagada and payment_method == "transferencia" and not transfer_bank:
+        flash("Elige el banco de la transferencia (Guayaquil, Pichincha o DeUna).", "danger")
+        return redirect(url_for("caja.caja_index"))
     receipt_number = request.form.get("receipt_number", "").strip() or None
 
     # El vendedor de la caja es siempre el usuario actual (o "Administrador" si es admin).
@@ -539,7 +510,7 @@ def caja_registrar():
 
     ok, error = _ejecutar_entrega(sale, marcar_pagada=marcar_pagada,
                                    payment_method=payment_method, receipt_number=receipt_number,
-                                   card_type=card_type)
+                                   card_type=card_type, transfer_bank=transfer_bank)
     if not ok:
         db.session.rollback()
         flash(error, "danger")

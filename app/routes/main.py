@@ -54,5 +54,33 @@ def index():
 @login_required
 def dashboard():
     if current_user.is_admin():
-        return render_template("dashboard_admin.html", user=current_user)
+        from datetime import date
+        from app.extensions import db
+        from app.models import CajaDia, User
+        from app.routes.cajas import _resumen_dia, _apertura_sugerida
+        hoy = date.today()
+        usuarios_activos = User.query.filter_by(active=True).order_by(User.full_name).all()
+        cajas_hoy = {c.user_id: c for c in CajaDia.query.filter_by(fecha=hoy).all()}
+        cajas_abiertas = []
+        puntos = []
+        for u in usuarios_activos:
+            caja = cajas_hoy.get(u.user_id)
+            abierta = bool(caja and caja.monto_cierre is None)
+            cerrada = bool(caja and caja.monto_cierre is not None)
+            apertura = float(caja.monto_apertura or 0) if caja else _apertura_sugerida(u.user_id, hoy)
+            cobros, gastos, _lista, esperado = _resumen_dia(u.user_id, hoy, apertura)
+            if abierta:
+                cajas_abiertas.append({
+                    "user": u, "caja": caja, "punto": caja.punto or "—",
+                    "apertura": round(apertura, 2), "cobros": round(cobros, 2),
+                    "gastos": round(gastos, 2), "esperado": round(esperado, 2),
+                    "color": (caja.color or u.color or ""),
+                })
+            puntos.append({
+                "user": u, "caja": caja, "abierta": abierta, "cerrada": cerrada,
+                "punto": caja.punto if caja and caja.punto else "—",
+                "apertura": round(apertura, 2),
+            })
+        return render_template("dashboard_admin.html", user=current_user,
+                               cajas_abiertas=cajas_abiertas, puntos=puntos, hoy=hoy.isoformat())
     return render_template("dashboard_personal.html", user=current_user)

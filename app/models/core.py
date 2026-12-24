@@ -149,6 +149,7 @@ class Product(db.Model):
     sku = db.Column(db.String(50), unique=True)
     barcode = db.Column(db.String(60), index=True)
     name = db.Column(db.String(150), nullable=False)
+    brand = db.Column(db.String(100), index=True)  # Marca del producto (SISCOM Marca)
     category_id = db.Column(db.Integer, db.ForeignKey("categories.category_id"))
     supplier_id = db.Column(db.Integer, db.ForeignKey("suppliers.supplier_id"))
     unit_measure = db.Column(db.String(20), default="unidad")

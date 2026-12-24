@@ -125,6 +125,7 @@ class Payment(db.Model):
     amount = db.Column(db.Numeric(12, 2), nullable=False)
     payment_method = db.Column(db.Enum("efectivo", "cheque", "transferencia", "tarjeta", "otro"), default="efectivo")
     card_type = db.Column(db.String(20))  # debito / credito (cuando payment_method == tarjeta)
+    transfer_bank = db.Column(db.String(20))  # guayaquil / pichincha / deuna (cuando payment_method == transferencia)
     receipt_number = db.Column(db.String(50))
     registered_by = db.Column(db.Integer, db.ForeignKey("users.user_id"), nullable=False)
 
@@ -135,6 +136,13 @@ class Payment(db.Model):
             if self.card_type == "debito":
                 return "Tarjeta de Débito"
             return "Tarjeta"
+        if self.payment_method == "transferencia":
+            banco = {
+                "guayaquil": "Banco de Guayaquil",
+                "pichincha": "Banco Pichincha",
+                "deuna": "DeUna",
+            }.get((self.transfer_bank or "").strip().lower())
+            return f"Transferencia · {banco}" if banco else "Transferencia"
         return {
             "efectivo": "Efectivo", "cheque": "Cheque",
             "transferencia": "Transferencia", "otro": "Otro",

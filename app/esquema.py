@@ -88,9 +88,17 @@ COLUMNAS_COLORES = {
     "caja_dias": [("color", "VARCHAR(20) NULL")],
 }
 
-# Tipo de tarjeta (debito/credito) en los pagos con tarjeta
+# Tipo de tarjeta (debito/credito) y banco de transferencia en los pagos
 COLUMNAS_PAGOS = {
-    "payments": [("card_type", "VARCHAR(20) NULL")],
+    "payments": [
+        ("card_type", "VARCHAR(20) NULL"),
+        ("transfer_bank", "VARCHAR(20) NULL"),
+    ],
+}
+
+# Marca del producto (migrada de SISCOM)
+COLUMNAS_MARCAS = {
+    "products": [("brand", "VARCHAR(100) NULL")],
 }
 
 
@@ -186,6 +194,11 @@ def asegurar_columnas_pagos(log=print):
 def asegurar_columnas_colores(log=print):
     """Agrega las columnas de color de usuario y de caja."""
     return _agregar_columnas(COLUMNAS_COLORES, log)
+
+
+def asegurar_columnas_marcas(log=print):
+    """Agrega la columna brand (marca) a los productos."""
+    return _agregar_columnas(COLUMNAS_MARCAS, log)
 
 
 def asegurar_columnas_sri_multi(log=print):
@@ -318,6 +331,7 @@ def aplicar_ajustes_al_arrancar(app):
             agregadas += asegurar_columnas_xml_sri(log=log)
             agregadas += asegurar_columnas_sri_multi(log=log)
             agregadas += asegurar_columnas_colores(log=log)
+            agregadas += asegurar_columnas_marcas(log=log)
             agregadas += asegurar_columnas_pagos(log=log)
             agregadas += asegurar_columnas_licencia(log=log)
             if agregadas:
