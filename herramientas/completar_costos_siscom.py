@@ -114,11 +114,12 @@ def cargar_plan(origen):
     # Articulo.CostoContable de SISCOM suele ser un valor por defecto 15 poco fiable)
     sugeridos = {}
     for sku_n, d in costos.items():
-        if d["ultima_compra"] > 0:
+        costo_red = round(d["ultima_compra"], 2)
+        if costo_red > 0:
             sugeridos[sku_n] = {
                 "sku": d["sku"],
                 "legacy_id": d["legacy_id"],
-                "costo_sugerido": round(d["ultima_compra"], 2),
+                "costo_sugerido": costo_red,
                 "origen": "ultima_compra",
             }
 
