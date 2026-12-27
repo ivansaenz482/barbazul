@@ -101,6 +101,11 @@ COLUMNAS_MARCAS = {
     "products": [("brand", "VARCHAR(100) NULL")],
 }
 
+# Suelto que queda para la apertura del día siguiente al cerrar una caja
+COLUMNAS_CAJAS = {
+    "caja_dias": [("suelto_manana", "DECIMAL(12,2) NULL")],
+}
+
 
 def _columnas_existentes(tabla):
     try:
@@ -199,6 +204,11 @@ def asegurar_columnas_colores(log=print):
 def asegurar_columnas_marcas(log=print):
     """Agrega la columna brand (marca) a los productos."""
     return _agregar_columnas(COLUMNAS_MARCAS, log)
+
+
+def asegurar_columnas_cajas(log=print):
+    """Agrega la columna de suelto para manana en las cajas diarias."""
+    return _agregar_columnas(COLUMNAS_CAJAS, log)
 
 
 def asegurar_columnas_sri_multi(log=print):
@@ -333,6 +343,7 @@ def aplicar_ajustes_al_arrancar(app):
             agregadas += asegurar_columnas_colores(log=log)
             agregadas += asegurar_columnas_marcas(log=log)
             agregadas += asegurar_columnas_pagos(log=log)
+            agregadas += asegurar_columnas_cajas(log=log)
             agregadas += asegurar_columnas_licencia(log=log)
             if agregadas:
                 app.logger.warning("Esquema: %s columna(s) agregadas", agregadas)

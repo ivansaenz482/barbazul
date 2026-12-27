@@ -200,11 +200,20 @@
             </div>
 
             <div class="row g-2 mt-2 align-items-end">
-                <div class="col-12 col-md-9">
+                <div class="col-12 col-md-4">
                     <label class="form-label small mb-1">Notas / justificación de diferencia</label>
                     <input type="text" name="notas" class="form-control form-control-sm" value="{{ f.notas }}" placeholder="Ej. Faltante por cambio, vuelto, comprobante pendiente...">
                 </div>
-                <div class="col-12 col-md-3">
+                <div class="col-12 col-md-4">
+                    <label class="form-label small mb-1">Suelto para mañana (fondo próxima apertura)</label>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">$</span>
+                        <input type="number" step="0.01" min="0" name="suelto_manana" class="form-control"
+                               value="{{ '%.2f'|format(f.suelto_manana) if f.suelto_manana is not none else '' }}"
+                               placeholder="Vacío = todo el cierre">
+                    </div>
+                </div>
+                <div class="col-12 col-md-4">
                     <button class="btn btn-primary w-100"><i class="bi bi-save me-1"></i>Guardar caja</button>
                 </div>
             </div>

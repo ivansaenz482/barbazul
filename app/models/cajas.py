@@ -14,6 +14,8 @@ class CajaDia(db.Model):
     color = db.Column(db.String(20))  # color de identificacion de la caja (#RRGGBB)
     monto_apertura = db.Column(db.Numeric(12, 2), default=0)
     monto_cierre = db.Column(db.Numeric(12, 2))
+    # Efectivo que queda para el fondo (suelto) de la apertura del día siguiente.
+    suelto_manana = db.Column(db.Numeric(12, 2))
     # Detalle del arqueo por denominaciones, guardado como JSON:
     # {"100": 2, "50": 1, "050": 4, ...}
     detalle_arqueo = db.Column(db.Text)

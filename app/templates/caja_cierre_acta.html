@@ -57,6 +57,13 @@
             <tr><td>(−) Gastos pagados de esta caja</td><td class="text-end">${{ "%.2f"|format(gastos) }}</td></tr>
             <tr class="table-light fw-bold"><td>Efectivo esperado</td><td class="text-end">${{ "%.2f"|format(esperado) }}</td></tr>
             <tr class="fw-bold"><td>Efectivo contado (arqueo)</td><td class="text-end">${{ "%.2f"|format(cierre) }}</td></tr>
+            {% if caja.suelto_manana is not none %}
+            {% set suelto = caja.suelto_manana|float %}
+            <tr><td>Suelto para mañana (fondo próxima apertura)</td><td class="text-end">${{ "%.2f"|format(suelto) }}</td></tr>
+            {% if cierre - suelto > 0.009 %}
+            <tr><td>Retirado / depositado (contado − suelto)</td><td class="text-end">${{ "%.2f"|format(cierre - suelto) }}</td></tr>
+            {% endif %}
+            {% endif %}
             <tr class="{{ 'table-danger' if diferencia < -0.009 else ('table-warning' if diferencia > 0.009 else 'table-success') }} fw-bold">
                 <td>Diferencia (contado − esperado)</td>
                 <td class="text-end">

@@ -54,11 +54,11 @@ def index():
 @login_required
 def dashboard():
     if current_user.is_admin():
-        from datetime import date
         from app.extensions import db
         from app.models import CajaDia, User
         from app.routes.cajas import _resumen_dia, _apertura_sugerida
-        hoy = date.today()
+        from app.utils import fecha_local
+        hoy = fecha_local()
         usuarios_activos = User.query.filter_by(active=True).order_by(User.full_name).all()
         cajas_hoy = {c.user_id: c for c in CajaDia.query.filter_by(fecha=hoy).all()}
         cajas_abiertas = []

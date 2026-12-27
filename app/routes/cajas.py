@@ -14,7 +14,7 @@ from flask_login import login_required, current_user
 
 from app.extensions import db
 from app.models import User, Payment, Sale, Expense, CajaDia, CompanySetting
-from app.utils import role_required, normalizar_color
+from app.utils import role_required, normalizar_color, fecha_local, ahora_local
 from app.audit import registrar
 from app.dinero import parsear_monto, redondear, como_float, centavos
 
@@ -99,7 +99,14 @@ def _apertura_sugerida(user_id, fecha):
     prev = (CajaDia.query
             .filter(CajaDia.user_id == user_id, CajaDia.fecha < fecha, CajaDia.monto_cierre.isnot(None))
             .order_by(CajaDia.fecha.desc()).first())
-    return float(prev.monto_cierre) if prev and prev.monto_cierre is not None else 0.0
+    if not prev:
+        return 0.0
+    # Si al cerrar se definio el "suelto para manana", ese es el fondo sugerido;
+    # si no, se mantiene la regla anterior: el cierre completo pasa a la apertura.
+    suelto = getattr(prev, "suelto_manana", None)
+    if suelto is not None:
+        return float(suelto)
+    return float(prev.monto_cierre) if prev.monto_cierre is not None else 0.0
 
 
 def _cargar_arqueo(caja):
@@ -165,7 +172,7 @@ def _resumen_dia(user_id, fecha, apertura):
 @login_required
 @role_required("administrador")
 def cajas_list():
-    fecha = _fecha_arg(request.args.get("fecha")) or date.today()
+    fecha = _fecha_arg(request.args.get("fecha")) or fecha_local()
 
     usuarios = User.query.filter(User.active.is_(True)).order_by(User.full_name).all()
     filas = []
@@ -187,6 +194,7 @@ def cajas_list():
             "gastos_lista": lista_gastos,
             "esperado": esperado,
             "cierre": cierre,
+            "suelto_manana": (float(caja.suelto_manana) if (caja and caja.suelto_manana is not None) else None),
             "diferencia": diferencia,
             "notas": (caja.notas if caja else ""),
             "arqueo": _cargar_arqueo(caja),
@@ -213,7 +221,7 @@ def cajas_list():
         tot_gastos=round(tot_gastos, 2), tot_esperado=round(tot_esperado, 2),
         tot_cierre=round(tot_cierre, 2), tot_diferencia=round(tot_diferencia, 2),
         cerradas=cerradas, pendientes=pendientes,
-        generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
+        generated_at=ahora_local().strftime("%d/%m/%Y %H:%M"),
     )
 
 
@@ -276,8 +284,17 @@ def caja_guardar():
             )
             return redirect(url_for("cajas.cajas_list", fecha=fecha.strftime("%Y-%m-%d")))
 
+    suelto_txt = (request.form.get("suelto_manana") or "").strip()
+    suelto_manana = None
+    if monto_cierre is not None and suelto_txt:
+        suelto_manana = max(0.0, _num(suelto_txt))
+        if suelto_manana > monto_cierre + 0.009:
+            flash("El suelto para mañana no puede ser mayor que el efectivo contado del cierre.", "danger")
+            return redirect(url_for("cajas.cajas_list", fecha=fecha.strftime("%Y-%m-%d")))
+
     caja.monto_apertura = apertura
     caja.monto_cierre = monto_cierre
+    caja.suelto_manana = suelto_manana if monto_cierre is not None else None
     caja.detalle_arqueo = json.dumps(detalle, ensure_ascii=False) if (detalle and monto_cierre is not None) else None
     caja.punto = punto or caja.punto
     caja.notas = notas
@@ -291,7 +308,7 @@ def caja_guardar():
 
     if monto_cierre is not None:
         if caja.cerrado_at is None:
-            caja.cerrado_at = datetime.now()
+            caja.cerrado_at = ahora_local().replace(tzinfo=None)
             caja.cerrado_por = current_user.user_id
     else:
         # Al borrar el cierre, la caja vuelve a quedar abierta.
@@ -321,7 +338,7 @@ def caja_abrir():
         user_id = int(request.form.get("user_id"))
     except (TypeError, ValueError):
         user_id = None
-    fecha = _fecha_arg(request.form.get("fecha")) or date.today()
+    fecha = _fecha_arg(request.form.get("fecha")) or fecha_local()
     usuario = User.query.get(user_id) if user_id else None
     if not usuario or not usuario.active:
         flash("Selecciona un punto de venta / usuario activo.", "danger")
@@ -360,7 +377,7 @@ def caja_abrir():
 @cajas_bp.route("/mi-caja")
 @login_required
 def mi_caja():
-    fecha = date.today()
+    fecha = fecha_local()
     caja = _caja_de(current_user.user_id, fecha)
     apertura = float(caja.monto_apertura) if caja else _apertura_sugerida(current_user.user_id, fecha)
     cobros, gastos, lista_gastos, esperado = _resumen_dia(current_user.user_id, fecha, apertura)
@@ -408,5 +425,73 @@ def caja_cierre_acta(user_id, fecha):
         lineas_arqueo=lineas, total_arqueo=total_arqueo,
         pagos=_pagos_efectivo(user_id, dia), por_metodo=_cobros_por_metodo(user_id, dia),
         company=CompanySetting.actual(),
-        generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
+        generated_at=ahora_local().strftime("%d/%m/%Y %H:%M"),
     )
+
+
+@cajas_bp.route("/cerrar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def caja_cerrar():
+    """Cierre rapido desde el panel del Dashboard, con suelto para manana."""
+    try:
+        user_id = int(request.form.get("user_id"))
+    except (TypeError, ValueError):
+        user_id = None
+    fecha = _fecha_arg(request.form.get("fecha")) or fecha_local()
+    usuario = User.query.get(user_id) if user_id else None
+    if not usuario:
+        flash("Usuario de caja no válido.", "danger")
+        return redirect(url_for("main.dashboard"))
+
+    caja = _caja_de(usuario.user_id, fecha)
+    if not caja or caja.monto_cierre is not None:
+        flash(f"La caja de {usuario.full_name} no está abierta para el {fecha.strftime('%d/%m/%Y')}.",
+              "warning")
+        return redirect(url_for("cajas.cajas_list", fecha=fecha.strftime("%Y-%m-%d")))
+
+    cierre_txt = (request.form.get("monto_cierre") or "").strip()
+    if not cierre_txt:
+        flash("Escribe el efectivo contado para cerrar la caja.", "danger")
+        return redirect(url_for("main.dashboard") + "#cajas-admin")
+    monto_cierre = round(max(0.0, _num(cierre_txt)), 2)
+
+    apertura = float(caja.monto_apertura or 0)
+    _cobros, _gastos, _lista, esperado = _resumen_dia(usuario.user_id, fecha, apertura)
+    diferencia = round(monto_cierre - esperado, 2)
+    notas = (request.form.get("notas") or "").strip() or None
+    if centavos(diferencia) != 0 and not notas:
+        flash(
+            f"El cierre de {usuario.full_name} tiene una diferencia de ${diferencia:,.2f}. "
+            "Escribe una nota justificando la diferencia para cerrarlo.",
+            "danger",
+        )
+        return redirect(url_for("main.dashboard") + "#cajas-admin")
+
+    suelto_txt = (request.form.get("suelto_manana") or "").strip()
+    suelto_manana = None
+    if suelto_txt:
+        suelto_manana = round(max(0.0, _num(suelto_txt)), 2)
+        if suelto_manana > monto_cierre + 0.009:
+            flash("El suelto para mañana no puede ser mayor que el efectivo contado del cierre.", "danger")
+            return redirect(url_for("main.dashboard") + "#cajas-admin")
+
+    caja.monto_cierre = monto_cierre
+    caja.suelto_manana = suelto_manana
+    caja.notas = notas
+    caja.cerrado_at = ahora_local().replace(tzinfo=None)
+    caja.cerrado_por = current_user.user_id
+    db.session.commit()
+    registrar(
+        "caja_cerrada",
+        detalle=(f"Caja cerrada para {usuario.full_name} ({fecha.strftime('%d/%m/%Y')}) · "
+                 f"contado ${monto_cierre:,.2f}"
+                 + (f" · suelto mañana ${suelto_manana:,.2f}" if suelto_manana is not None else "")),
+        entidad="caja", entidad_id=usuario.user_id,
+    )
+    if suelto_manana is not None:
+        flash(f"Caja de {usuario.full_name} cerrada con ${monto_cierre:,.2f}. "
+              f"Suelto para mañana: ${suelto_manana:,.2f}.", "success")
+    else:
+        flash(f"Caja de {usuario.full_name} cerrada con ${monto_cierre:,.2f}.", "success")
+    return redirect(url_for("main.dashboard") + "#cajas-admin")

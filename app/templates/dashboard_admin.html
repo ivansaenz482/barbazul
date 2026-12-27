@@ -2,7 +2,7 @@
 {% block title %}Panel Administrador{% endblock %}
 {% block content %}
 
-<div class="card border-0 shadow-sm mb-4">
+<div class="card border-0 shadow-sm mb-4" id="cajas-admin">
     <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
         <strong><i class="bi bi-safe2 me-1 text-primary"></i>Cajas en movimiento (hoy {{ hoy }})</strong>
         <div class="d-flex gap-2 align-items-center">
@@ -15,7 +15,7 @@
         <div class="table-responsive mb-3">
             <table class="table table-sm align-middle mb-0">
                 <thead class="table-light">
-                    <tr><th>Punto / usuario</th><th>Punto de caja</th><th class="text-end">Apertura</th><th class="text-end">Cobros</th><th class="text-end">Gastos</th><th class="text-end">Esperado</th></tr>
+                    <tr><th>Punto / usuario</th><th>Punto de caja</th><th class="text-end">Apertura</th><th class="text-end">Cobros</th><th class="text-end">Gastos</th><th class="text-end">Esperado</th><th class="text-end">Acciones</th></tr>
                 </thead>
                 <tbody>
                     {% for c in cajas_abiertas %}
@@ -26,6 +26,12 @@
                         <td class="text-end text-success">+${{ "%.2f"|format(c.cobros) }}</td>
                         <td class="text-end text-danger">-${{ "%.2f"|format(c.gastos) }}</td>
                         <td class="text-end fw-bold">${{ "%.2f"|format(c.esperado) }}</td>
+                        <td class="text-end">
+                            <button type="button" class="btn btn-sm btn-outline-danger text-nowrap"
+                                    data-bs-toggle="modal" data-bs-target="#modal-cerrar-{{ c.user.user_id }}">
+                                <i class="bi bi-lock me-1"></i>Cerrar caja
+                            </button>
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -34,6 +40,57 @@
         {% else %}
         <div class="alert alert-light border small mb-3">No hay cajas abiertas en movimiento en este momento.</div>
         {% endif %}
+
+        {% for c in cajas_abiertas %}
+        <div class="modal fade" id="modal-cerrar-{{ c.user.user_id }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <form method="POST" action="{{ url_for('cajas.caja_cerrar') }}" class="form-cerrar-caja"
+                          data-esperado="{{ '%.2f'|format(c.esperado) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="user_id" value="{{ c.user.user_id }}">
+                        <input type="hidden" name="fecha" value="{{ hoy }}">
+                        <div class="modal-header">
+                            <h5 class="modal-title"><i class="bi bi-lock me-2 text-danger"></i>Cerrar caja — {{ c.user.full_name }}</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="d-flex flex-wrap gap-2 mb-3 small">
+                                <span class="badge bg-light text-dark border">Apertura: ${{ "%.2f"|format(c.apertura) }}</span>
+                                <span class="badge bg-light text-dark border">Cobros: +${{ "%.2f"|format(c.cobros) }}</span>
+                                <span class="badge bg-light text-dark border">Gastos: -${{ "%.2f"|format(c.gastos) }}</span>
+                                <span class="badge bg-primary">Esperado: ${{ "%.2f"|format(c.esperado) }}</span>
+                            </div>
+                            <label class="form-label small fw-bold">Efectivo contado (cierre) *</label>
+                            <div class="input-group input-group-sm mb-1">
+                                <span class="input-group-text">$</span>
+                                <input type="number" step="0.01" min="0" name="monto_cierre"
+                                       class="form-control cierre-input" required placeholder="0.00">
+                                <button type="button" class="btn btn-outline-secondary usar-esperado"
+                                        data-esperado="{{ '%.2f'|format(c.esperado) }}">Usar esperado</button>
+                            </div>
+                            <div class="small cierre-diferencia mb-3"></div>
+                            <label class="form-label small fw-bold">Suelto para mañana (fondo próxima apertura)</label>
+                            <div class="input-group input-group-sm mb-1">
+                                <span class="input-group-text">$</span>
+                                <input type="number" step="0.01" min="0" name="suelto_manana"
+                                       class="form-control" placeholder="Ej. 30.00">
+                            </div>
+                            <div class="form-text mb-3">Efectivo que queda para empezar mañana. Si lo dejas vacío, mañana se sugerirá el total contado del cierre.</div>
+                            <label class="form-label small fw-bold">Notas / justificación (obligatoria si hay diferencia)</label>
+                            <input type="text" name="notas" class="form-control form-control-sm"
+                                   placeholder="Ej. Faltante por cambio, vuelto, retiro...">
+                            <div class="form-text">Si necesitas arqueo por billetes y monedas, usa <strong>Ver todas las cajas</strong>.</div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-danger btn-sm"><i class="bi bi-check2-circle me-1"></i>Confirmar cierre</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
 
         <h6 class="fw-bold mb-2"><i class="bi bi-shop me-1"></i>Apertura de caja por punto de venta activo</h6>
         <div class="row g-2">
@@ -125,5 +182,42 @@
         </div>
     </div>
 </div>
+
+<script>
+(function () {
+    function fmt(n) {
+        return n.toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    document.querySelectorAll('form.form-cerrar-caja').forEach(function (form) {
+        var esperado = parseFloat(form.dataset.esperado || '0') || 0;
+        var cierre = form.querySelector('.cierre-input');
+        var difEl = form.querySelector('.cierre-diferencia');
+        function calcular() {
+            if (!cierre || !difEl) return;
+            if (cierre.value === '') { difEl.textContent = ''; difEl.className = 'small cierre-diferencia mb-3'; return; }
+            var v = parseFloat(cierre.value);
+            if (isNaN(v)) { difEl.textContent = ''; return; }
+            var dif = Math.round((v - esperado) * 100) / 100;
+            if (Math.abs(dif) < 0.01) {
+                difEl.className = 'small cierre-diferencia mb-3 text-success';
+                difEl.textContent = 'Cuadra exactamente con lo esperado.';
+            } else if (dif < 0) {
+                difEl.className = 'small cierre-diferencia mb-3 text-danger';
+                difEl.textContent = 'Falta $' + fmt(-dif) + ' respecto al esperado (requiere nota).';
+            } else {
+                difEl.className = 'small cierre-diferencia mb-3 text-warning';
+                difEl.textContent = 'Sobra $' + fmt(dif) + ' respecto al esperado (requiere nota).';
+            }
+        }
+        if (cierre) cierre.addEventListener('input', calcular);
+        var btn = form.querySelector('.usar-esperado');
+        if (btn) {
+            btn.addEventListener('click', function () {
+                if (cierre) { cierre.value = (parseFloat(btn.dataset.esperado) || 0).toFixed(2); calcular(); cierre.focus(); }
+            });
+        }
+    });
+})();
+</script>
 
 {% endblock %}
