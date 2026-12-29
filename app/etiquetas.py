@@ -43,6 +43,21 @@ def alto_barras_etiqueta(tamano, mostrar_logo):
     return 11.0 if tamano["alto"] <= 25 else (13.0 if tamano["alto"] <= 30 else (17.0 if tamano["alto"] <= 40 else 18.0))
 
 
+def calcular_fuente_codigo(codigo, tamano, mostrar_logo=False, modo_simple=False):
+    """Tamano de letra (pt) para que el codigo legible bajo la barra quepa completo."""
+    texto = str(codigo or "").strip()
+    if not texto:
+        return 6.0
+    compacto = tamano["alto"] <= 25
+    pad_h = 1.4 if compacto else 2.0
+    ancho_util = max(8.0, tamano["ancho"] - 2 * pad_h)
+    max_pt = 7.6 if modo_simple else (6.4 if compacto else 7.4)
+    min_pt = 3.8
+    # Fuente monoespaciada: ancho aproximado 0.60 em por caracter
+    f = ancho_util / (max(1, len(texto)) * 0.60 * 0.3528)
+    return round(max(min_pt, min(max_pt, f)), 1)
+
+
 def calcular_fuente_nombre(nombre, tamano, estilo, mostrar_logo):
     """Estima el tamaño de letra (pt) para que el nombre completo quepa en la etiqueta."""
     texto = str(nombre or "").strip()

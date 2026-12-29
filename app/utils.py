@@ -306,5 +306,21 @@ def generar_barcode_svg(codigo, incluir_texto=True, alto=12, texto_etiqueta=Fals
 
     if texto_etiqueta:
         svg = _svg_texto_alineado(svg, codigo, alto)
+    # viewBox + unidades sin "mm" en el contenido permiten escalar el SVG al tamano exacto de la etiqueta
+    try:
+        import re as _re
+        m = _re.search(r'<svg[^>]*\bwidth="([\d.]+)mm"[^>]*\bheight="([\d.]+)mm"', svg)
+        if m and 'viewBox=' not in svg:
+            svg = _re.sub(
+                r'<svg\b',
+                f'<svg viewBox="0 0 {m.group(1)} {m.group(2)}" preserveAspectRatio="none"',
+                svg, count=1,
+            )
+            head_end = svg.index('>', svg.index('<svg')) + 1
+            head = svg[:head_end]
+            body = _re.sub(r'="([\d.]+)mm"', r'="\1"', svg[head_end:])
+            svg = head + body
+    except Exception:  # noqa: BLE001
+        pass
     return svg
 

@@ -7,6 +7,7 @@
 {% set logo_alto = 9.2 if tamano.alto <= 25 else (12.0 if tamano.alto <= 30 else (15.0 if tamano.alto <= 40 else 20.0)) %}
 {% set logo_ancho = [(tamano.ancho * 0.34)|round(1), (logo_alto * 1.2)|round(1)]|min %}
 {% set alto_barras_mm = (10.5 if tamano.alto <= 25 else (11.0 if tamano.alto <= 30 else (14.0 if tamano.alto <= 40 else (18.0 if tamano.alto <= 50 else 18.0)))) if mostrar_logo else (11.0 if tamano.alto <= 25 else (13.0 if tamano.alto <= 30 else (17.0 if tamano.alto <= 40 else 20.0))) %}
+{% set alto_svg_barras = [5, (alto_barras_mm - 2.9)]|max %}
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -43,7 +44,7 @@
             padding: 1.2mm 1.4mm;
         }
         .etiqueta-simple .barras-wrap { flex: 0 1 auto; padding: 0; width: 100%; }
-        .etiqueta-simple .barras svg { width: 100%; height: 17mm; }
+        .etiqueta-simple .barras svg { width: 100%; height: 13.8mm; }
         .etiqueta-simple .pie { justify-content: center; align-items: center; min-height: 0; }
         .etiqueta-simple .precio { font-size: 14pt; }
         .cabecera { width: 100%; display: flex; align-items: flex-start; gap: .8mm; min-height: 0; }
@@ -105,8 +106,20 @@
         /* El SVG ya incluye los numeros justo debajo de las barras, alineados a su ancho */
         .barras svg {
             width: 100%;
-            height: {{ alto_barras_mm }}mm;
+            height: {{ alto_svg_barras }}mm;
             display: block;
+        }
+        .codigo-barras {
+            font-family: "Courier New", Courier, monospace;
+            font-weight: 700;
+            letter-spacing: .35px;
+            line-height: 1;
+            text-align: center;
+            color: #000;
+            white-space: nowrap;
+            width: 100%;
+            margin-top: .25mm;
+            overflow: visible;
         }
         .barras .codigo {
             font-family: "Courier New", Courier, monospace;
@@ -193,6 +206,7 @@
                         <span class="codigo">{{ item.codigo }}</span>
                     {% endif %}
                 </div>
+                {% if item.svg %}<div class="codigo-barras" style="font-size: {{ item.codigo_font_pt|default(6.2) }}pt;">{{ item.codigo }}</div>{% endif %}
             </div>
             {% if mostrar_precio and item.precio > 0 %}
             <div class="pie">

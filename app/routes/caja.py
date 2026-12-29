@@ -12,7 +12,7 @@ from app.routes.sales import _validar_line_items, _ejecutar_entrega, _permite_ve
 from app.utils import resolver_ruta_upload, generar_barcode_svg, role_required, perm_required, datos_empresa_desde_sri, datos_color
 from app.etiquetas import (TAMANOS, TAMANO_DEFAULT, ESTILOS, ESTILO_DEFAULT,
                            obtener_tamano, obtener_estilo, codigo_de, precio_de,
-                           calcular_fuente_nombre, alto_barras_etiqueta, dimensiones_logo)
+                           calcular_fuente_nombre, calcular_fuente_codigo, alto_barras_etiqueta, dimensiones_logo)
 from app.impuestos import iva_porcentaje_actual
 
 caja_bp = Blueprint("caja", __name__, url_prefix="/caja")
@@ -659,7 +659,7 @@ def caja_etiquetas_imprimir():
             "precio": precio_de(product, lista),
             "svg": generar_barcode_svg(
                 codigo, incluir_texto=False, alto=alto_barras,
-                texto_etiqueta=True, quiet_zone=2.5,
+                texto_etiqueta=False, quiet_zone=2.5,
             ),
         })
     company = CompanySetting.actual()
@@ -668,10 +668,12 @@ def caja_etiquetas_imprimir():
     if not modo_simple and company and company.etiqueta_logo_activo and company.etiqueta_logo_path:
         if resolver_ruta_upload(company.etiqueta_logo_path, current_app.config["LOGO_FOLDER"]):
             logo_etiqueta_url = url_for("settings.company_logo_etiqueta")
-    if not modo_simple:
-        mostrar_logo = bool(logo_etiqueta_url)
-        for it in items:
+    mostrar_logo = bool((not modo_simple) and logo_etiqueta_url)
+    for it in items:
+        it["codigo_font_pt"] = calcular_fuente_codigo(it["codigo"], tamano, mostrar_logo, modo_simple)
+        if not modo_simple:
             it["nombre_font_pt"] = calcular_fuente_nombre(it["product"].name, tamano, estilo, mostrar_logo)
+    if not modo_simple:
         alto_barras = alto_barras_etiqueta(tamano, mostrar_logo)
     return render_template(
         "etiquetas_print.html", items=items, tamano=tamano,
