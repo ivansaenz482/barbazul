@@ -329,7 +329,7 @@ def api_buscar_productos():
     items = query.order_by(Product.name).limit(limit).all()
     exacto = None
     if q:
-        exacto = query.filter(Product.barcode == q).first()
+        exacto = query.filter(db.func.lower(Product.barcode) == q.lower()).first()
         if not exacto:
             exacto = query.filter(db.func.lower(Product.sku) == q.lower()).first()
         if not exacto and q.isdigit():

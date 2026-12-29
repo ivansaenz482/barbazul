@@ -276,7 +276,7 @@ def caja_api_productos():
     items = query.order_by(Product.name).limit(limit).all()
     exacto = None
     if q:
-        exacto = query.filter(Product.barcode == q).first()
+        exacto = query.filter(db.func.lower(Product.barcode) == q.lower()).first()
         if not exacto:
             exacto = query.filter(db.func.lower(Product.sku) == q.lower()).first()
         if not exacto and q.isdigit():
@@ -380,7 +380,7 @@ def caja_api_producto():
         return jsonify({"error": "Búsqueda vacía"}), 400
 
     # Busqueda exacta: codigo de barras, luego SKU, luego id numerico
-    producto = Product.query.filter_by(active=True, barcode=q).first()
+    producto = Product.query.filter(Product.active.is_(True), db.func.lower(Product.barcode) == q.lower()).first()
     if not producto:
         producto = Product.query.filter(Product.active.is_(True), db.func.lower(Product.sku) == q.lower()).first()
     if not producto and q.isdigit():
@@ -643,7 +643,7 @@ def caja_etiquetas_imprimir():
             "precio": precio_de(product, lista),
             "svg": generar_barcode_svg(
                 codigo, incluir_texto=False, alto=alto_barras,
-                texto_etiqueta=True, quiet_zone=0.9,
+                texto_etiqueta=True, quiet_zone=2.5,
             ),
         })
     company = CompanySetting.actual()
