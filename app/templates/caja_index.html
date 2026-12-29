@@ -784,6 +784,9 @@ let SUG_INDEX = -1;
 let AVISO_TIMER = null;
 let SEARCH_TIMER = null;
 let SEARCH_SEQ = 0;
+const BORRADOR_KEY = 'pos_borrador_' + {{ current_user.user_id|tojson }} + '_' + {{ bodega|tojson }};
+let BORRADOR_LISTO = false;
+let GUARDAR_BORRADOR_ACTIVO = true;
 
 const $ = (id) => document.getElementById(id);
 const money = (n) => '$' + (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
@@ -1151,6 +1154,7 @@ function pintarCarrito() {
     actualizarDesglose(t);
     actualizarPago();
     if (cont) cont.scrollTop = scrollTop;
+    guardarBorrador();
 }
 
 function actualizarMecanico() {
@@ -1159,6 +1163,7 @@ function actualizarMecanico() {
     const activo = !!(sel && sel.value);
     if (field) field.classList.toggle('d-none', !activo);
     if (!activo && $('mecanico-pago')) $('mecanico-pago').value = '0.00';
+    guardarBorrador();
 }
 function ponerAporteMec(pct) {
     const sel = $('mecanico-select');
@@ -1277,6 +1282,7 @@ function actualizarPago() {
         const esGenerico = !$('cliente-id').value || $('cliente-id').value === 'consumidor_final';
         avisoCredito.classList.toggle('d-none', !(esCredito && esGenerico));
     }
+    guardarBorrador();
 }
 
 function togglePagoMixto() {
@@ -1374,6 +1380,7 @@ function pintarClienteActual() {
 function seleccionarCliente(c) {
     CLIENTE_ACTUAL = c || { customer_id: 'consumidor_final', full_name: 'Consumidor Final', cedula: '' };
     pintarClienteActual();
+    guardarBorrador();
     if (c && c.customer_id) avisar(`Cliente: ${c.full_name}`);
     enfocarBuscador();
 }
@@ -1631,6 +1638,7 @@ if (catSelect) catSelect.addEventListener('change', async function () {
 
 $('lista-precios').addEventListener('change', function () {
     LISTA = this.value;
+    guardarBorrador();
     pintarGrid();
     if (input.value.trim()) pintarSugerenciasDesde(PRODUCTOS, input.value.trim());
     pintarFrecuentes();
@@ -1651,6 +1659,8 @@ document.addEventListener('keydown', function (e) {
 });
 
 /* ---------------- Enviar ---------------- */
+$('form-caja').addEventListener('input', guardarBorrador);
+$('form-caja').addEventListener('change', guardarBorrador);
 $('form-caja').addEventListener('submit', function (e) {
     if (!CART.length) {
         e.preventDefault();
@@ -1712,9 +1722,125 @@ $('form-caja').addEventListener('submit', function (e) {
     $('btn-registrar').disabled = true;
 });
 
+/* ---------------- Borrador de venta (no perder al refrescar) ---------------- */
+function borrarBorrador() {
+    try { localStorage.removeItem(BORRADOR_KEY); } catch (e) { /* sin almacenamiento */ }
+}
+
+function guardarBorrador() {
+    if (!BORRADOR_LISTO || !GUARDAR_BORRADOR_ACTIVO) return;
+    try {
+        const docSel = document.querySelector('select[name="document_type"]');
+        const emSel = $('emisor-select');
+        const vSel = $('vendedor-select');
+        const mSel = $('mecanico-select');
+        const pmSel = $('payment-method');
+        const datos = {
+            ts: Date.now(),
+            cart: CART.map(function (c) { return Object.assign({}, c); }),
+            cliente: CLIENTE_ACTUAL,
+            lista: LISTA,
+            document_type: docSel ? docSel.value : '',
+            emisor_id: emSel ? emSel.value : '',
+            payment_type: $('payment-type') ? $('payment-type').value : 'efectivo',
+            payment_method: pmSel ? pmSel.value : 'efectivo',
+            card_type: $('card-type') ? $('card-type').value : '',
+            transfer_bank: $('transfer-bank') ? $('transfer-bank').value : '',
+            marcar_pagada: $('marcar-pagada') ? $('marcar-pagada').checked : true,
+            recibido: $('recibido-input') ? $('recibido-input').value : '',
+            vendedor_id: vSel ? vSel.value : '',
+            mecanico_id: mSel ? mSel.value : '',
+            mecanico_pago: $('mecanico-pago') ? $('mecanico-pago').value : '0.00',
+            pago_mixto: $('pago-mixto') ? $('pago-mixto').checked : false,
+            mix_efectivo: $('mix-efectivo') ? $('mix-efectivo').value : '0.00',
+            mix_transferencia: $('mix-transferencia') ? $('mix-transferencia').value : '0.00',
+            mix_transfer_bank: $('mix-transfer-bank') ? $('mix-transfer-bank').value : '',
+            mix_tarjeta: $('mix-tarjeta') ? $('mix-tarjeta').value : '0.00',
+            mix_card_type: $('mix-card-type') ? $('mix-card-type').value : '',
+        };
+        localStorage.setItem(BORRADOR_KEY, JSON.stringify(datos));
+    } catch (e) { /* sin almacenamiento */ }
+}
+
+function aplicarBorrador() {
+    if (!GUARDAR_BORRADOR_ACTIVO) return;
+    let datos = null;
+    try { datos = JSON.parse(localStorage.getItem(BORRADOR_KEY) || 'null'); } catch (e) { datos = null; }
+    if (!datos || typeof datos !== 'object') return;
+    if (Array.isArray(datos.cart)) {
+        CART = datos.cart
+            .filter(function (c) { return c && c.product_id && Number(c.qty) > 0; })
+            .map(function (c) {
+                c.qty = Math.max(1, parseInt(c.qty, 10) || 1);
+                c.price = Number(c.price) || 0;
+                c._prep = true;
+                return c;
+            });
+    }
+    if (datos.lista) {
+        LISTA = datos.lista;
+        if ($('lista-precios')) $('lista-precios').value = datos.lista;
+    }
+    if (datos.cliente && datos.cliente.customer_id) CLIENTE_ACTUAL = datos.cliente;
+    const docSel = document.querySelector('select[name="document_type"]');
+    if (docSel && datos.document_type && Array.from(docSel.options).some(function (o) { return o.value === datos.document_type; })) {
+        docSel.value = datos.document_type;
+    }
+    const emSel = $('emisor-select');
+    if (emSel && datos.emisor_id && Array.from(emSel.options).some(function (o) { return o.value === String(datos.emisor_id); })) {
+        emSel.value = String(datos.emisor_id);
+    }
+    const pt = $('payment-type');
+    if (pt && datos.payment_type && Array.from(pt.options).some(function (o) { return o.value === datos.payment_type; })) {
+        pt.value = datos.payment_type;
+    }
+    if ($('marcar-pagada') && typeof datos.marcar_pagada === 'boolean') $('marcar-pagada').checked = datos.marcar_pagada;
+    if ($('payment-method') && datos.payment_method) {
+        $('payment-method').value = datos.payment_method;
+        document.querySelectorAll('#metodos button').forEach(function (b) {
+            b.classList.toggle('activo', b.dataset.metodo === datos.payment_method);
+        });
+    }
+    if ($('card-type')) {
+        $('card-type').value = datos.card_type || '';
+        document.querySelectorAll('#card-type-buttons button').forEach(function (b) {
+            b.classList.toggle('activo', !!datos.card_type && b.dataset.card === datos.card_type);
+        });
+    }
+    if ($('transfer-bank')) {
+        $('transfer-bank').value = datos.transfer_bank || '';
+        document.querySelectorAll('#transfer-bank-buttons button').forEach(function (b) {
+            b.classList.toggle('activo', !!datos.transfer_bank && b.dataset.bank === datos.transfer_bank);
+        });
+    }
+    if ($('recibido-input')) $('recibido-input').value = datos.recibido || '';
+    if ($('pago-mixto')) $('pago-mixto').checked = !!datos.pago_mixto;
+    if ($('mix-efectivo')) $('mix-efectivo').value = datos.mix_efectivo || '0.00';
+    if ($('mix-transferencia')) $('mix-transferencia').value = datos.mix_transferencia || '0.00';
+    if ($('mix-transfer-bank')) $('mix-transfer-bank').value = datos.mix_transfer_bank || '';
+    if ($('mix-tarjeta')) $('mix-tarjeta').value = datos.mix_tarjeta || '0.00';
+    if ($('mix-card-type')) $('mix-card-type').value = datos.mix_card_type || '';
+    const vSel = $('vendedor-select');
+    if (vSel && datos.vendedor_id && Array.from(vSel.options).some(function (o) { return o.value === String(datos.vendedor_id); })) {
+        vSel.value = String(datos.vendedor_id);
+    }
+    const mSel = $('mecanico-select');
+    if (mSel && datos.mecanico_id && Array.from(mSel.options).some(function (o) { return o.value === String(datos.mecanico_id); })) {
+        mSel.value = String(datos.mecanico_id);
+    }
+    if ($('mecanico-pago') && datos.mecanico_pago) $('mecanico-pago').value = datos.mecanico_pago;
+    actualizarTipoTarjeta();
+    actualizarMecanico();
+    if (CART.length) {
+        setTimeout(function () { avisar('Venta en curso restaurada: ' + CART.length + ' producto(s)'); }, 350);
+    }
+}
+
 /* ---------------- Recibo ---------------- */
 const ULTIMA_VENTA = {{ ultima_venta_id or 'null' }};
 if (ULTIMA_VENTA) {
+    GUARDAR_BORRADOR_ACTIVO = false;
+    borrarBorrador();
     const modal = new bootstrap.Modal($('modal-imprimir'));
     $('imprimir-venta').textContent = ULTIMA_VENTA;
     $('btn-imprimir').addEventListener('click', function () {
@@ -1727,6 +1853,8 @@ if (ULTIMA_VENTA) {
     history.replaceState(null, '', window.location.pathname);
 }
 
+if (GUARDAR_BORRADOR_ACTIVO) aplicarBorrador();
+BORRADOR_LISTO = true;
 pintarGrid();
 pintarFrecuentes();
 pintarCarrito();
