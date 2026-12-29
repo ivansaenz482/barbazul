@@ -179,6 +179,35 @@
         </div>
     </div>
 
+    {% if cert_info %}
+        {% if cert_info.error %}
+        <div class="alert alert-danger py-2 small mt-3 mb-0">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i> {{ cert_info.error }}
+        </div>
+        {% else %}
+        <div class="alert {{ 'alert-danger' if cert_info.estado == 'vencido' or cert_info.coincide == false else ('alert-warning' if cert_info.estado == 'por_vencer' else 'alert-success') }} py-2 small mt-3 mb-0">
+            <i class="bi bi-patch-check-fill me-1"></i>
+            <strong>Certificado:</strong> {{ cert_info.titular }}
+            {% if cert_info.identificacion %} · Identificación: {{ cert_info.identificacion }}{% endif %}
+            · <strong>Vence:</strong> {{ cert_info.vence }}
+            {% if cert_info.estado == 'vencido' %}
+                · <strong>VENCIDO</strong>
+            {% elif cert_info.estado == 'por_vencer' %}
+                · <strong>Vence en {{ cert_info.dias }} día(s)</strong>
+            {% else %}
+                · Vigente ({{ cert_info.dias }} días restantes)
+            {% endif %}
+            {% if cert_info.coincide == false %}
+            <div class="fw-bold text-danger mt-1">
+                El RUC/identificación del certificado ({{ cert_info.identificacion or 'desconocido' }}) NO coincide con el RUC configurado ({{ cfg.ruc or 'vacío' }}).
+            </div>
+            {% elif cert_info.coincide %}
+            <div class="fw-semibold mt-1">Coincide con el RUC configurado.</div>
+            {% endif %}
+        </div>
+        {% endif %}
+    {% endif %}
+
     <div class="mt-4 d-flex gap-2">
         <button type="submit" class="btn btn-primary">Guardar configuración</button>
         <a href="{{ url_for('sri.sri_config', emisor_id=cfg.id) if cfg else url_for('sri.sri_config') }}" class="btn btn-secondary">Cancelar</a>

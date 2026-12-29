@@ -1,4 +1,5 @@
 import os
+import re
 import uuid
 from datetime import datetime, date, timezone
 
@@ -40,6 +41,53 @@ def _validar_certificado_p12(datos, password):
             f"El certificado está vencido (venció el {vence.astimezone().strftime('%d/%m/%Y')})."
         )
     return cert
+
+
+def _info_certificado(cfg, archivo_ok):
+    """Devuelve datos publicos del certificado (titular, vencimiento y coincidencia de RUC)."""
+    if not cfg or not archivo_ok or not cfg.cert_path:
+        return None
+    try:
+        from cryptography.hazmat.primitives.serialization import pkcs12
+        from cryptography.x509.oid import NameOID
+        with open(cfg.cert_path, "rb") as entrada:
+            datos = entrada.read()
+        _clave, cert, _extras = pkcs12.load_key_and_certificates(
+            datos, (cfg.cert_password or "").encode("utf-8")
+        )
+        if cert is None:
+            return {"error": "El archivo no contiene un certificado legible."}
+        ahora = datetime.now(timezone.utc)
+        vence = cert.not_valid_after_utc
+        dias = (vence - ahora).days
+        titular = ""
+        identificacion = ""
+        for attr in cert.subject:
+            valor = str(attr.value or "").strip()
+            if attr.oid == NameOID.COMMON_NAME and valor and not titular:
+                titular = valor
+            if not identificacion:
+                m = re.search(r"(?<!\d)(\d{13}|\d{10})(?!\d)", valor)
+                if m:
+                    identificacion = m.group(1)
+        if not titular:
+            cns = cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+            if cns:
+                titular = str(cns[0].value)
+        coincide = None
+        if identificacion and cfg.ruc:
+            coincide = (identificacion == (cfg.ruc or "").strip())
+        estado = "vencido" if dias < 0 else ("por_vencer" if dias <= 30 else "vigente")
+        return {
+            "titular": titular or "—",
+            "identificacion": identificacion or "",
+            "vence": vence.astimezone().strftime("%d/%m/%Y"),
+            "dias": dias,
+            "estado": estado,
+            "coincide": coincide,
+        }
+    except Exception:  # noqa: BLE001
+        return {"error": "No se pudo leer el certificado con la contraseña guardada."}
 
 
 @sri_bp.route("/config", methods=["GET", "POST"])
@@ -174,8 +222,10 @@ def sri_config():
         emisor_id = (request.args.get("emisor_id") or "").strip()
         cfg = SriConfig.query.get(int(emisor_id)) if emisor_id.isdigit() else SriConfig.actual()
     cert_archivo_ok = bool(cfg and cfg.cert_path and os.path.isfile(cfg.cert_path))
+    cert_info = _info_certificado(cfg, cert_archivo_ok)
     return render_template("sri_config.html", cfg=cfg, emisores=emisores,
-                           cert_archivo_ok=cert_archivo_ok, es_nuevo=(cfg is None))
+                           cert_archivo_ok=cert_archivo_ok, cert_info=cert_info,
+                           es_nuevo=(cfg is None))
 
 
 @sri_bp.route("/config/<int:emisor_id>/predeterminar", methods=["POST"])
