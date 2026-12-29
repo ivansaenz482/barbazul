@@ -36,6 +36,12 @@
             <label class="form-check-label" for="perm_reporte_caja"><strong>Reporte de Caja</strong> — ver “Cierre de Caja” y “Ventas por Cliente” filtrado por día facturado</label>
             <div class="form-text">Es el único reporte que verá. Los demás reportes seguirán bloqueados.</div>
         </div>
+        <hr>
+        <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="perm_elegir_vendedor" id="perm_elegir_vendedor" {% if user.perm_elegir_vendedor %}checked{% endif %}>
+            <label class="form-check-label" for="perm_elegir_vendedor"><strong>Elegir vendedor en Caja</strong> — al cobrar puede seleccionar el vendedor de esa venta</label>
+            <div class="form-text">Útil si varios vendedores comparten una caja o si el usuario registra ventas para otros vendedores.</div>
+        </div>
     </div>
 
     <div class="alert alert-info small">

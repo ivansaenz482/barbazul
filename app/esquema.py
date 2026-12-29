@@ -90,6 +90,11 @@ COLUMNAS_COLORES = {
     "caja_dias": [("color", "VARCHAR(20) NULL")],
 }
 
+# Permiso para elegir el vendedor de la venta en Caja
+COLUMNAS_USUARIOS = {
+    "users": [("perm_elegir_vendedor", "TINYINT(1) NULL DEFAULT 0")],
+}
+
 # Tipo de tarjeta (debito/credito) y banco de transferencia en los pagos
 COLUMNAS_PAGOS = {
     "payments": [
@@ -201,6 +206,11 @@ def asegurar_columnas_pagos(log=print):
 def asegurar_columnas_colores(log=print):
     """Agrega las columnas de color de usuario y de caja."""
     return _agregar_columnas(COLUMNAS_COLORES, log)
+
+
+def asegurar_columnas_usuarios(log=print):
+    """Agrega columnas de permisos personalizados de usuario."""
+    return _agregar_columnas(COLUMNAS_USUARIOS, log)
 
 
 def asegurar_columnas_marcas(log=print):
@@ -343,6 +353,7 @@ def aplicar_ajustes_al_arrancar(app):
             agregadas += asegurar_columnas_xml_sri(log=log)
             agregadas += asegurar_columnas_sri_multi(log=log)
             agregadas += asegurar_columnas_colores(log=log)
+            agregadas += asegurar_columnas_usuarios(log=log)
             agregadas += asegurar_columnas_marcas(log=log)
             agregadas += asegurar_columnas_pagos(log=log)
             agregadas += asegurar_columnas_cajas(log=log)

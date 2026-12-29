@@ -46,6 +46,7 @@ class User(db.Model, UserMixin):
     perm_edit_stock = db.Column(db.Boolean, default=False)
     perm_edit_pedidos = db.Column(db.Boolean, default=False)
     perm_reporte_caja = db.Column(db.Boolean, default=False)
+    perm_elegir_vendedor = db.Column(db.Boolean, default=False)
 
     def initials(self):
         partes = self.full_name.strip().split()

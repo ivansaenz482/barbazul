@@ -1,12 +1,16 @@
 import os
+import io
 import uuid
 import math
 from datetime import datetime, date, timedelta
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app
+from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app, send_file
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 from sqlalchemy import func
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.utils import get_column_letter
 
 from app.extensions import db
 from app.models import (Supplier, Product, SupplierOrder, SupplierOrderDetail,
@@ -102,25 +106,21 @@ def orders_list():
     return render_template("supplier_orders_list.html", orders=orders, q=q)
 
 
-@supplier_orders_bp.route("/sugeridos")
-@login_required
-@role_required("administrador")
-def pedidos_sugeridos():
-    """Pedidos sugeridos por proveedor usando stock actual + stock minimo/maximo
-    + historial de ventas SISCOM 2026."""
+def _datos_pedidos_sugeridos(args):
+    """Calcula los pedidos sugeridos por proveedor a partir de filtros (HTML y Excel)."""
     from app.models import Category
-    categoria = (request.args.get("categoria") or "").strip()
-    supplier_id = (request.args.get("supplier_id") or "").strip()
-    q = (request.args.get("q") or "").strip()[:80]
-    periodo_raw = (request.args.get("periodo") or "90").strip()
-    cobertura_raw = (request.args.get("cobertura") or "90").strip()
+    categoria = (args.get("categoria") or "").strip()
+    supplier_id = (args.get("supplier_id") or "").strip()
+    q = (args.get("q") or "").strip()[:80]
+    periodo_raw = (args.get("periodo") or "90").strip()
+    cobertura_raw = (args.get("cobertura") or "90").strip()
     try:
         cobertura = int(cobertura_raw)
     except (TypeError, ValueError):
         cobertura = 90
     if cobertura not in (15, 30, 45, 60, 90, 120, 150, 180, 240, 365):
         cobertura = 90
-    min_ventas = 2 if request.args.get("min_ventas") == "2" else 0
+    min_ventas = 2 if args.get("min_ventas") == "2" else 0
 
     hoy = fecha_local()
     anio_hist = db.session.query(func.max(HistorialVenta.anio)).scalar() or 2026
@@ -132,7 +132,7 @@ def pedidos_sugeridos():
         dias_periodo = max(1, (fin_real - inicio).days + 1)
         inicio_dt = datetime.combine(inicio, datetime.min.time())
         fin_dt = datetime.combine(fin_real + timedelta(days=1), datetime.min.time())
-        periodo_label = f"Año {anio_hist}"
+        periodo_label = f"A?o {anio_hist}"
     else:
         try:
             periodo = int(periodo_raw)
@@ -144,9 +144,8 @@ def pedidos_sugeridos():
         dias_periodo = periodo
         inicio_dt = datetime.combine(inicio, datetime.min.time())
         fin_dt = datetime.combine(hoy + timedelta(days=1), datetime.min.time())
-        periodo_label = f"Últimos {periodo} días"
+        periodo_label = f"?ltimos {periodo} d?as"
 
-    # Ventas historicas SISCOM del periodo por producto
     ventas_map = {}
     try:
         filas = (
@@ -171,7 +170,6 @@ def pedidos_sugeridos():
         db.session.rollback()
         ventas_map = {}
 
-    # Ultimo costo conocido en compras historicas (respaldo si el producto no tiene costo)
     ultimo_costo = {}
     try:
         filas_costo = (
@@ -248,6 +246,8 @@ def pedidos_sugeridos():
             "costo": costo,
             "subtotal": subtotal,
             "por_demanda": uds > 0,
+            "categoria": p.category.name if p.category else "",
+            "marca": p.brand or "",
         })
         grupos[clave]["total"] += subtotal
         grupos[clave]["unidades"] += sugerido
@@ -262,20 +262,141 @@ def pedidos_sugeridos():
         key=lambda g: (g["supplier"] is None, -g["total"],
                        g["supplier"].name if g["supplier"] else ""),
     )
+    return {
+        "grupos": grupos_lista,
+        "selected_categoria": categoria, "selected_supplier": supplier_id, "q": q,
+        "periodo": periodo, "cobertura": cobertura, "min_ventas": min_ventas,
+        "periodo_label": periodo_label, "dias_periodo": dias_periodo, "anio_hist": anio_hist,
+        "total_general": total_general, "total_unidades": total_unidades,
+        "total_productos": total_productos,
+    }
+
+
+@supplier_orders_bp.route("/sugeridos")
+@login_required
+@role_required("administrador")
+def pedidos_sugeridos():
+    """Pedidos sugeridos por proveedor usando stock actual + stock minimo/maximo
+    + historial de ventas SISCOM 2026."""
+    from app.models import Category
+    ctx = _datos_pedidos_sugeridos(request.args)
     categorias = Category.query.order_by(Category.name).all()
     suppliers = Supplier.query.order_by(Supplier.name).all()
     return render_template(
-        "supplier_orders_sugeridos.html",
-        grupos=grupos_lista, categorias=categorias, suppliers=suppliers,
-        selected_categoria=categoria, selected_supplier=supplier_id, q=q,
-        periodo=periodo, cobertura=cobertura, min_ventas=min_ventas,
-        periodo_label=periodo_label, dias_periodo=dias_periodo, anio_hist=anio_hist,
-        total_general=total_general, total_unidades=total_unidades,
-        total_productos=total_productos,
+        "supplier_orders_sugeridos.html", categorias=categorias, suppliers=suppliers,
         today=date.today().isoformat(),
         now=datetime.now().strftime("%d/%m/%Y %H:%M"),
+        **ctx,
     )
 
+
+@supplier_orders_bp.route("/sugeridos/excel")
+@login_required
+@role_required("administrador")
+def pedidos_sugeridos_excel():
+    """Exporta los pedidos sugeridos filtrados a Excel."""
+    ctx = _datos_pedidos_sugeridos(request.args)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Pedidos sugeridos"
+    bold = Font(bold=True)
+    header_fill = PatternFill("solid", fgColor="0B3A4F")
+    header_font = Font(bold=True, color="FFFFFF")
+    group_fill = PatternFill("solid", fgColor="DCEFF4")
+    total_fill = PatternFill("solid", fgColor="FFF3CD")
+    thin = Side(style="thin", color="D9E2E8")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    ws["A1"] = "Pedidos Sugeridos a Proveedor"
+    ws["A1"].font = Font(bold=True, size=14, color="0B3A4F")
+    ws.merge_cells("A1:R1")
+    ws["A2"] = (f"Periodo de ventas: {ctx['periodo_label']}  |  Cobertura: {ctx['cobertura']} d?as  |  "
+                f"Historial SISCOM {ctx['anio_hist']}  |  Productos: {ctx['total_productos']}  |  "
+                f"Unidades: {ctx['total_unidades']}  |  Costo estimado: ${ctx['total_general']:,.2f}")
+    ws["A2"].font = Font(size=10, color="44546A")
+    ws.merge_cells("A2:R2")
+
+    headers = ["Proveedor", "C?digo", "Producto", "Marca", "Categor?a", "Stock Local", "Stock Matriz",
+               "Stock Total", "M?n.", "M?x.", f"Vendidos ({ctx['periodo_label']})", "Promedio/mes",
+               "Cobertura actual (d?as)", "Objetivo", "Pedir", "Costo unit.", "Subtotal", "?ltima venta", "Tipo"]
+    header_row = 4
+    for col, titulo in enumerate(headers, 1):
+        c = ws.cell(row=header_row, column=col, value=titulo)
+        c.font = header_font; c.fill = header_fill; c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True); c.border = border
+    ws.freeze_panes = "A5"
+    ws.auto_filter.ref = f"A{header_row}:{get_column_letter(len(headers))}{header_row}"
+
+    row = header_row + 1
+    money_fmt = '#,##0.00'
+    for g in ctx["grupos"]:
+        proveedor = g["supplier"].name if g["supplier"] else "Sin proveedor asignado"
+        for it in g["items"]:
+            p = it["product"]
+            valores = [
+                proveedor, p.sku or p.barcode or p.product_id, p.name, it["marca"], it["categoria"],
+                it["stock_local"], it["stock_matriz"], it["stock"], it["min_stock"], it["max_stock"],
+                it["uds"], it["promedio_mes"], it["cobertura_actual"] if it["cobertura_actual"] is not None else "",
+                it["objetivo"], it["sugerido"], it["costo"], it["subtotal"],
+                it["ultima_venta"].strftime("%d/%m/%Y") if it["ultima_venta"] else "",
+                "Por ventas" if it["por_demanda"] else "Bajo stock m?nimo",
+            ]
+            for col, valor in enumerate(valores, 1):
+                c = ws.cell(row=row, column=col, value=valor)
+                c.border = border
+                if col in (16, 17):
+                    c.number_format = money_fmt
+                if col in (10, 11, 13, 14, 15):
+                    c.alignment = Alignment(horizontal="right")
+            row += 1
+        c = ws.cell(row=row, column=1, value=f"Total {proveedor}")
+        c.font = bold; c.fill = total_fill
+        ws.cell(row=row, column=2, value=f"{len(g['items'])} producto(s)").font = bold
+        ws.cell(row=row, column=2).fill = total_fill
+        ws.cell(row=row, column=13, value=g["unidades"]).font = bold
+        ws.cell(row=row, column=13).fill = total_fill
+        ws.cell(row=row, column=15, value=g["total"]).font = bold
+        ws.cell(row=row, column=15).fill = total_fill
+        ws.cell(row=row, column=15).number_format = money_fmt
+        for col in range(1, len(headers) + 1):
+            ws.cell(row=row, column=col).border = border
+        row += 1
+
+    row += 1
+    ws.cell(row=row, column=1, value="TOTAL GENERAL").font = bold
+    ws.cell(row=row, column=1).fill = total_fill
+    ws.cell(row=row, column=2, value=f"{ctx['total_productos']} producto(s)").font = bold
+    ws.cell(row=row, column=2).fill = total_fill
+    ws.cell(row=row, column=13, value=ctx["total_unidades"]).font = bold
+    ws.cell(row=row, column=13).fill = total_fill
+    ws.cell(row=row, column=15, value=ctx["total_general"]).font = bold
+    ws.cell(row=row, column=15).fill = total_fill
+    ws.cell(row=row, column=15).number_format = money_fmt
+
+    widths = [30, 18, 46, 16, 20, 11, 11, 11, 8, 8, 16, 13, 16, 10, 9, 12, 12, 12, 18]
+    for i, w in enumerate(widths, 1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+
+    ws2 = wb.create_sheet("Resumen proveedores")
+    ws2.append(["Proveedor", "Productos", "Unidades sugeridas", "Costo estimado"])
+    for col in range(1, 5):
+        c = ws2.cell(row=1, column=col); c.font = header_font; c.fill = header_fill; c.alignment = Alignment(horizontal="center")
+    for g in ctx["grupos"]:
+        ws2.append([g["supplier"].name if g["supplier"] else "Sin proveedor asignado",
+                    len(g["items"]), g["unidades"], round(g["total"], 2)])
+    ws2.append(["TOTAL", ctx["total_productos"], ctx["total_unidades"], round(ctx["total_general"], 2)])
+    for c in ws2[ws2.max_row]:
+        c.font = bold; c.fill = total_fill
+    for r in range(2, ws2.max_row + 1):
+        ws2.cell(row=r, column=4).number_format = money_fmt
+    for i, w in enumerate([34, 12, 18, 16], 1):
+        ws2.column_dimensions[get_column_letter(i)].width = w
+
+    salida = io.BytesIO()
+    wb.save(salida)
+    salida.seek(0)
+    nombre = f"pedidos_sugeridos_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+    return send_file(salida, as_attachment=True, download_name=nombre,
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @supplier_orders_bp.route("/nuevo", methods=["GET", "POST"])

@@ -458,7 +458,17 @@
                 <div class="row g-2 mb-2">
                     <div class="col-6">
                         <label class="form-label small mb-1">Vendedor en caja</label>
-                        {% if vendedor_caja %}
+                        {% if puede_elegir_vendedor and vendedores %}
+                        <select name="vendedor_id" id="vendedor-select" class="form-select form-select-sm"
+                                title="Elegir el vendedor de esta venta">
+                            {% for v in vendedores %}
+                            <option value="{{ v.seller_id }}" {% if vendedor_caja and v.seller_id == vendedor_caja.seller_id %}selected{% endif %}>
+                                {{ v.name }}{% if v.commission_percent and v.commission_percent > 0 %} ({{ "%.0f"|format(v.commission_percent) }}%){% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">Puedes asignar esta venta a otro vendedor.</div>
+                        {% elif vendedor_caja %}
                         <div class="vendedor-fijo" title="Vendedor asignado automáticamente a esta caja">
                             <i class="bi bi-person-check-fill"></i>
                             <span class="nombre">{{ vendedor_caja.name }}</span>

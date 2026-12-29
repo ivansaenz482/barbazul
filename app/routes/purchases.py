@@ -49,6 +49,14 @@ def api_buscar_productos_compra():
             ))
     total = query.count()
     items = query.order_by(Product.name).limit(limit).all()
+    exacto = None
+    if q:
+        exacto = query.filter(db.func.lower(Product.barcode) == q.lower()).first()
+        if not exacto:
+            exacto = query.filter(db.func.lower(Product.sku) == q.lower()).first()
+    if exacto:
+        items = [exacto] + [p for p in items if p.product_id != exacto.product_id]
+        items = items[:limit]
     salida = []
     for p in items:
         salida.append({

@@ -68,6 +68,7 @@ def user_new():
             bodega=bodega,
             color=color,
             active=True,
+            perm_elegir_vendedor=(request.form.get("perm_elegir_vendedor") == "on"),
         )
         db.session.add(new_user)
         db.session.commit()
@@ -114,6 +115,7 @@ def user_edit(user_id):
             if color:
                 user.color = color
         user.active = nuevo_activo
+        user.perm_elegir_vendedor = request.form.get("perm_elegir_vendedor") == "on"
 
         new_password = request.form.get("password", "")
         if new_password:
@@ -146,6 +148,7 @@ def user_permisos_edit(user_id):
         user.perm_edit_stock = request.form.get("perm_edit_stock") == "on"
         user.perm_edit_pedidos = request.form.get("perm_edit_pedidos") == "on"
         user.perm_reporte_caja = request.form.get("perm_reporte_caja") == "on"
+        user.perm_elegir_vendedor = request.form.get("perm_elegir_vendedor") == "on"
         db.session.commit()
         flash(f"Permisos de '{user.full_name}' actualizados correctamente.", "success")
         registrar("permisos_cambiados", detalle=f"Permisos de '{user.username}'", entidad="usuario", entidad_id=user.user_id)

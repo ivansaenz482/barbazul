@@ -161,9 +161,16 @@ def caja_index():
     ids_ventas_hoy = [s.sale_id for s in ventas_hoy]
 
     # ---- Vendedor de la caja y su comision de hoy ----
-    # Solo el vendedor que esta en caja (el usuario actual); el administrador usa "Administrador".
+    # Por defecto: el usuario de la caja (o "Administrador" si es admin).
+    # Si el admin o el usuario tiene permiso "Elegir vendedor en Caja", puede escoger el vendedor de la venta.
     vendedor_caja = _vendedor_de_caja(current_user)
-    vendedores = [vendedor_caja]
+    puede_elegir_vendedor = bool(current_user.is_admin() or getattr(current_user, "perm_elegir_vendedor", False))
+    if puede_elegir_vendedor:
+        vendedores = Seller.query.filter_by(active=True).order_by(Seller.name).all()
+        if not any(v.seller_id == vendedor_caja.seller_id for v in vendedores):
+            vendedores = [vendedor_caja] + vendedores
+    else:
+        vendedores = [vendedor_caja]
     filas_comision = []
     ventas_v = [s for s in ventas_hoy if s.vendedor_id == vendedor_caja.seller_id]
     total_v = round(sum(float(s.total_amount or 0) for s in ventas_v), 2)
@@ -228,7 +235,8 @@ def caja_index():
                            ventas_hoy=ventas_hoy, total_hoy=total_hoy,
                            ultima_venta_id=ultima_venta_id, bodega=_bodega_caja(),
                            iva_pct=iva_porcentaje_actual(), frecuentes=frecuentes,
-                           vendedores=vendedores, vendedor_caja=vendedor_caja, mecanicos=mecanicos,
+                           vendedores=vendedores, vendedor_caja=vendedor_caja,
+                           puede_elegir_vendedor=puede_elegir_vendedor, mecanicos=mecanicos,
                            total_comision=total_comision, ventas_sin_vendedor=ventas_sin_vendedor,
                            sin_vendedor_count=sin_vendedor_count,
                            filas_mecanicos=filas_mecanicos, total_mec_aporte=total_mec_aporte,
@@ -516,8 +524,15 @@ def caja_registrar():
         return redirect(url_for("caja.caja_index"))
     receipt_number = request.form.get("receipt_number", "").strip() or None
 
-    # El vendedor de la caja es siempre el usuario actual (o "Administrador" si es admin).
-    vendedor = _vendedor_de_caja(current_user)
+    # El vendedor de la caja es el usuario actual, salvo que tenga permiso de elegir vendedor.
+    puede_elegir_vendedor = bool(current_user.is_admin() or getattr(current_user, "perm_elegir_vendedor", False))
+    vendedor = None
+    if puede_elegir_vendedor:
+        vendedor_raw = (request.form.get("vendedor_id") or "").strip()
+        if vendedor_raw.isdigit():
+            vendedor = Seller.query.filter_by(seller_id=int(vendedor_raw), active=True).first()
+    if not vendedor:
+        vendedor = _vendedor_de_caja(current_user)
 
     mecanico_raw = (request.form.get("mecanico_id") or "").strip()
     mecanico = None

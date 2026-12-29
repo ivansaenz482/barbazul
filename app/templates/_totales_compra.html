@@ -28,6 +28,7 @@
                 <span class="input-group-text">$</span>
                 <input type="text" inputmode="decimal" name="total_factura" id="tot_total"
                        class="form-control fw-bold" placeholder="0.00" value="{{ tot_ini }}">
+                <button type="button" class="btn btn-outline-secondary" id="tot_recalcular" title="Recalcular total con el IVA %">Recalcular</button>
             </div>
         </div>
     </div>
@@ -125,11 +126,18 @@
     form.addEventListener('input', function (e) {
         var t = e.target;
         if (t && (t.classList.contains('tot-qty') || t.classList.contains('tot-cost'))) {
+            // Si se habia escrito un total manual y luego se cambian cantidades/costos, se recalcula con el IVA %.
+            totalManual = false;
             recalcular();
         }
     });
     pctEl.addEventListener('input', function () { totalManual = false; recalcular(); });
     totEl.addEventListener('input', function () { totalManual = true; recalcular(); });
+    var btnRecal = document.getElementById('tot_recalcular');
+    if (btnRecal) btnRecal.addEventListener('click', function () {
+        totalManual = false;
+        recalcular();
+    });
     recalcular();
 })();
 </script>
