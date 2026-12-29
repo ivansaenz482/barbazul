@@ -113,13 +113,13 @@ def pedidos_sugeridos():
     supplier_id = (request.args.get("supplier_id") or "").strip()
     q = (request.args.get("q") or "").strip()[:80]
     periodo_raw = (request.args.get("periodo") or "90").strip()
-    cobertura_raw = (request.args.get("cobertura") or "30").strip()
+    cobertura_raw = (request.args.get("cobertura") or "90").strip()
     try:
         cobertura = int(cobertura_raw)
     except (TypeError, ValueError):
-        cobertura = 30
-    if cobertura not in (15, 30, 45, 60):
-        cobertura = 30
+        cobertura = 90
+    if cobertura not in (15, 30, 45, 60, 90, 120, 150, 180, 240, 365):
+        cobertura = 90
     min_ventas = 2 if request.args.get("min_ventas") == "2" else 0
 
     hoy = fecha_local()
@@ -138,7 +138,7 @@ def pedidos_sugeridos():
             periodo = int(periodo_raw)
         except (TypeError, ValueError):
             periodo = 90
-        if periodo not in (30, 90, 180):
+        if periodo not in (30, 60, 90, 180, 365):
             periodo = 90
         inicio = hoy - timedelta(days=periodo - 1)
         dias_periodo = periodo

@@ -158,7 +158,7 @@ def _transfer_bank_valido(payment_method, transfer_bank):
 
 
 def _ejecutar_entrega(sale, descontar_stock=True, marcar_pagada=True, payment_method="efectivo", receipt_number=None,
-                      card_type=None, transfer_bank=None):
+                      card_type=None, transfer_bank=None, pagos=None):
     """
     Descuenta stock, registra movimientos de inventario y, si corresponde,
     marca la venta como pagada de inmediato. Se usa tanto al crear una
@@ -208,15 +208,31 @@ def _ejecutar_entrega(sale, descontar_stock=True, marcar_pagada=True, payment_me
         sale.status = "pendiente"
     elif marcar_pagada:
         sale.status = "pagado"
-        db.session.add(Payment(
-            sale_id=sale.sale_id,
-            amount=total_amount,
-            payment_method=payment_method,
-            card_type=_card_type_valido(payment_method, card_type),
-            transfer_bank=_transfer_bank_valido(payment_method, transfer_bank),
-            receipt_number=receipt_number,
-            registered_by=current_user.user_id,
-        ))
+        if pagos:
+            for pago in pagos:
+                metodo_p = pago.get("payment_method", "efectivo")
+                monto_p = como_float(redondear(pago.get("amount") or 0))
+                if monto_p <= 0:
+                    continue
+                db.session.add(Payment(
+                    sale_id=sale.sale_id,
+                    amount=monto_p,
+                    payment_method=metodo_p,
+                    card_type=_card_type_valido(metodo_p, pago.get("card_type")),
+                    transfer_bank=_transfer_bank_valido(metodo_p, pago.get("transfer_bank")),
+                    receipt_number=receipt_number,
+                    registered_by=current_user.user_id,
+                ))
+        else:
+            db.session.add(Payment(
+                sale_id=sale.sale_id,
+                amount=total_amount,
+                payment_method=payment_method,
+                card_type=_card_type_valido(payment_method, card_type),
+                transfer_bank=_transfer_bank_valido(payment_method, transfer_bank),
+                receipt_number=receipt_number,
+                registered_by=current_user.user_id,
+            ))
     else:
         # Efectivo, pero pendiente de cobro (ej. se entrega hoy, se cobra en la semana)
         sale.status = "pendiente"

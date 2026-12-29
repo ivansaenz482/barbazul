@@ -7,13 +7,13 @@
 {%- endmacro %}
 
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-    <h2>📦 Productos{% if ver_inactivos %} archivados{% endif %}</h2>
+    <h2>📦 Productos{% if ver_inactivos %} inactivos{% endif %}</h2>
     <div class="d-flex gap-2 flex-wrap">
         {% if ver_inactivos %}
         <a href="{{ url_for('products.products_list') }}" class="btn btn-outline-secondary">← Ver productos activos</a>
         {% else %}
             {% if inactivos_count %}
-            <a href="{{ url_for('products.products_list', inactivos=1) }}" class="btn btn-outline-secondary">Ver archivados ({{ inactivos_count }})</a>
+            <a href="{{ url_for('products.products_list', inactivos=1) }}" class="btn btn-outline-secondary">Ver inactivos ({{ inactivos_count }})</a>
             {% endif %}
             {% if sin_precio %}
             <a href="{{ url_for('products.products_list', pendientes=1) }}"
@@ -31,7 +31,7 @@
 {% if ver_inactivos %}
 <div class="alert alert-secondary py-2">
     <i class="bi bi-archive me-1"></i>
-    Productos eliminados del catálogo. <strong>No se borra su historial</strong> de compras, ventas ni movimientos; puedes consultar su Kardex o reactivarlos.
+    Productos <strong>inactivos</strong>. No se borra su historial de compras, ventas ni movimientos; puedes consultar su Kardex o activarlos nuevamente.
 </div>
 {% endif %}
 
@@ -77,8 +77,8 @@
                 <th>Categoría</th>
                 <th>Presentación</th>
                 <th>Código barras</th>
-                <th>Precio 1</th>
-                <th>Precio 2</th>
+                <th>PVP 1 (Contado)</th>
+                <th>PVP 2 (Mayorista)</th>
                 {% if current_user.ve_todas_bodegas() %}
                 <th>Stock Local</th>
                 <th>Stock Matriz</th>
@@ -121,7 +121,7 @@
                 <td style="min-width: 108px;">
                     {% if current_user.can_edit_stock() and p.active %}
                     <input type="number" step="0.01" min="0" class="form-control form-control-sm price-input"
-                           data-field="sale_price" value="{{ '%.2f'|format(p.sale_price or 0) }}" aria-label="Precio 1 de {{ p.name }}">
+                           data-field="sale_price" value="{{ '%.2f'|format(p.sale_price or 0) }}" aria-label="PVP 1 de {{ p.name }}">
                     {% elif (p.sale_price or 0) > 0 %}
                     ${{ "%.2f"|format(p.sale_price) }}
                     {% else %}
@@ -131,7 +131,7 @@
                 <td style="min-width: 108px;">
                     {% if current_user.can_edit_stock() and p.active %}
                     <input type="number" step="0.01" min="0" class="form-control form-control-sm price-input"
-                           data-field="price_mayorista" value="{{ '%.2f'|format(p.price_mayorista or 0) }}" aria-label="Precio 2 de {{ p.name }}">
+                           data-field="price_mayorista" value="{{ '%.2f'|format(p.price_mayorista or 0) }}" aria-label="PVP 2 de {{ p.name }}">
                     {% else %}
                     ${{ "%.2f"|format(p.price_mayorista or 0) }}
                     {% endif %}
@@ -146,7 +146,7 @@
                 {% endif %}
                 <td>
                     {% if not p.active %}
-                        <span class="badge bg-secondary">Archivado</span>
+                        <span class="badge bg-secondary">Inactivo</span>
                     {% elif p.stock_status() == "bajo" %}
                         <span class="badge bg-danger">⚠ Bajo stock</span>
                     {% elif p.stock_status() == "sobre" %}
@@ -158,17 +158,18 @@
                 {% if current_user.can_edit_stock() %}
                 <td>
                     {% if p.active %}
-                    <button type="button" class="btn btn-sm btn-outline-success btn-guardar-precio" title="Guardar Precio 1 y Precio 2">
-                        <i class="bi bi-check2"></i> Precios
+                    <button type="button" class="btn btn-sm btn-outline-success btn-guardar-precio" title="Guardar PVP 1 y PVP 2">
+                        <i class="bi bi-check2"></i> PVP
                     </button>
+                    <a href="{{ url_for('products.product_kardex', product_id=p.product_id) }}" class="btn btn-sm btn-outline-secondary" title="Ver Kardex"><i class="bi bi-journal-text me-1"></i>Kardex</a>
                     <a href="{{ url_for('products.product_edit', product_id=p.product_id) }}" class="btn btn-sm btn-outline-primary">Editar</a>
-                    <form method="POST" action="{{ url_for('products.product_delete', product_id=p.product_id) }}" class="d-inline" onsubmit="return confirm('¿Eliminar este producto del catálogo? Solo se permite si su stock está en 0; se conservará todo su historial de compras, ventas y movimientos.');">
-                        <button type="submit" class="btn btn-sm btn-outline-danger">Eliminar</button>
+                    <form method="POST" action="{{ url_for('products.product_delete', product_id=p.product_id) }}" class="d-inline" onsubmit="return confirm('¿Inactivar este producto? Ya no aparecerá en Caja; su historial y stock se conservan y puedes reactivarlo después.');">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Inactivar</button>
                     </form>
                     {% else %}
                     <a href="{{ url_for('products.product_kardex', product_id=p.product_id) }}" class="btn btn-sm btn-outline-secondary">Kardex</a>
-                    <form method="POST" action="{{ url_for('products.product_reactivate', product_id=p.product_id) }}" class="d-inline" onsubmit="return confirm('¿Reactivar este producto?');">
-                        <button type="submit" class="btn btn-sm btn-outline-success">Reactivar</button>
+                    <form method="POST" action="{{ url_for('products.product_reactivate', product_id=p.product_id) }}" class="d-inline" onsubmit="return confirm('¿Activar nuevamente este producto?');">
+                        <button type="submit" class="btn btn-sm btn-outline-success">Activar</button>
                     </form>
                     {% endif %}
                     <span class="price-msg small ms-1"></span>
@@ -220,7 +221,7 @@
     .prod-sugerencias {
         position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 1060;
         background: #fff; border: 1px solid #cfe3ea; border-radius: 13px;
-        box-shadow: 0 16px 38px rgba(7, 36, 56, .18); max-height: 380px; overflow-y: auto; padding: .3rem;
+        box-shadow: 0 16px 38px rgba(7, 36, 56, .18); max-height: 420px; overflow-y: auto; padding: .3rem;
     }
     .prod-sug-item {
         display: flex; align-items: center; gap: .65rem; width: 100%;
@@ -262,18 +263,21 @@
     function marcar() {
         panel.querySelectorAll('.prod-sug-item').forEach(function (el, i) { el.classList.toggle('activa', i === activo); });
     }
-    function pintar(items, texto) {
+    function pintar(items, texto, total) {
         sugerencias = items || [];
         activo = sugerencias.length ? 0 : -1;
         if (!sugerencias.length) {
             panel.innerHTML = `<div class="prod-sug-vacio">Sin coincidencias para "<strong>${esc(texto)}</strong>".</div>`;
         } else {
-            panel.innerHTML = sugerencias.map(function (p, i) {
-                const meta = [p.sku, p.barcode, p.brand, p.category].filter(Boolean).map(esc).join(' · ') || 'Sin código';
+            const nTotal = Number(total || sugerencias.length);
+            panel.innerHTML = `<div class="small text-muted px-2 py-1 border-bottom">${nTotal} coincidencia(s) · mostrando ${sugerencias.length}</div>` + sugerencias.map(function (p, i) {
+                const meta = [p.brand ? ('Marca: ' + p.brand) : '', p.category, p.presentacion, p.sku, p.barcode].filter(Boolean).map(esc).join(' · ') || 'Sin código';
+                const precios = `PVP1 ${dinero(p.sale_price)} · PVP2 ${dinero(p.price_mayorista)} · Crédito ${dinero(p.price_credito)}`;
                 return `<button type="button" class="prod-sug-item ${i === activo ? 'activa' : ''}" data-idx="${i}">
                     <span class="psi-info">
                         <span class="psi-nombre">${esc(p.name)}</span>
                         <span class="psi-meta">${meta}</span>
+                        <span class="psi-meta">${precios}</span>
                     </span>
                     <span class="psi-stock text-success">
                         <span class="d-block">Local: ${Number(p.stock_local || 0)}</span>
@@ -296,12 +300,13 @@
         const mySeq = ++seq;
         const params = new URLSearchParams(filtros);
         params.set('q', texto || '');
+        params.set('limit', '300');
         try {
             const res = await fetch(API_BUSCAR + '?' + params.toString(), { headers: { 'Accept': 'application/json' } });
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const data = await res.json();
             if (mySeq !== seq) return null;
-            pintar(data.items || [], texto);
+            pintar(data.items || [], texto, data.total);
             return data.items || [];
         } catch (e) {
             if (mySeq === seq) ocultar();

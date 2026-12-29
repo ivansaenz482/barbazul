@@ -134,10 +134,16 @@
                 <div>Pago: <strong>CRÉDITO</strong>{% if sale.due_date %} — vence {{ sale.due_date.strftime("%d/%m/%Y") }}{% endif %}</div>
                 <div class="gris">Plazo: {{ sale.customer.credit_term_days or "0" }} días</div>
             {% else %}
-                {% set metodo = sale.payments[0].metodo_label()|upper if sale.payments and sale.payments[0].payment_method else "EFECTIVO" %}
-                <div>Pago: <strong>{{ metodo }}</strong></div>
-                {% if sale.payments and sale.payments[0].receipt_number %}
-                <div>N° recibo: {{ sale.payments[0].receipt_number }}</div>
+                {% if sale.payments and sale.payments|length > 1 %}
+                    {% for pago in sale.payments %}
+                    <div>Pago: <strong>{{ pago.metodo_label()|upper }}</strong> — ${{ "%.2f"|format(pago.amount) }}</div>
+                    {% endfor %}
+                {% else %}
+                    {% set metodo = sale.payments[0].metodo_label()|upper if sale.payments and sale.payments[0].payment_method else "EFECTIVO" %}
+                    <div>Pago: <strong>{{ metodo }}</strong></div>
+                    {% if sale.payments and sale.payments[0].receipt_number %}
+                    <div>N° recibo: {{ sale.payments[0].receipt_number }}</div>
+                    {% endif %}
                 {% endif %}
             {% endif %}
             <div>Estado: {% if sale.status == "pagado" %}CANCELADA{% elif sale.status == "vencido" %}VENCIDA{% else %}PENDIENTE{% endif %}</div>

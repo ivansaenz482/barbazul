@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, date, time, timedelta
 
 from flask import (Blueprint, render_template, request, redirect, url_for, flash,
-                   current_app, send_file, abort, Response)
+                   current_app, send_file, abort, Response, jsonify)
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
@@ -22,6 +22,50 @@ from app.dinero import redondear, parsear_monto, como_float, iguales, a_decimal
 from app.etiquetas import TAMANOS, TAMANO_DEFAULT
 
 purchases_bp = Blueprint("purchases", __name__, url_prefix="/compras")
+
+
+@purchases_bp.route("/api/productos")
+@login_required
+@role_required("administrador")
+def api_buscar_productos_compra():
+    """Búsqueda de productos para las compras (sin cargar miles de opciones en el HTML)."""
+    q = (request.args.get("q") or "").strip()[:100]
+    incluir_inactivos = request.args.get("inactivos") == "1"
+    try:
+        limit = max(1, min(300, int(request.args.get("limit") or 100)))
+    except (TypeError, ValueError):
+        limit = 100
+    query = Product.query
+    if not incluir_inactivos:
+        query = query.filter(Product.active.is_(True))
+    if q:
+        for tok in [t for t in q.split() if t][:5]:
+            patron = f"%{tok}%"
+            query = query.filter(db.or_(
+                Product.name.ilike(patron),
+                Product.sku.ilike(patron),
+                Product.barcode.ilike(patron),
+                Product.brand.ilike(patron),
+            ))
+    total = query.count()
+    items = query.order_by(Product.name).limit(limit).all()
+    salida = []
+    for p in items:
+        salida.append({
+            "product_id": p.product_id,
+            "name": p.name,
+            "sku": p.sku or "",
+            "barcode": p.barcode or "",
+            "brand": p.brand or "",
+            "category": p.category.name if p.category else "",
+            "cost_price": float(p.cost_price or 0),
+            "sale_price": float(p.sale_price or 0),
+            "price_mayorista": float(p.price_mayorista or 0),
+            "stock_local": int(p.current_stock or 0),
+            "stock_matriz": int(p.stock_matriz or 0),
+            "active": bool(p.active),
+        })
+    return jsonify({"total": int(total), "items": salida})
 
 
 def _totales_factura(subtotal, form):
@@ -264,7 +308,7 @@ def purchases_list():
 @role_required("administrador")
 def purchase_new():
     suppliers = Supplier.query.order_by(Supplier.name).all()
-    products = Product.query.filter_by(active=True).order_by(Product.name).all()
+    products = []
 
     context = {
         "suppliers": suppliers,
@@ -702,10 +746,7 @@ def purchase_edit(invoice_id):
     # Activos + productos archivados que ya estan en esta factura (para poder
     # editarla sin romper el historial de compras).
     ids_factura = {d.product_id for d in invoice.details}
-    products = [
-        p for p in Product.query.order_by(Product.name).all()
-        if p.active or p.product_id in ids_factura
-    ]
+    products = []
 
     # Ubicacion original donde ingreso el stock
     bodega_actual = invoice.bodega_destino or "local"

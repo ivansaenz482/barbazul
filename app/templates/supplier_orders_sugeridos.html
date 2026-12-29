@@ -37,8 +37,10 @@
         <label class="form-label small text-muted mb-1">Periodo de ventas</label>
         <select name="periodo" class="form-select form-select-sm">
             <option value="30" {% if periodo == 30 %}selected{% endif %}>Últimos 30 días</option>
+            <option value="60" {% if periodo == 60 %}selected{% endif %}>Últimos 60 días</option>
             <option value="90" {% if periodo == 90 %}selected{% endif %}>Últimos 90 días</option>
-            <option value="180" {% if periodo == 180 %}selected{% endif %}>Últimos 180 días</option>
+            <option value="180" {% if periodo == 180 %}selected{% endif %}>Últimos 180 días (6 meses)</option>
+            <option value="365" {% if periodo == 365 %}selected{% endif %}>Últimos 365 días (1 año)</option>
             <option value="2026" {% if periodo == '2026' %}selected{% endif %}>Año {{ anio_hist }} completo</option>
         </select>
     </div>
@@ -49,6 +51,12 @@
             <option value="30" {% if cobertura == 30 %}selected{% endif %}>30 días</option>
             <option value="45" {% if cobertura == 45 %}selected{% endif %}>45 días</option>
             <option value="60" {% if cobertura == 60 %}selected{% endif %}>60 días</option>
+            <option value="90" {% if cobertura == 90 %}selected{% endif %}>3 meses (90 días)</option>
+            <option value="120" {% if cobertura == 120 %}selected{% endif %}>4 meses (120 días)</option>
+            <option value="150" {% if cobertura == 150 %}selected{% endif %}>5 meses (150 días)</option>
+            <option value="180" {% if cobertura == 180 %}selected{% endif %}>6 meses (180 días)</option>
+            <option value="240" {% if cobertura == 240 %}selected{% endif %}>8 meses (240 días)</option>
+            <option value="365" {% if cobertura == 365 %}selected{% endif %}>1 año (365 días)</option>
         </select>
     </div>
     <div class="col-6 col-md-3 col-lg-3">

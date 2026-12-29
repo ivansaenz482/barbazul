@@ -87,6 +87,16 @@
 
         var pct = parseFloat(pctEl.value || '0');
         if (isNaN(pct) || pct < 0) pct = 0;
+        form.querySelectorAll('.cost-con-iva').forEach(function (el) {
+            var tr = el.closest('tr');
+            var ci = tr ? tr.querySelector('.tot-cost') : null;
+            var c = ci ? centavosDe(ci.value) / 100 : 0;
+            el.value = (Math.round(c * (1 + pct / 100) * 100) / 100).toFixed(2);
+            var qEl = tr ? tr.querySelector('.tot-qty') : null;
+            var q = qEl ? (parseInt(qEl.value || '0', 10) || 0) : 0;
+            var subEl = tr ? tr.querySelector('.subtotal-linea') : null;
+            if (subEl) subEl.textContent = '$' + fmt(Math.round(c * q * 100));
+        });
         var ivaCents, totalCents;
         if (totalManual) {
             totalCents = centavosDe(totEl.value);

@@ -10,14 +10,29 @@ TAMANOS = {
     "38x25": {"ancho": 38, "alto": 25, "etiqueta": "38 × 25 mm (1,5×1)"},
     "40x30": {"ancho": 40, "alto": 30, "etiqueta": "40 × 30 mm"},
     "32x25": {"ancho": 32, "alto": 25, "etiqueta": "32 × 25 mm"},
+    "50x30": {"ancho": 50, "alto": 30, "etiqueta": "50 × 30 mm"},
+    "60x40": {"ancho": 60, "alto": 40, "etiqueta": "60 × 40 mm"},
     "100x50": {"ancho": 100, "alto": 50, "etiqueta": "100 × 50 mm (4×2)"},
 }
+
+ESTILOS = {
+    "estandar": {"etiqueta": "Estándar (nombre + código + precio)"},
+    "detallada": {"etiqueta": "Detallada (marca + nombre + código + precio)"},
+    "compacta": {"etiqueta": "Compacta (nombre corto + precio)"},
+}
+
+ESTILO_DEFAULT = "estandar"
 
 TAMANO_DEFAULT = "50x25"
 
 
 def obtener_tamano(clave):
     return TAMANOS.get(str(clave or "").strip(), TAMANOS[TAMANO_DEFAULT])
+
+
+def obtener_estilo(clave):
+    clave = str(clave or "").strip()
+    return clave if clave in ESTILOS else ESTILO_DEFAULT
 
 
 def codigo_de(product):

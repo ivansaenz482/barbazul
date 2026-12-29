@@ -60,20 +60,7 @@
     .cart-line .info .n { font-weight: 700; font-size: .84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cart-line .info .c { font-size: .7rem; color: #7b8b98; }
     .cart-line .sub { font-weight: 700; font-size: .86rem; min-width: 58px; text-align: right; }
-    .price-box {
-        display: inline-flex; align-items: center; gap: .1rem; flex: 0 0 auto;
-        border: 1px solid #cfe3ea; border-radius: 8px; background: #f8fcfd;
-        padding: .05rem .3rem; font-size: .78rem; font-weight: 700; color: #0e7490;
-    }
-    .price-box input {
-        width: 62px; border: 0; background: transparent; text-align: right;
-        font-weight: 700; font-size: .8rem; color: #0b3a4f; padding: 0; box-shadow: none !important;
-    }
-    .price-box input:focus { outline: 2px solid rgba(20,184,166,.35); border-radius: 4px; }
-    @media (max-width: 767.98px) {
-        .cart-line { flex-wrap: wrap; }
-        .cart-line .info { flex: 1 1 100%; }
-    }
+    .price-fijo { font-weight: 700; font-size: .8rem; color: #0e7490; white-space: nowrap; }
     .qty-box { display: inline-flex; align-items: center; border: 1px solid #d8e3e9; border-radius: 8px; overflow: hidden; }
     .qty-box button { border: 0; background: #f4f9fb; width: 24px; height: 26px; font-weight: 700; color: #0e7490; }
     .qty-box input { width: 34px; border: 0; text-align: center; font-size: .8rem; font-weight: 600; padding: 0; }
@@ -406,9 +393,9 @@
                 <div class="ms-auto d-flex align-items-center gap-1">
                     <span class="small text-muted">Lista:</span>
                     <select id="lista-precios" class="form-select form-select-sm pos-select-lista">
-                        <option value="contado">Precio 1 (Contado)</option>
+                        <option value="contado">PVP 1 (Contado)</option>
                         <option value="credito">Crédito</option>
-                        <option value="mayorista">Precio 2 (Mayorista)</option>
+                        <option value="mayorista">PVP 2 (Mayorista)</option>
                     </select>
                 </div>
             </div>
@@ -543,7 +530,7 @@
                     {% endif %}
                 </div>
 
-                <div class="mt-2">
+                <div class="mt-2" id="forma-pago-normal">
                     <label class="form-label small mb-1">Forma de pago</label>
                     <div class="metodos" id="metodos">
                         <button type="button" class="activo" data-metodo="efectivo"><i class="bi bi-cash"></i> Efectivo</button>
@@ -579,6 +566,51 @@
                 <div class="form-check form-switch mt-2">
                     <input class="form-check-input" type="checkbox" name="marcar_pagada" id="marcar-pagada" checked onchange="actualizarPago()">
                     <label class="form-check-label small" for="marcar-pagada">Cobrar de inmediato</label>
+                </div>
+
+                <div class="form-check form-switch mt-1">
+                    <input class="form-check-input" type="checkbox" id="pago-mixto" onchange="togglePagoMixto()">
+                    <label class="form-check-label small" for="pago-mixto">Pago mixto (efectivo + transferencia / tarjeta)</label>
+                </div>
+
+                <div id="pago-mixto-field" class="mt-2 p-2 border rounded bg-light d-none">
+                    <input type="hidden" name="pago_mixto" id="pago-mixto-val" value="">
+                    <div class="row g-2">
+                        <div class="col-4">
+                            <label class="form-label small mb-1">Efectivo</label>
+                            <input type="number" step="0.01" min="0" name="mix_efectivo" id="mix-efectivo"
+                                   class="form-control form-control-sm" value="0.00" oninput="actualizarPago()">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small mb-1">Transferencia</label>
+                            <input type="number" step="0.01" min="0" name="mix_transferencia" id="mix-transferencia"
+                                   class="form-control form-control-sm" value="0.00" oninput="actualizarPago()">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small mb-1">Banco transf.</label>
+                            <select name="mix_transfer_bank" id="mix-transfer-bank" class="form-select form-select-sm">
+                                <option value="">-- Banco --</option>
+                                <option value="guayaquil">Guayaquil</option>
+                                <option value="pichincha">Pichincha</option>
+                                <option value="deuna">DeUna</option>
+                            </select>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small mb-1">Tarjeta</label>
+                            <input type="number" step="0.01" min="0" name="mix_tarjeta" id="mix-tarjeta"
+                                   class="form-control form-control-sm" value="0.00" oninput="actualizarPago()">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small mb-1">Tipo tarjeta</label>
+                            <select name="mix_card_type" id="mix-card-type" class="form-select form-select-sm">
+                                <option value="">-- Tipo --</option>
+                                <option value="debito">Débito</option>
+                                <option value="credito">Crédito</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="small mt-1 fw-semibold" id="mix-resumen">Reparte el total entre efectivo, transferencia y/o tarjeta.</div>
+                    <div class="form-text">La suma de los pagos debe ser igual al total de la venta.</div>
                 </div>
 
                 <div id="recibido-field" class="mt-2">
@@ -804,7 +836,7 @@ async function buscarEnServidor(texto) {
     const params = new URLSearchParams();
     if (texto) params.set('q', texto);
     if (CATEGORIA) params.set('categoria', CATEGORIA);
-    params.set('limit', '96');
+    params.set('limit', '300');
     try {
         const res = await fetch(API_PRODUCTOS + '?' + params.toString(), { headers: { 'Accept': 'application/json' } });
         if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -851,21 +883,23 @@ function pintarSugerenciasDesde(items, texto) {
     if (limpiar) limpiar.classList.toggle('d-none', !texto);
     if (!texto) { ocultarSugerencias(); return; }
 
-    SUGERENCIAS = (items || []).slice(0, 8);
+    SUGERENCIAS = (items || []).slice(0, 300);
     if (SUG_INDEX < 0 || SUG_INDEX >= SUGERENCIAS.length) SUG_INDEX = SUGERENCIAS.length ? 0 : -1;
 
     if (!SUGERENCIAS.length) {
         panel.innerHTML = `<div class="sug-vacio">Sin coincidencias para "<strong>${esc(texto)}</strong>". Revisa el código o crea el producto.</div>`;
     } else {
-        panel.innerHTML = SUGERENCIAS.map(function (p, i) {
+        const totalCoinc = Number(PRODUCTOS_TOTAL || SUGERENCIAS.length);
+        panel.innerHTML = `<div class="small text-muted px-2 py-1 border-bottom">${totalCoinc} coincidencia(s) · mostrando ${SUGERENCIAS.length}</div>` + SUGERENCIAS.map(function (p, i) {
             const agotado = Number(p.current_stock) <= 0;
             const stockLocal = Number(p.stock_local || 0);
             const stockMatriz = Number(p.stock_matriz || 0);
-            const meta = [p.sku, p.barcode, p.category].filter(Boolean).map(esc).join(' · ') || 'Sin código';
+            const meta = [p.brand ? ('Marca: ' + p.brand) : '', p.category, p.presentacion, p.sku, p.barcode].filter(Boolean).map(esc).join(' · ') || 'Sin código';
             return `<button type="button" class="sug-item ${i === SUG_INDEX ? 'activa' : ''}" data-idx="${i}" role="option" aria-selected="${i === SUG_INDEX}">
                 <span class="sug-info">
                     <span class="sug-nombre">${esc(p.name)}</span>
                     <span class="sug-meta">${meta}</span>
+                    <span class="sug-meta">PVP1 ${money(p.sale_price)} · PVP2 ${money(p.price_mayorista)} · Crédito ${money(p.price_credito)}</span>
                 </span>
                 <span class="sug-stock ${agotado ? 'text-danger fw-bold' : 'text-success'}">
                     ${agotado ? 'Agotado<br>' : ''}
@@ -947,7 +981,7 @@ function pintarGrid() {
     const texto = input.value || '';
     const lista = PRODUCTOS;
     const total = PRODUCTOS_TOTAL || lista.length;
-    const visibles = lista.slice(0, 96);
+    const visibles = texto ? lista : lista.slice(0, 96);
     if (!visibles.length) {
         grid.innerHTML = `<div class="cart-empty" style="grid-column:1/-1;">No se encontraron productos${texto ? ' para: ' + esc(texto) : ''}.</div>`;
     } else {
@@ -1059,7 +1093,7 @@ function pintarCarrito() {
             return `<div class="cart-line">
                 <div class="info">
                     <div class="n">${esc(c.name)}</div>
-                    <div class="c">${c.barcode ? 'Código: ' + esc(c.barcode) + ' · ' : ''}Precio editable</div>
+                    <div class="c">${c.barcode ? 'Código: ' + esc(c.barcode) + ' · ' : ''}Precio fijo de lista (PVP en Productos)</div>
                     <div class="c">Stock Local: ${Number(c.stock_local || 0)} · Matriz: ${Number(c.stock_matriz || 0)}</div>
                 </div>
                 <div class="qty-box">
@@ -1068,11 +1102,7 @@ function pintarCarrito() {
                            onchange="setCantidad(${i}, this.value)" aria-label="Cantidad">
                     <button type="button" onclick="cambiarCantidad(${i}, 1)" aria-label="Agregar uno">+</button>
                 </div>
-                <div class="price-box" title="Precio unitario editable">
-                    <span>$</span>
-                    <input type="number" min="0.01" step="0.01" class="cart-price" value="${Number(c.price).toFixed(2)}"
-                           onchange="setPrecio(${i}, this.value)" aria-label="Precio unitario de ${esc(c.name)}">
-                </div>
+                <div class="price-fijo" title="Precio unitario definido en Productos">${money(c.price)} c/u</div>
                 <div class="sub">${money(c.price * c.qty)}</div>
                 <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="eliminarItem(${i})" title="Quitar del carrito" aria-label="Quitar del carrito">✕</button>
             </div>`;
@@ -1150,18 +1180,6 @@ function setCantidad(i, valor) {
     c.qty = q;
     pintarCarrito();
 }
-function setPrecio(i, valor) {
-    const c = CART[i];
-    if (!c) return;
-    const p = parseFloat(String(valor).replace(',', '.'));
-    if (!isFinite(p) || p <= 0) {
-        avisar('Ingresa un precio unitario mayor a 0.', true);
-        pintarCarrito();
-        return;
-    }
-    c.price = Math.round(p * 100) / 100;
-    pintarCarrito();
-}
 function eliminarItem(i) { CART.splice(i, 1); pintarCarrito(); }
 function limpiarCarrito() {
     if (CART.length && !confirm('¿Vaciar el carrito?')) return;
@@ -1176,7 +1194,28 @@ function actualizarPago() {
     const esEfectivo = $('payment-type').value === 'efectivo';
     const cobraAhora = $('marcar-pagada').checked;
     const metodoPago = $('payment-method').value;
-    const verRecibido = esEfectivo && cobraAhora && metodoPago === 'efectivo';
+    const chkMixto = $('pago-mixto');
+    if (!esEfectivo && chkMixto && chkMixto.checked) chkMixto.checked = false;
+    const mixtoActivo = !!(chkMixto && chkMixto.checked && esEfectivo && cobraAhora);
+    const mixtoField = $('pago-mixto-field');
+    if (mixtoField) mixtoField.classList.toggle('d-none', !mixtoActivo);
+    if ($('pago-mixto-val')) $('pago-mixto-val').value = mixtoActivo ? '1' : '';
+    if ($('forma-pago-normal')) $('forma-pago-normal').classList.toggle('d-none', mixtoActivo);
+    if (mixtoActivo) {
+        const ef = parseFloat($('mix-efectivo').value) || 0;
+        const tr = parseFloat($('mix-transferencia').value) || 0;
+        const tj = parseFloat($('mix-tarjeta').value) || 0;
+        const suma = Math.round((ef + tr + tj) * 100) / 100;
+        const dif = Math.round((total - suma) * 100) / 100;
+        const res = $('mix-resumen');
+        if (res) {
+            if (suma <= 0) { res.className = 'small mt-1 fw-semibold text-muted'; res.textContent = 'Reparte el total entre efectivo, transferencia y/o tarjeta.'; }
+            else if (Math.abs(dif) < 0.01) { res.className = 'small mt-1 fw-semibold text-success'; res.textContent = 'Cuadra con el total: ' + money(suma); }
+            else if (dif > 0) { res.className = 'small mt-1 fw-semibold text-danger'; res.textContent = 'Falta ' + money(dif) + ' para completar ' + money(total) + '.'; }
+            else { res.className = 'small mt-1 fw-semibold text-warning'; res.textContent = 'Sobra ' + money(-dif) + ' respecto al total ' + money(total) + '.'; }
+        }
+    }
+    const verRecibido = !mixtoActivo && esEfectivo && cobraAhora && metodoPago === 'efectivo';
     $('recibido-field').style.display = verRecibido ? '' : 'none';
 
     if (verRecibido) {
@@ -1193,6 +1232,20 @@ function actualizarPago() {
         const esGenerico = !$('cliente-id').value || $('cliente-id').value === 'consumidor_final';
         avisoCredito.classList.toggle('d-none', !(esCredito && esGenerico));
     }
+}
+
+function togglePagoMixto() {
+    const chk = $('pago-mixto');
+    if (!chk) return;
+    if (chk.checked) {
+        if ($('payment-type').value !== 'efectivo') $('payment-type').value = 'efectivo';
+        if (!$('marcar-pagada').checked) $('marcar-pagada').checked = true;
+        const suma = (parseFloat($('mix-efectivo').value) || 0) +
+                    (parseFloat($('mix-transferencia').value) || 0) +
+                    (parseFloat($('mix-tarjeta').value) || 0);
+        if (suma <= 0) $('mix-efectivo').value = totalCarrito().toFixed(2);
+    }
+    actualizarPago();
 }
 
 function ponerRecibido(valor) {
@@ -1565,7 +1618,32 @@ $('form-caja').addEventListener('submit', function (e) {
         avisar('Hay un producto con precio 0. Corrige el precio antes de cobrar.', true);
         return;
     }
-    if ($('payment-type').value === 'efectivo' && $('marcar-pagada').checked &&
+    const mixtoActivo = $('pago-mixto').checked && $('payment-type').value === 'efectivo' && $('marcar-pagada').checked;
+    if (mixtoActivo) {
+        const t = totalCarrito();
+        const ef = parseFloat($('mix-efectivo').value) || 0;
+        const tr = parseFloat($('mix-transferencia').value) || 0;
+        const tj = parseFloat($('mix-tarjeta').value) || 0;
+        const suma = Math.round((ef + tr + tj) * 100) / 100;
+        if (suma <= 0 || Math.abs(suma - t) > 0.009) {
+            e.preventDefault();
+            avisar(`La suma de pagos mixtos (${money(suma)}) debe ser igual al total (${money(t)}).`, true);
+            $('pago-mixto-field').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+        }
+        if (tr > 0 && !$('mix-transfer-bank').value) {
+            e.preventDefault();
+            avisar('Elige el banco de la transferencia del pago mixto.', true);
+            $('mix-transfer-bank').focus();
+            return;
+        }
+        if (tj > 0 && !$('mix-card-type').value) {
+            e.preventDefault();
+            avisar('Elige si la tarjeta del pago mixto es débito o crédito.', true);
+            $('mix-card-type').focus();
+            return;
+        }
+    } else if ($('payment-type').value === 'efectivo' && $('marcar-pagada').checked &&
         $('payment-method').value === 'tarjeta' && !$('card-type').value) {
         e.preventDefault();
         $('card-type-field').classList.remove('d-none');
@@ -1573,8 +1651,7 @@ $('form-caja').addEventListener('submit', function (e) {
         $('card-type-field').scrollIntoView({ behavior: 'smooth', block: 'center' });
         avisar('Elige si la tarjeta es de débito o de crédito antes de cobrar.', true);
         return;
-    }
-    if ($('payment-type').value === 'efectivo' && $('marcar-pagada').checked &&
+    } else if ($('payment-type').value === 'efectivo' && $('marcar-pagada').checked &&
         $('payment-method').value === 'transferencia' && !$('transfer-bank').value) {
         e.preventDefault();
         $('transfer-bank-field').classList.remove('d-none');

@@ -61,12 +61,14 @@
 
         <hr>
         <h5>Productos</h5>
-        <table class="table" id="products-table">
+        <table class="table align-middle" id="products-table">
             <thead>
                 <tr>
-                    <th style="width: 45%;">Producto</th>
-                    <th style="width: 20%;">Cantidad</th>
-                    <th style="width: 25%;">Costo unitario</th>
+                    <th style="width: 34%;">Producto</th>
+                    <th style="width: 10%;">Cantidad</th>
+                    <th style="width: 14%;">Costo sin IVA</th>
+                    <th style="width: 13%;">Costo con IVA</th>
+                    <th class="text-end">Subtotal sin IVA</th>
                     <th></th>
                 </tr>
             </thead>
@@ -74,15 +76,19 @@
                 {% for d in invoice.details %}
                 <tr>
                     <td>
-                        <select name="product_id[]" class="form-select" required>
-                            <option value="">-- Selecciona --</option>
-                            {% for p in products %}
-                            <option value="{{ p.product_id }}" {% if d.product_id == p.product_id %}selected{% endif %}>{{ p.name }} {% if p.sku %}({{ p.sku }}){% endif %}{% if not p.active %} — archivado{% endif %}</option>
-                            {% endfor %}
-                        </select>
+                        <div class="prod-picker searchable-select" data-api="{{ url_for('purchases.api_buscar_productos_compra') }}?inactivos=1">
+                            <input type="hidden" name="product_id[]" class="picker-id" value="{{ d.product_id }}">
+                            <input type="hidden" name="nuevo_nombre[]" class="nuevo-nombre" value="">
+                            <input type="text" class="form-control form-control-sm picker-input"
+                                   value="{{ d.product.name if d.product else '' }}{% if d.product and d.product.sku %} ({{ d.product.sku }}){% endif %}"
+                                   placeholder="Busca por nombre, SKU, marca o código..." autocomplete="off">
+                            <div class="searchable-list d-none picker-list"></div>
+                        </div>
                     </td>
-                    <td><input type="number" name="quantity[]" min="1" class="form-control tot-qty" value="{{ d.quantity }}" required></td>
-                    <td><input type="number" step="0.0001" min="0" name="unit_cost[]" class="form-control tot-cost" value="{{ d.costo_label() }}" required></td>
+                    <td><input type="number" name="quantity[]" min="1" class="form-control form-control-sm tot-qty" value="{{ d.quantity }}" required></td>
+                    <td><input type="number" step="0.0001" min="0" name="unit_cost[]" class="form-control form-control-sm tot-cost" value="{{ d.costo_label() }}" required></td>
+                    <td><input type="text" class="form-control form-control-sm cost-con-iva" value="0.00" readonly tabindex="-1" aria-label="Costo con IVA"></td>
+                    <td class="text-end small subtotal-linea">$0.00</td>
                     <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)">✕</button></td>
                 </tr>
                 {% endfor %}
@@ -102,12 +108,103 @@
     </form>
 </div>
 
+<style>
+.searchable-select { position: relative; width: 100%; }
+.searchable-list { position: fixed; z-index: 3000; background:#fff; border:1px solid #ced4da; border-radius:.375rem; max-height:280px; overflow-y:auto; box-shadow:0 .5rem 1rem rgba(0,0,0,.15); }
+.searchable-item { display:block; padding:.45rem .65rem; cursor:pointer; font-size:.88rem; }
+.searchable-item .ss-code { display:block; font-size:.72rem; color:#6c757d; }
+.searchable-item:hover, .searchable-item.active { background:#e9ecef; }
+.searchable-item.ss-empty { color:#6c757d; cursor:default; }
+</style>
+
 <script>
+function initProdPicker(container) {
+    if (!container || container.dataset.bound === '1') return;
+    container.dataset.bound = '1';
+    const api = container.dataset.api;
+    const hidden = container.querySelector('.picker-id');
+    const input = container.querySelector('.picker-input');
+    const list = container.querySelector('.picker-list');
+    if (!api || !hidden || !input || !list) return;
+    const fila = container.closest('tr');
+    let timer = null, seq = 0, items = [], activo = -1;
+    function esc(v) {
+        return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function dinero(n) { return '$' + (Number(n) || 0).toFixed(2); }
+    function cerrar() { list.classList.add('d-none'); list.innerHTML = ''; items = []; activo = -1; }
+    function posicionar() {
+        const r = input.getBoundingClientRect();
+        list.style.position = 'fixed'; list.style.top = r.bottom + 'px'; list.style.left = r.left + 'px';
+        list.style.width = Math.max(r.width, 430) + 'px'; list.style.zIndex = 3000;
+    }
+    function pintar() {
+        list.innerHTML = '';
+        items.forEach(function (p, i) {
+            const el = document.createElement('div');
+            el.className = 'searchable-item' + (i === activo ? ' active' : '');
+            const meta = [p.brand ? ('Marca: ' + p.brand) : '', p.category, p.sku, p.barcode].filter(Boolean).join(' · ');
+            const precios = `Costo ${dinero(p.cost_price)} · PVP1 ${dinero(p.sale_price)} · Stock L:${p.stock_local || 0} M:${p.stock_matriz || 0}`;
+            el.innerHTML = `<strong>${esc(p.name)}</strong><span class="ss-code">${esc(meta || 'Sin código')}</span><span class="ss-code">${esc(precios)}</span>`;
+            el.addEventListener('mousedown', ev => ev.preventDefault());
+            el.addEventListener('click', () => elegir(p));
+            list.appendChild(el);
+        });
+        if (!items.length) list.innerHTML = '<div class="searchable-item ss-empty">Sin resultados</div>';
+        posicionar(); list.classList.remove('d-none');
+    }
+    function elegir(p) {
+        hidden.value = p.product_id;
+        input.value = p.name + (p.sku ? ' (' + p.sku + ')' : '');
+        cerrar();
+        const costoInput = fila ? fila.querySelector('input[name="unit_cost[]"]') : null;
+        if (costoInput && Number(p.cost_price) > 0) {
+            costoInput.value = String(Math.round(Number(p.cost_price) * 10000) / 10000);
+            costoInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+    }
+    async function buscar(texto) {
+        const mySeq = ++seq;
+        try {
+            const r = await fetch(api + '&q=' + encodeURIComponent(texto || ''), { headers: { 'Accept': 'application/json' } });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const data = await r.json();
+            if (mySeq !== seq) return;
+            items = data.items || []; activo = items.length ? 0 : -1; pintar();
+        } catch (err) { items = []; pintar(); }
+    }
+    input.addEventListener('input', function () {
+        hidden.value = '';
+        clearTimeout(timer);
+        timer = setTimeout(() => buscar(input.value.trim()), 180);
+    });
+    input.addEventListener('focus', function () { buscar(input.value.trim()); });
+    input.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); activo = (activo + 1) % items.length; pintar(); }
+        else if (e.key === 'ArrowUp' && items.length) { e.preventDefault(); activo = (activo - 1 + items.length) % items.length; pintar(); }
+        else if (e.key === 'Enter') { e.preventDefault(); if (activo >= 0 && items[activo]) elegir(items[activo]); }
+        else if (e.key === 'Escape') cerrar();
+    });
+    document.addEventListener('click', function (e) {
+        if (!list.classList.contains('d-none') && !container.contains(e.target)) cerrar();
+    });
+    window.addEventListener('resize', function () { if (!list.classList.contains('d-none')) posicionar(); });
+    window.addEventListener('scroll', function () { if (!list.classList.contains('d-none')) posicionar(); }, true);
+}
+
 function addRow() {
     const tbody = document.getElementById('products-body');
     const newRow = tbody.rows[0].cloneNode(true);
-    newRow.querySelectorAll('select, input').forEach(el => el.value = '');
+    newRow.querySelectorAll('input').forEach(el => el.value = '');
+    newRow.querySelectorAll('.cost-con-iva').forEach(el => el.value = '0.00');
+    newRow.querySelectorAll('.subtotal-linea').forEach(el => el.textContent = '$0.00');
+    newRow.querySelectorAll('.picker-list').forEach(l => { l.innerHTML = ''; l.classList.add('d-none'); });
+    const p = newRow.querySelector('.prod-picker');
+    if (p) delete p.dataset.bound;
     tbody.appendChild(newRow);
+    initProdPicker(p);
+    const inp = newRow.querySelector('.picker-input');
+    if (inp) inp.focus();
 }
 function removeRow(btn) {
     const tbody = document.getElementById('products-body');
@@ -117,6 +214,7 @@ function removeRow(btn) {
         alert('Debe haber al menos un producto.');
     }
 }
+document.querySelectorAll('.prod-picker').forEach(initProdPicker);
 const paymentSelect = document.getElementById('payment_type');
 const dueDateField = document.getElementById('due_date_field');
 const dueDateInput = document.getElementById('due_date');

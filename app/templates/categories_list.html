@@ -45,7 +45,7 @@
                 {% if current_user.is_admin() %}
                 <td>
                     <a href="{{ url_for('products.category_edit', category_id=c.category_id) }}" class="btn btn-sm btn-outline-primary">Editar</a>
-                    <form method="POST" action="{{ url_for('products.category_delete', category_id=c.category_id) }}" class="d-inline" onsubmit="return confirm('¿Eliminar esta categoría?');">
+                    <form method="POST" action="{{ url_for('products.category_delete', category_id=c.category_id) }}" class="d-inline" onsubmit="return confirm('{% set nprod = conteos.get(c.category_id, 0) %}¿Eliminar la categoría {{ c.name|e }}?{% if nprod %} Sus {{ nprod }} producto(s) quedarán sin categoría (no se borran).{% endif %}');">
                         <button type="submit" class="btn btn-sm btn-outline-danger">Eliminar</button>
                     </form>
                 </td>

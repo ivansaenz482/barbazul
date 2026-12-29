@@ -1,4 +1,7 @@
 {% set compacto = tamano.alto <= 25 %}
+{% set estilo = estilo or 'estandar' %}
+{% set detallada = estilo == 'detallada' %}
+{% set compacta = estilo == 'compacta' %}
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -29,17 +32,31 @@
             break-after: page;
         }
         .etiqueta:last-child { page-break-after: auto; break-after: auto; }
+        .marca {
+            font-size: {{ '5.5pt' if compacto else '6.8pt' }};
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: .3px;
+            line-height: 1;
+            width: 100%;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: #222;
+            margin-bottom: .2mm;
+        }
         .nombre {
-            font-size: {{ '7.2pt' if compacto else '9.5pt' }};
+            font-size: {{ '6.4pt' if (compacto or compacta) else ('8.6pt' if detallada else '9.5pt') }};
             font-weight: 800;
             text-align: center;
             line-height: 1.05;
             width: 100%;
-            max-height: 2.15em;
+            max-height: {{ '1.15em' if compacta else '2.15em' }};
             overflow: hidden;
             display: -webkit-box;
             -webkit-box-orient: vertical;
-            -webkit-line-clamp: 2;
+            -webkit-line-clamp: {{ '1' if compacta else '2' }};
             overflow-wrap: anywhere;
             word-break: break-word;
             letter-spacing: .1px;
@@ -116,7 +133,7 @@
 
 <div class="acciones no-print">
     <strong>{{ total_etiquetas }} etiqueta(s)</strong>
-    <span class="opacity-75 small">{{ tamano.etiqueta }} · {{ lista|capitalize }}</span>
+    <span class="opacity-75 small">{{ tamano.etiqueta }} · {{ estilo }} · {{ lista|capitalize }}</span>
     <span class="ms-auto"></span>
     <button type="button" class="btn" onclick="window.print()">🖨️ Imprimir</button>
     <button type="button" class="btn sec" onclick="window.close()">Cerrar</button>
@@ -127,7 +144,10 @@
         {% for _ in range(item.qty) %}
         {% set nombre = item.product.name or '' %}
         <div class="etiqueta">
-            <div class="nombre{% if nombre|length > 44 %} nombre-largo{% elif nombre|length > 26 %} nombre-medio{% endif %}">{{ nombre }}</div>
+            {% if detallada and item.product.brand %}
+            <div class="marca">{{ item.product.brand }}</div>
+            {% endif %}
+            <div class="nombre">{{ nombre }}</div>
             <div class="barras-wrap">
                 <div class="barras">
                     {% if item.svg %}

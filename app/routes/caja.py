@@ -10,7 +10,8 @@ from app.audit import registrar
 from app.dinero import redondear, parsear_monto, como_float
 from app.routes.sales import _validar_line_items, _ejecutar_entrega, _permite_venta_sin_stock, _avisar_stock_bajo
 from app.utils import generar_barcode_svg, role_required, perm_required, datos_empresa_desde_sri, datos_color
-from app.etiquetas import TAMANOS, TAMANO_DEFAULT, obtener_tamano, codigo_de, precio_de
+from app.etiquetas import (TAMANOS, TAMANO_DEFAULT, ESTILOS, ESTILO_DEFAULT,
+                           obtener_tamano, obtener_estilo, codigo_de, precio_de)
 from app.impuestos import iva_porcentaje_actual
 
 caja_bp = Blueprint("caja", __name__, url_prefix="/caja")
@@ -255,9 +256,9 @@ def caja_api_productos():
     q = request.args.get("q", "").strip()
     categoria = request.args.get("categoria", "").strip()
     try:
-        limit = max(1, min(96, int(request.args.get("limit") or 40)))
+        limit = max(1, min(500, int(request.args.get("limit") or 200)))
     except (TypeError, ValueError):
-        limit = 40
+        limit = 200
     query = _query_productos_vendibles()
     if categoria.isdigit():
         query = query.filter(Product.category_id == int(categoria))
@@ -269,6 +270,7 @@ def caja_api_productos():
                 Product.name.ilike(patron),
                 Product.sku.ilike(patron),
                 Product.barcode.ilike(patron),
+                Product.brand.ilike(patron),
             ))
     total = query.count()
     items = query.order_by(Product.name).limit(limit).all()
@@ -420,6 +422,21 @@ def caja_registrar():
         flash(error, "danger")
         return redirect(url_for("caja.caja_index"))
 
+    # El precio en Caja no es libre: debe coincidir con PVP 1, PVP 2 o precio crédito definidos en Productos.
+    for producto_l, _qty_l, precio_l in line_items:
+        permitidos = [
+            round(float(v or 0), 2)
+            for v in (producto_l.sale_price, producto_l.price_mayorista, producto_l.price_credito)
+        ]
+        permitidos = [v for v in permitidos if v > 0]
+        if not any(abs(round(float(precio_l), 2) - p) <= 0.009 for p in permitidos):
+            flash(
+                f"El precio de '{producto_l.name}' no coincide con PVP 1, PVP 2 ni crédito. "
+                "Edita los precios del producto en Productos.",
+                "danger",
+            )
+            return redirect(url_for("caja.caja_index"))
+
     customer_id = request.form.get("customer_id", "").strip()
     payment_type = request.form.get("payment_type", "efectivo")
     if payment_type not in ("efectivo", "credito"):
@@ -450,19 +467,50 @@ def caja_registrar():
             emisor = SriConfig.actual()
 
     marcar_pagada = request.form.get("marcar_pagada") == "on"
+    pago_mixto = (request.form.get("pago_mixto") == "1" or request.form.get("pago_mixto") == "on")
     payment_method = (request.form.get("payment_method") or "efectivo").strip().lower()
     if payment_method not in ("efectivo", "cheque", "transferencia", "tarjeta", "otro"):
         payment_method = "efectivo"
     card_type = (request.form.get("card_type") or "").strip().lower()
     if payment_method != "tarjeta" or card_type not in ("debito", "credito"):
         card_type = None
-    if payment_type == "efectivo" and marcar_pagada and payment_method == "tarjeta" and not card_type:
-        flash("Elige si el pago con tarjeta es de débito o de crédito.", "danger")
-        return redirect(url_for("caja.caja_index"))
     transfer_bank = (request.form.get("transfer_bank") or "").strip().lower()
     if payment_method != "transferencia" or transfer_bank not in ("guayaquil", "pichincha", "deuna"):
         transfer_bank = None
-    if payment_type == "efectivo" and marcar_pagada and payment_method == "transferencia" and not transfer_bank:
+    es_mixto = bool(pago_mixto and payment_type == "efectivo" and marcar_pagada)
+    pagos_mixtos = []
+    if es_mixto:
+        def _monto_mix(campo):
+            m = parsear_monto(request.form.get(campo))
+            return como_float(redondear(m or 0)) if (m is not None and m > 0) else 0.0
+        mix_ef = _monto_mix("mix_efectivo")
+        mix_tr = _monto_mix("mix_transferencia")
+        mix_tj = _monto_mix("mix_tarjeta")
+        mix_banco = (request.form.get("mix_transfer_bank") or "").strip().lower()
+        mix_tarjeta = (request.form.get("mix_card_type") or "").strip().lower()
+        if mix_tr > 0 and mix_banco not in ("guayaquil", "pichincha", "deuna"):
+            flash("Elige el banco de la transferencia del pago mixto (Guayaquil, Pichincha o DeUna).", "danger")
+            return redirect(url_for("caja.caja_index"))
+        if mix_tj > 0 and mix_tarjeta not in ("debito", "credito"):
+            flash("Elige si la tarjeta del pago mixto es de débito o de crédito.", "danger")
+            return redirect(url_for("caja.caja_index"))
+        if mix_ef > 0:
+            pagos_mixtos.append({"amount": mix_ef, "payment_method": "efectivo", "card_type": None, "transfer_bank": None})
+        if mix_tr > 0:
+            pagos_mixtos.append({"amount": mix_tr, "payment_method": "transferencia", "card_type": None, "transfer_bank": mix_banco})
+        if mix_tj > 0:
+            pagos_mixtos.append({"amount": mix_tj, "payment_method": "tarjeta", "card_type": mix_tarjeta, "transfer_bank": None})
+        if not pagos_mixtos:
+            flash("Agrega al menos un monto en el pago mixto (efectivo, transferencia o tarjeta).", "danger")
+            return redirect(url_for("caja.caja_index"))
+        # Para el pago mixto se usa el primer método como referencia del pago principal
+        payment_method = pagos_mixtos[0]["payment_method"]
+        card_type = pagos_mixtos[0]["card_type"]
+        transfer_bank = pagos_mixtos[0]["transfer_bank"]
+    elif payment_type == "efectivo" and marcar_pagada and payment_method == "tarjeta" and not card_type:
+        flash("Elige si el pago con tarjeta es de débito o de crédito.", "danger")
+        return redirect(url_for("caja.caja_index"))
+    elif payment_type == "efectivo" and marcar_pagada and payment_method == "transferencia" and not transfer_bank:
         flash("Elige el banco de la transferencia (Guayaquil, Pichincha o DeUna).", "danger")
         return redirect(url_for("caja.caja_index"))
     receipt_number = request.form.get("receipt_number", "").strip() or None
@@ -476,6 +524,15 @@ def caja_registrar():
         mecanico = Employee.query.filter_by(employee_id=int(mecanico_raw), role="mecanico", active=True).first()
 
     total_lineas = como_float(sum((redondear(redondear(up) * qty) for _, qty, up in line_items), redondear(0)))
+    if es_mixto:
+        suma_mixta = como_float(redondear(sum(p["amount"] for p in pagos_mixtos)))
+        if abs(round(suma_mixta - total_lineas, 2)) > 0.009:
+            flash(
+                f"El pago mixto suma ${suma_mixta:.2f} y la venta es ${total_lineas:.2f}. "
+                "Ajusta los montos para que coincidan.",
+                "danger",
+            )
+            return redirect(url_for("caja.caja_index"))
     mec_pago = parsear_monto(request.form.get("mecanico_pago")) if (mecanico and request.form.get("mecanico_pago")) else 0
     mec_pago = como_float(redondear(mec_pago or 0))
     if not mecanico or mec_pago < 0:
@@ -510,7 +567,8 @@ def caja_registrar():
 
     ok, error = _ejecutar_entrega(sale, marcar_pagada=marcar_pagada,
                                    payment_method=payment_method, receipt_number=receipt_number,
-                                   card_type=card_type, transfer_bank=transfer_bank)
+                                   card_type=card_type, transfer_bank=transfer_bank,
+                                   pagos=pagos_mixtos if es_mixto else None)
     if not ok:
         db.session.rollback()
         flash(error, "danger")
@@ -548,6 +606,7 @@ def caja_etiquetas():
     return render_template(
         "caja_etiquetas.html", productos=paginacion.items, paginacion=paginacion, q=q,
         tamanos=TAMANOS, tamano_default=TAMANO_DEFAULT,
+        estilos=ESTILOS, estilo_default=ESTILO_DEFAULT,
     )
 
 
@@ -556,6 +615,7 @@ def caja_etiquetas():
 @role_required("administrador")
 def caja_etiquetas_imprimir():
     tamano = obtener_tamano(request.args.get("size"))
+    estilo = obtener_estilo(request.args.get("estilo"))
     mostrar_precio = request.args.get("precio", "1") != "0"
     lista = request.args.get("lista", "contado")
     alto_barras = 8 if tamano["alto"] <= 25 else 12
@@ -588,7 +648,7 @@ def caja_etiquetas_imprimir():
         })
     return render_template(
         "etiquetas_print.html", items=items, tamano=tamano,
-        mostrar_precio=mostrar_precio, lista=lista,
+        mostrar_precio=mostrar_precio, lista=lista, estilo=estilo,
         total_etiquetas=sum(i["qty"] for i in items),
         auto=request.args.get("auto", "1") != "0",
     )

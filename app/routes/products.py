@@ -79,11 +79,15 @@ def category_edit(category_id):
 @role_required("administrador")
 def category_delete(category_id):
     category = Category.query.get_or_404(category_id)
-    if category.products:
-        flash("No puedes eliminar una categoría que tiene productos asociados.", "danger")
+    # Al eliminar una categoría, sus productos quedan sin categoría (no se borran ni pierden historial).
+    cantidad = Product.query.filter_by(category_id=category.category_id).update(
+        {Product.category_id: None}, synchronize_session=False
+    )
+    db.session.delete(category)
+    db.session.commit()
+    if cantidad:
+        flash(f"Categoría eliminada. {cantidad} producto(s) quedaron sin categoría (puedes asignarles otra).", "info")
     else:
-        db.session.delete(category)
-        db.session.commit()
         flash("Categoría eliminada.", "info")
     return redirect(url_for("products.categories_list"))
 
@@ -305,9 +309,9 @@ def api_buscar_productos():
     ver_inactivos = request.args.get("inactivos") == "1"
     solo_pendientes = request.args.get("pendientes") == "1" and not ver_inactivos
     try:
-        limit = max(1, min(25, int(request.args.get("limit") or 12)))
+        limit = max(1, min(500, int(request.args.get("limit") or 200)))
     except (TypeError, ValueError):
-        limit = 12
+        limit = 200
     query = Product.query.filter(Product.active.is_(not ver_inactivos))
     if solo_pendientes:
         query = query.filter((Product.sale_price.is_(None)) | (Product.sale_price <= 0))
@@ -321,6 +325,7 @@ def api_buscar_productos():
                 Product.barcode.ilike(patron),
                 Product.brand.ilike(patron),
             ))
+    total = query.count()
     items = query.order_by(Product.name).limit(limit).all()
     exacto = None
     if q:
@@ -343,6 +348,7 @@ def api_buscar_productos():
             "product_id": p.product_id, "sku": p.sku or "", "barcode": p.barcode or "",
             "name": p.name, "brand": p.brand or "",
             "category": p.category.name if p.category else "",
+            "presentacion": p.presentacion or p.unit_measure or "",
             "sale_price": float(p.sale_price or 0),
             "price_mayorista": float(p.price_mayorista or 0),
             "price_credito": float(p.price_credito or 0),
@@ -350,7 +356,7 @@ def api_buscar_productos():
             "stock_matriz": int(p.stock_matriz or 0),
             "active": bool(p.active), "url": destino,
         })
-    return jsonify({"items": salida})
+    return jsonify({"total": int(total), "items": salida})
 
 
 @products_bp.route("/<int:product_id>/precios", methods=["POST"])
@@ -542,38 +548,26 @@ def product_edit(product_id):
 @login_required
 @perm_required("can_edit_stock")
 def product_delete(product_id):
-    """Archiva el producto SIN borrar historial y solo si su stock total es 0.
+    """Inactiva/archiva el producto SIN borrar historial.
 
     - Nunca se elimina fisicamente: ventas, compras, movimientos, guias, conteos
       y kardex siguen apuntando al mismo producto y conservan su nombre.
-    - Si aun tiene stock (local, matriz o sucursales) se bloquea para no
-      descuadrar el inventario; primero debe ajustarse a 0 en Ajuste de Stock.
+    - El stock que tenga el producto se conserva; si se reactiva vuelve a estar disponible.
     """
     product = Product.query.get_or_404(product_id)
     if not product.active:
-        flash(f"El producto '{product.name}' ya está archivado.", "info")
+        flash(f"El producto '{product.name}' ya está inactivo.", "info")
         return redirect(url_for("products.products_list", inactivos=1))
-
-    stock_total = _stock_total_producto(product)
-    if stock_total > 0:
-        flash(
-            f"No se puede eliminar '{product.name}': aún tiene {stock_total} unidad(es) "
-            "en stock. Ajusta primero su stock a 0 en Ajuste de Stock; así el inventario "
-            "no se descuadra y el historial se conserva.",
-            "danger",
-        )
-        return redirect(url_for("products.product_kardex", product_id=product.product_id))
 
     product.active = False  # archivo logico: conserva todo el historial
     db.session.commit()
     flash(
-        f"Producto '{product.name}' eliminado del catálogo. Su historial de compras, "
-        "ventas y movimientos quedó intacto.",
+        f"Producto '{product.name}' inactivado. Ya no aparece en Caja; su historial y stock quedaron conservados.",
         "success",
     )
     registrar(
         "producto_archivado",
-        detalle=f"Producto '{product.name}' archivado (stock 0, historial conservado)",
+        detalle=f"Producto '{product.name}' inactivado (historial conservado)",
         entidad="producto", entidad_id=product.product_id,
     )
     return redirect(url_for("products.products_list"))
@@ -611,6 +605,30 @@ def _efecto_movimiento(m):
     if mm:
         return int(mm.group(2)) - int(mm.group(1))
     return 0
+
+
+@products_bp.route("/kardex")
+@login_required
+@perm_required("can_view_inventario")
+def product_kardex_list():
+    """Buscador de productos para abrir su Kardex."""
+    search = (request.args.get("q") or "").strip()[:100]
+    query = Product.query
+    if search:
+        for tok in search.split()[:5]:
+            patron = f"%{tok}%"
+            query = query.filter(db.or_(
+                Product.name.ilike(patron),
+                Product.sku.ilike(patron),
+                Product.barcode.ilike(patron),
+                Product.brand.ilike(patron),
+            ))
+    page = max(1, request.args.get("page", 1, type=int) or 1)
+    paginacion = query.order_by(Product.name).paginate(page=page, per_page=50, error_out=False)
+    if paginacion.pages and page > paginacion.pages:
+        paginacion = query.order_by(Product.name).paginate(page=paginacion.pages, per_page=50, error_out=False)
+    return render_template("products_kardex_list.html", products=paginacion.items,
+                           paginacion=paginacion, search=search)
 
 
 @products_bp.route("/<int:product_id>/kardex")

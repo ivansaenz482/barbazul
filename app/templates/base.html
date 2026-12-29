@@ -106,6 +106,7 @@
                 {% if current_user.can_view_inventario() %}
                 {{ sidebar_group("Inventario", [
                     (url_for('products.products_list'), "bi-box-seam", "Productos / Stock"),
+                    (url_for('products.product_kardex_list'), "bi-journal-text", "Kardex"),
                     (url_for('transfers.transfers_list'), "bi-arrow-left-right", "Transferencias entre Bodegas")
                 ]) }}
                 {% endif %}
@@ -134,6 +135,7 @@
                 {# --- Rol administrador: menú completo --- #}
                 {{ sidebar_group("Inventario", [
                     (url_for('products.products_list'), "bi-box-seam", "Productos / Stock"),
+                    (url_for('products.product_kardex_list'), "bi-journal-text", "Kardex"),
                     (url_for('products.stock_adjust'), "bi-sliders", "Ajuste de Stock"),
                     (url_for('transfers.transfers_list'), "bi-arrow-left-right", "Transferencias entre Bodegas"),
                     (url_for('conteos.conteos_list'), "bi-clipboard-check", "Inventario Físico (Conteo)"),

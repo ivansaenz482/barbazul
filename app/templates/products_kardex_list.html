@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Kardex{% endblock %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+        <h2 class="mb-1"><i class="bi bi-journal-text me-2 text-primary"></i>Kardex por Producto</h2>
+        <p class="text-muted mb-0">Busca un producto y consulta todas sus entradas, salidas, ajustes y saldo.</p>
+    </div>
+</div>
+
+<form method="GET" class="mb-3" autocomplete="off">
+    <div class="input-group" style="max-width: 640px;">
+        <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
+        <input type="text" name="q" class="form-control" value="{{ search }}"
+               placeholder="Nombre, SKU, código de barras o marca..." autofocus>
+        <button class="btn btn-primary" type="submit"><i class="bi bi-search me-1"></i>Buscar</button>
+        {% if search %}<a href="{{ url_for('products.product_kardex_list') }}" class="btn btn-outline-secondary">Limpiar</a>{% endif %}
+    </div>
+</form>
+
+<div class="table-responsive bg-white rounded shadow-sm">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-dark">
+            <tr>
+                <th>SKU</th>
+                <th>Producto</th>
+                <th>Marca</th>
+                <th>Categoría</th>
+                <th class="text-center">Local</th>
+                <th class="text-center">Matriz</th>
+                <th class="text-center">Estado</th>
+                <th class="text-end">Acción</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in products %}
+            <tr>
+                <td><code>{{ p.sku or p.barcode or ('PROD-' ~ p.product_id) }}</code></td>
+                <td>{{ p.name }}</td>
+                <td>{{ p.brand or '—' }}</td>
+                <td>{{ p.category.name if p.category else '—' }}</td>
+                <td class="text-center">{{ p.current_stock or 0 }}</td>
+                <td class="text-center">{{ p.stock_matriz or 0 }}</td>
+                <td class="text-center">
+                    {% if p.active %}<span class="badge bg-success">Activo</span>
+                    {% else %}<span class="badge bg-secondary">Inactivo</span>{% endif %}
+                </td>
+                <td class="text-end">
+                    <a href="{{ url_for('products.product_kardex', product_id=p.product_id) }}" class="btn btn-sm btn-primary">
+                        <i class="bi bi-journal-text me-1"></i>Ver Kardex
+                    </a>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="text-center text-muted py-4">
+                {% if search %}No se encontraron productos para "{{ search }}".{% else %}No hay productos registrados.{% endif %}
+            </td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if paginacion and paginacion.pages > 1 %}
+<nav class="mt-3" aria-label="Paginación de kardex">
+    <ul class="pagination pagination-sm mb-0">
+        <li class="page-item {% if not paginacion.has_prev %}disabled{% endif %}">
+            <a class="page-link" href="{{ url_for('products.product_kardex_list', page=paginacion.prev_num or 1, q=search) }}">Anterior</a>
+        </li>
+        <li class="page-item disabled"><span class="page-link">{{ paginacion.page }} de {{ paginacion.pages }}</span></li>
+        <li class="page-item {% if not paginacion.has_next %}disabled{% endif %}">
+            <a class="page-link" href="{{ url_for('products.product_kardex_list', page=paginacion.next_num or paginacion.page, q=search) }}">Siguiente</a>
+        </li>
+    </ul>
+</nav>
+{% endif %}
+
+{% endblock %}
