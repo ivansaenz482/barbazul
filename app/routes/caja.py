@@ -11,7 +11,8 @@ from app.dinero import redondear, parsear_monto, como_float
 from app.routes.sales import _validar_line_items, _ejecutar_entrega, _permite_venta_sin_stock, _avisar_stock_bajo
 from app.utils import resolver_ruta_upload, generar_barcode_svg, role_required, perm_required, datos_empresa_desde_sri, datos_color
 from app.etiquetas import (TAMANOS, TAMANO_DEFAULT, ESTILOS, ESTILO_DEFAULT,
-                           obtener_tamano, obtener_estilo, codigo_de, precio_de)
+                           obtener_tamano, obtener_estilo, codigo_de, precio_de,
+                           calcular_fuente_nombre, alto_barras_etiqueta, dimensiones_logo)
 from app.impuestos import iva_porcentaje_actual
 
 caja_bp = Blueprint("caja", __name__, url_prefix="/caja")
@@ -652,10 +653,16 @@ def caja_etiquetas_imprimir():
     if not modo_simple and company and company.etiqueta_logo_activo and company.etiqueta_logo_path:
         if resolver_ruta_upload(company.etiqueta_logo_path, current_app.config["LOGO_FOLDER"]):
             logo_etiqueta_url = url_for("settings.company_logo_etiqueta")
+    if not modo_simple:
+        mostrar_logo = bool(logo_etiqueta_url)
+        for it in items:
+            it["nombre_font_pt"] = calcular_fuente_nombre(it["product"].name, tamano, estilo, mostrar_logo)
+        alto_barras = alto_barras_etiqueta(tamano, mostrar_logo)
     return render_template(
         "etiquetas_print.html", items=items, tamano=tamano,
         mostrar_precio=mostrar_precio, lista=lista, estilo=estilo,
         logo_etiqueta_url=logo_etiqueta_url, modo_simple=modo_simple,
+        alto_barras=alto_barras,
         total_etiquetas=sum(i["qty"] for i in items),
         auto=request.args.get("auto", "1") != "0",
     )

@@ -81,24 +81,16 @@
             margin-bottom: .2mm;
         }
         .nombre {
-            font-size: {{ '5.7pt' if (compacto and mostrar_logo) else ('6.4pt' if compacto else ('8.4pt' if detallada else '9.4pt')) }};
+            font-size: {{ '6.8pt' if compacto else ('8.2pt' if detallada else '9.2pt') }};
             font-weight: 800;
             text-align: center;
-            line-height: 1.05;
+            line-height: 1.07;
             width: 100%;
-            max-height: {{ '1.15em' if compacta else '3.2em' }};
-            overflow: hidden;
-            display: -webkit-box;
-            -webkit-box-orient: vertical;
-            -webkit-line-clamp: {{ '1' if compacta else '3' }};
             overflow-wrap: anywhere;
             word-break: break-word;
             letter-spacing: .1px;
             color: #000;
         }
-        .nombre.nombre-medio { font-size: {{ '5.2pt' if (compacto and mostrar_logo) else ('5.8pt' if compacto else ('7.6pt' if detallada else '8.4pt')) }}; }
-        .nombre.nombre-largo { font-size: {{ '4.3pt' if (compacto and mostrar_logo) else ('5.0pt' if compacto else ('5.0pt' if detallada else '5.3pt')) }};
-            -webkit-line-clamp: {{ '3' if compacta else '6' }}; max-height: {{ '1.15em' if compacta else '6.4em' }}; }
         .barras-wrap {
             width: 100%;
             flex: 1 1 auto;
@@ -184,7 +176,7 @@
                     {% if detallada and item.product.brand %}
                     <div class="marca">{{ item.product.brand }}</div>
                     {% endif %}
-                    <div class="nombre{% if nombre|length > 55 %} nombre-largo{% elif nombre|length > 32 %} nombre-medio{% endif %}">{{ nombre }}</div>
+                    <div class="nombre" style="font-size: {{ item.nombre_font_pt|default(7.0) }}pt;">{{ nombre }}</div>
                 </div>
                 {% if mostrar_logo %}
                 <div class="logo-esquina">
