@@ -75,8 +75,15 @@ def _info_certificado(cfg, archivo_ok):
             if cns:
                 titular = str(cns[0].value)
         coincide = None
-        if identificacion and cfg.ruc:
-            coincide = (identificacion == (cfg.ruc or "").strip())
+        identificacion = re.sub(r"\D", "", identificacion or "")
+        ruc_cfg = re.sub(r"\D", "", cfg.ruc or "")
+        if identificacion and ruc_cfg:
+            # En personas naturales el certificado suele traer la cédula (10 dígitos)
+            # y el RUC configurado es cédula + 001 (13 dígitos).
+            coincide = (
+                identificacion == ruc_cfg
+                or (len(identificacion) == 10 and len(ruc_cfg) == 13 and ruc_cfg[:10] == identificacion)
+            )
         estado = "vencido" if dias < 0 else ("por_vencer" if dias <= 30 else "vigente")
         return {
             "titular": titular or "—",
