@@ -1,5 +1,6 @@
 from flask import Blueprint, jsonify, render_template, redirect, url_for, current_app, send_from_directory, request
 from flask_login import login_required, current_user
+from app.extensions import db
 from app.models import Product, Customer, Role, Category, CompanySetting, SriConfig
 
 main_bp = Blueprint("main", __name__)
@@ -8,22 +9,41 @@ main_bp = Blueprint("main", __name__)
 @main_bp.route("/catalogo")
 def catalogo():
     """Catalogo publico de productos (sin iniciar sesion). Los clientes ven precios y consultan."""
-    q = request.args.get("q", "").strip()
+    q = request.args.get("q", "").strip()[:100]
     cat = request.args.get("categoria", "").strip()
+    page = max(1, request.args.get("page", 1, type=int) or 1)
+    por_pagina = 24
 
     query = Product.query.filter_by(active=True)
     if q:
-        like = f"%{q}%"
-        query = query.filter((Product.name.ilike(like)) | (Product.sku.ilike(like)) | (Product.barcode.ilike(like)))
+        for tok in q.split()[:5]:
+            like = f"%{tok}%"
+            query = query.filter(db.or_(
+                Product.name.ilike(like),
+                Product.sku.ilike(like),
+                Product.barcode.ilike(like),
+                Product.brand.ilike(like),
+            ))
     if cat.isdigit():
         query = query.filter(Product.category_id == int(cat))
-    productos = query.order_by(Product.name).all()
+    paginacion = query.order_by(Product.name).paginate(page=page, per_page=por_pagina, error_out=False)
+    if paginacion.pages and page > paginacion.pages:
+        paginacion = query.order_by(Product.name).paginate(
+            page=paginacion.pages, per_page=por_pagina, error_out=False)
 
     company = CompanySetting.actual()
     sri = SriConfig.actual()
     telefono = (sri.telefono if sri and sri.telefono else None)
-    return render_template("catalogo.html", productos=productos,
-                           categorias=Category.query.order_by(Category.name).all(),
+    categorias = (
+        Category.query
+        .join(Product, Product.category_id == Category.category_id)
+        .filter(Product.active.is_(True))
+        .distinct()
+        .order_by(Category.name)
+        .all()
+    )
+    return render_template("catalogo.html", productos=paginacion.items,
+                           paginacion=paginacion, categorias=categorias,
                            company=company, telefono=telefono, q=q, selected_cat=cat)
 
 
