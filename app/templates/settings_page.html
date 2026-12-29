@@ -199,6 +199,61 @@
 
 <div class="card bg-white shadow-sm mt-4" style="max-width: 720px;">
     <div class="card-body">
+        <h5 class="card-title">Logo en etiquetas (blanco y negro)</h5>
+        <p class="text-muted small">
+            Sube el logo que se imprimirá en la <strong>esquina superior derecha</strong> de cada etiqueta de producto,
+            convertido a <strong>blanco y negro</strong> para impresión térmica. Es un ajuste por cliente: solo se usa en esta instalación.
+        </p>
+        <div class="d-flex align-items-center gap-4 mb-3 flex-wrap">
+            <div class="border rounded d-flex align-items-center justify-content-center bg-light"
+                 style="width: 150px; height: 130px; overflow: hidden; padding: 6px;">
+                {% if logo_etiqueta_disponible %}
+                <img src="{{ url_for('settings.company_logo_etiqueta') }}" alt="Logo para etiquetas"
+                     style="max-width: 100%; max-height: 100%; object-fit: contain; filter: grayscale(1) contrast(1.4);">
+                {% else %}
+                <span class="text-muted small text-center px-2">Sin logo para etiquetas</span>
+                {% endif %}
+            </div>
+            <div class="flex-grow-1" style="min-width: 260px;">
+                <form method="POST" action="{{ url_for('settings.logo_etiqueta_upload') }}" enctype="multipart/form-data">
+                    <label class="form-label small">Subir / cambiar logo de etiquetas</label>
+                    <input type="file" name="logo_etiqueta" class="form-control form-control-sm"
+                           accept="image/png,image/jpeg,image/webp,image/gif" required>
+                    <div class="form-text">PNG, JPG, WEBP o GIF. El sistema lo convierte automáticamente a blanco y negro de alto contraste.</div>
+                    <button type="submit" class="btn btn-primary btn-sm mt-2">
+                        <i class="bi bi-upload me-1"></i>Guardar logo de etiquetas
+                    </button>
+                </form>
+
+                {% if company and company.etiqueta_logo_path %}
+                <form method="POST" action="{{ url_for('settings.logo_etiqueta_activar') }}" class="mt-3">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" name="etiqueta_logo_activo"
+                               id="etiqueta_logo_activo" {% if company.etiqueta_logo_activo %}checked{% endif %}>
+                        <label class="form-check-label small" for="etiqueta_logo_activo">Mostrar logo en las etiquetas</label>
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary btn-sm mt-2">Guardar estado</button>
+                </form>
+                <form method="POST" action="{{ url_for('settings.logo_etiqueta_delete') }}" class="mt-2"
+                      onsubmit="return confirm('¿Eliminar el logo de etiquetas?');">
+                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                        <i class="bi bi-trash me-1"></i>Eliminar logo de etiquetas
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+        <div class="alert alert-light border small mb-0">
+            <i class="bi bi-info-circle me-1"></i>
+            El logo se adapta automáticamente a cualquier tamaño de etiqueta (30×30, 32×25, 38×25, 40×30, 50×25, 50×30, 60×40, 100×50 mm).
+            La etiqueta pequeña <strong>30×30 mm (3×3 cm)</strong> sale solo con barra y precio, sin logo ni nombre.
+            Para desactivarlo temporalmente, desmarca <strong>Mostrar logo en las etiquetas</strong>.
+        </div>
+    </div>
+</div>
+
+<div class="card bg-white shadow-sm mt-4" style="max-width: 720px;">
+    <div class="card-body">
         <h5 class="card-title">Venta sin stock</h5>
         <p class="text-muted small mb-2">
             Define qué hace el sistema cuando intentas vender <strong>más unidades de las que hay</strong> en la bodega.

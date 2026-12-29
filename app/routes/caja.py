@@ -1,15 +1,15 @@
 from datetime import datetime, date, time, timedelta
 import unicodedata
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, Response, abort
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, Response, abort, current_app
 from flask_login import login_required, current_user
 from sqlalchemy import func, or_
 from app.extensions import db
 from app.models import (Product, Customer, Sale, SaleDetail, Branch, Payment, Seller, Employee,
-                        MechanicPayment, Category, SriConfig, CajaDia)
+                        MechanicPayment, Category, SriConfig, CajaDia, CompanySetting)
 from app.audit import registrar
 from app.dinero import redondear, parsear_monto, como_float
 from app.routes.sales import _validar_line_items, _ejecutar_entrega, _permite_venta_sin_stock, _avisar_stock_bajo
-from app.utils import generar_barcode_svg, role_required, perm_required, datos_empresa_desde_sri, datos_color
+from app.utils import resolver_ruta_upload, generar_barcode_svg, role_required, perm_required, datos_empresa_desde_sri, datos_color
 from app.etiquetas import (TAMANOS, TAMANO_DEFAULT, ESTILOS, ESTILO_DEFAULT,
                            obtener_tamano, obtener_estilo, codigo_de, precio_de)
 from app.impuestos import iva_porcentaje_actual
@@ -646,9 +646,16 @@ def caja_etiquetas_imprimir():
                 texto_etiqueta=True, quiet_zone=0.9,
             ),
         })
+    company = CompanySetting.actual()
+    modo_simple = (estilo == "solo_codigo_precio") or (tamano.get("ancho") == 30 and tamano.get("alto") == 30)
+    logo_etiqueta_url = None
+    if not modo_simple and company and company.etiqueta_logo_activo and company.etiqueta_logo_path:
+        if resolver_ruta_upload(company.etiqueta_logo_path, current_app.config["LOGO_FOLDER"]):
+            logo_etiqueta_url = url_for("settings.company_logo_etiqueta")
     return render_template(
         "etiquetas_print.html", items=items, tamano=tamano,
         mostrar_precio=mostrar_precio, lista=lista, estilo=estilo,
+        logo_etiqueta_url=logo_etiqueta_url, modo_simple=modo_simple,
         total_etiquetas=sum(i["qty"] for i in items),
         auto=request.args.get("auto", "1") != "0",
     )

@@ -262,6 +262,9 @@ class CompanySetting(db.Model):
     cedula_api_header = db.Column(db.String(60), default="Authorization")
     # Color de fondo de la interfaz (clave de FONDOS_SISTEMA en app/utils.py)
     color_fondo = db.Column(db.String(20), default="azul")
+    # Logo en blanco y negro para imprimir en la esquina de las etiquetas (por cliente)
+    etiqueta_logo_path = db.Column(db.String(300))
+    etiqueta_logo_activo = db.Column(db.Boolean, default=False)
 
     # --- Licencia / control remoto desde el Panel Maestro ---
     # Valores: activo | solo_lectura | suspendido

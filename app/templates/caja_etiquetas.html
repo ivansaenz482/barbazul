@@ -59,7 +59,10 @@
         <div class="form-text mt-2">
             <i class="bi bi-printer me-1"></i>
             En el diálogo de impresión elige la <strong>Zebra ZD220</strong>, tamaño de papel igual a la etiqueta
-            y escala <strong>100 %</strong> (sin “ajustar a la página”).
+            y escala <strong>100 %</strong> (sin "ajustar a la página").
+            <br><i class="bi bi-info-circle me-1"></i>
+            La etiqueta <strong>30 × 30 mm (3×3 cm)</strong> imprime automáticamente <strong>solo barra y precio</strong> (sin nombre ni logo), ideal para rulimanes y piezas pequeñas.
+            Para las demás medidas puedes elegir el estilo con <strong>nombre completo, código, precio, barra y logo</strong>.
         </div>
     </div>
 </div>
@@ -176,6 +179,11 @@ function seleccionarTodo(estado) {
     });
     actualizarResumen();
 }
+
+document.getElementById('opt-size').addEventListener('change', function () {
+    const estilo = document.getElementById('opt-estilo');
+    if (estilo) estilo.value = this.value === '30x30' ? 'solo_codigo_precio' : (estilo.value === 'solo_codigo_precio' ? 'estandar' : estilo.value);
+});
 
 document.getElementById('form-etiquetas').addEventListener('submit', (e) => {
     e.preventDefault();

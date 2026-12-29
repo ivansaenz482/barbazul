@@ -49,6 +49,8 @@ COLUMNAS_VENTAS = {
 COLUMNAS_APARIENCIA = {
     "company_settings": [
         ("color_fondo", "VARCHAR(20) NULL DEFAULT 'azul'"),
+        ("etiqueta_logo_path", "VARCHAR(300) NULL"),
+        ("etiqueta_logo_activo", "TINYINT(1) NULL DEFAULT 0"),
     ],
 }
 

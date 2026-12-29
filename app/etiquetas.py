@@ -10,15 +10,17 @@ TAMANOS = {
     "38x25": {"ancho": 38, "alto": 25, "etiqueta": "38 × 25 mm (1,5×1)"},
     "40x30": {"ancho": 40, "alto": 30, "etiqueta": "40 × 30 mm"},
     "32x25": {"ancho": 32, "alto": 25, "etiqueta": "32 × 25 mm"},
+    "30x30": {"ancho": 30, "alto": 30, "etiqueta": "30 × 30 mm (3×3 cm, solo barra y precio)"},
     "50x30": {"ancho": 50, "alto": 30, "etiqueta": "50 × 30 mm"},
     "60x40": {"ancho": 60, "alto": 40, "etiqueta": "60 × 40 mm"},
     "100x50": {"ancho": 100, "alto": 50, "etiqueta": "100 × 50 mm (4×2)"},
 }
 
 ESTILOS = {
-    "estandar": {"etiqueta": "Estándar (nombre + código + precio)"},
-    "detallada": {"etiqueta": "Detallada (marca + nombre + código + precio)"},
-    "compacta": {"etiqueta": "Compacta (nombre corto + precio)"},
+    "estandar": {"etiqueta": "Nombre + código + precio (con logo si está activo)"},
+    "detallada": {"etiqueta": "Marca + nombre + código + precio (con logo si está activo)"},
+    "compacta": {"etiqueta": "Compacta: nombre corto + precio (+ logo)"},
+    "solo_codigo_precio": {"etiqueta": "Solo barra y precio (sin nombre ni logo)"},
 }
 
 ESTILO_DEFAULT = "estandar"

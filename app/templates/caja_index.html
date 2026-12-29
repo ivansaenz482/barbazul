@@ -57,10 +57,12 @@
     .cart-list { max-height: 36vh; overflow-y: auto; }
     .cart-line { display: flex; align-items: center; gap: .55rem; padding: .6rem .9rem; border-bottom: 1px solid #f0f4f7; }
     .cart-line .info { flex: 1; min-width: 0; }
-    .cart-line .info .n { font-weight: 700; font-size: .84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cart-line .info .n { font-weight: 700; font-size: .84rem; white-space: normal; line-height: 1.2; overflow-wrap: anywhere; }
     .cart-line .info .c { font-size: .7rem; color: #7b8b98; }
     .cart-line .sub { font-weight: 700; font-size: .86rem; min-width: 58px; text-align: right; }
     .price-fijo { font-weight: 700; font-size: .8rem; color: #0e7490; white-space: nowrap; }
+    .price-select { border: 1px solid #cfe3ea; border-radius: 8px; background: #f8fcfd; color: #0e7490;
+        font-weight: 700; font-size: .76rem; padding: .18rem .28rem; max-width: 112px; cursor: pointer; }
     .qty-box { display: inline-flex; align-items: center; border: 1px solid #d8e3e9; border-radius: 8px; overflow: hidden; }
     .qty-box button { border: 0; background: #f4f9fb; width: 24px; height: 26px; font-weight: 700; color: #0e7490; }
     .qty-box input { width: 34px; border: 0; text-align: center; font-size: .8rem; font-weight: 600; padding: 0; }
@@ -156,14 +158,15 @@
         max-height: 370px; overflow-y: auto; padding: .3rem;
     }
     .sug-item {
-        display: flex; align-items: center; gap: .65rem; width: 100%;
+        display: flex; align-items: flex-start; gap: .65rem; width: 100%;
         border: 0; background: transparent; text-align: left;
         padding: .5rem .6rem; border-radius: 10px; cursor: pointer;
     }
     .sug-item:hover, .sug-item.activa { background: rgba(20, 184, 166, .12); }
     .sug-item .sug-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .1rem; }
-    .sug-item .sug-nombre { font-weight: 700; font-size: .88rem; color: #16303f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sug-item .sug-meta { font-size: .7rem; color: #7a8e9d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sug-item .sug-nombre { font-weight: 700; font-size: .88rem; color: #16303f; white-space: normal; line-height: 1.18; overflow-wrap: anywhere; }
+    .sug-item .sug-meta { font-size: .7rem; color: #7a8e9d; white-space: normal; line-height: 1.25; overflow-wrap: anywhere; }
+    .sug-item .sug-meta strong { color: #3c5c70; }
     .sug-item .sug-precio { font-weight: 800; font-size: .92rem; color: #0e7490; white-space: nowrap; }
     .sug-item .sug-stock { font-size: .66rem; min-width: 78px; text-align: right; white-space: nowrap; line-height: 1.15; }
     .sug-vacio { padding: .85rem .7rem; text-align: center; color: #7b8b98; font-size: .84rem; }
@@ -305,7 +308,7 @@
     .pos-pay-col .pay-footer { flex: 0 0 auto; padding: .55rem .85rem .75rem; border-top: 1px solid #eef3f6; background: #fff; }
     .pos-pay-col .pay-footer .btn-cobrar { margin-top: 0 !important; }
     .pos-search-card { margin-bottom: 0; }
-    .cart-line .info .n { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .cart-line .info .n { white-space: normal; }
     .cart-list, .pos-grid, .pay-fields { scrollbar-width: thin; scrollbar-color: #0e7490 #e3eff4; }
     .cart-list::-webkit-scrollbar, .pos-grid::-webkit-scrollbar, .pay-fields::-webkit-scrollbar { width: 10px; }
     .cart-list::-webkit-scrollbar-track, .pos-grid::-webkit-scrollbar-track, .pay-fields::-webkit-scrollbar-track { background: #e3eff4; border-radius: 8px; }
@@ -894,12 +897,12 @@ function pintarSugerenciasDesde(items, texto) {
             const agotado = Number(p.current_stock) <= 0;
             const stockLocal = Number(p.stock_local || 0);
             const stockMatriz = Number(p.stock_matriz || 0);
-            const meta = [p.brand ? ('Marca: ' + p.brand) : '', p.category, p.presentacion, p.sku, p.barcode].filter(Boolean).map(esc).join(' · ') || 'Sin código';
+            const codigo = [p.sku, p.barcode].filter(Boolean).map(esc).join(' · ') || String(p.product_id);
+            const extra = [p.brand ? ('Marca: ' + p.brand) : '', p.category, p.presentacion].filter(Boolean).map(esc).join(' · ');
             return `<button type="button" class="sug-item ${i === SUG_INDEX ? 'activa' : ''}" data-idx="${i}" role="option" aria-selected="${i === SUG_INDEX}">
                 <span class="sug-info">
                     <span class="sug-nombre">${esc(p.name)}</span>
-                    <span class="sug-meta">${meta}</span>
-                    <span class="sug-meta">PVP1 ${money(p.sale_price)} · PVP2 ${money(p.price_mayorista)} · Crédito ${money(p.price_credito)}</span>
+                    <span class="sug-meta"><strong>Código:</strong> ${codigo}${extra ? ' · ' + extra : ''}</span>
                 </span>
                 <span class="sug-stock ${agotado ? 'text-danger fw-bold' : 'text-success'}">
                     ${agotado ? 'Agotado<br>' : ''}
@@ -1090,10 +1093,28 @@ function pintarCarrito() {
         cont.innerHTML = '<div class="cart-empty">Lista de productos a facturar vacía.<br>Escanea un código o busca un producto arriba.</div>';
     } else {
         cont.innerHTML = CART.map(function (c, i) {
+            const codigo = c.sku || c.barcode || String(c.product_id);
+            const precios = [];
+            const agregarPrecio = function (valor, etiqueta) {
+                const v = Math.round((Number(valor) || 0) * 100) / 100;
+                if (v > 0 && !precios.some(function (x) { return Math.abs(x.valor - v) < 0.005; })) {
+                    precios.push({ valor: v, etiqueta: etiqueta });
+                }
+            };
+            agregarPrecio(c.sale_price, 'PVP 1');
+            agregarPrecio(c.price_mayorista, 'PVP 2');
+            if (Number(c.price_credito || 0) > 0 && Math.abs(Number(c.price_credito) - Number(c.sale_price || 0)) > 0.005) {
+                agregarPrecio(c.price_credito, 'Crédito');
+            }
+            if (!precios.length) precios.push({ valor: Math.round(Number(c.price) * 100) / 100, etiqueta: 'Precio' });
+            const actual = precios.find(function (x) { return Math.abs(x.valor - Number(c.price)) < 0.005; }) || precios[0];
+            const opciones = precios.map(function (x) {
+                return `<option value="${x.valor.toFixed(2)}" ${x === actual ? 'selected' : ''}>${x.etiqueta} $${x.valor.toFixed(2)}</option>`;
+            }).join('');
             return `<div class="cart-line">
                 <div class="info">
                     <div class="n">${esc(c.name)}</div>
-                    <div class="c">${c.barcode ? 'Código: ' + esc(c.barcode) + ' · ' : ''}Precio fijo de lista (PVP en Productos)</div>
+                    <div class="c"><strong>Código:</strong> ${esc(codigo)}</div>
                     <div class="c">Stock Local: ${Number(c.stock_local || 0)} · Matriz: ${Number(c.stock_matriz || 0)}</div>
                 </div>
                 <div class="qty-box">
@@ -1102,7 +1123,9 @@ function pintarCarrito() {
                            onchange="setCantidad(${i}, this.value)" aria-label="Cantidad">
                     <button type="button" onclick="cambiarCantidad(${i}, 1)" aria-label="Agregar uno">+</button>
                 </div>
-                <div class="price-fijo" title="Precio unitario definido en Productos">${money(c.price)} c/u</div>
+                <select class="price-select" onchange="setPrecio(${i}, this.value)" aria-label="Precio de ${esc(c.name)}" title="Elegir PVP 1 o PVP 2">
+                    ${opciones}
+                </select>
                 <div class="sub">${money(c.price * c.qty)}</div>
                 <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="eliminarItem(${i})" title="Quitar del carrito" aria-label="Quitar del carrito">✕</button>
             </div>`;
@@ -1171,6 +1194,18 @@ function cambiarCantidad(i, delta) {
     const nueva = Math.min(Math.max(1, c.qty + delta), c.current_stock || 1);
     if (nueva === c.qty && delta > 0) { avisar('No hay más stock disponible.', true); return; }
     c.qty = nueva;
+    pintarCarrito();
+}
+function setPrecio(i, valor) {
+    const c = CART[i];
+    if (!c) return;
+    const p = parseFloat(String(valor).replace(',', '.'));
+    if (!isFinite(p) || p <= 0) {
+        avisar('Precio inválido.', true);
+        pintarCarrito();
+        return;
+    }
+    c.price = Math.round(p * 100) / 100;
     pintarCarrito();
 }
 function setCantidad(i, valor) {

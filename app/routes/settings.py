@@ -1,4 +1,5 @@
 import os
+import os
 import uuid
 from datetime import date
 
@@ -27,8 +28,13 @@ def settings_page():
     company = CompanySetting.actual()
     usuarios = User.query.order_by(User.full_name).all()
     cajas_hoy = CajaDia.query.filter_by(fecha=date.today()).order_by(CajaDia.id).all()
+    logo_etiqueta_disponible = bool(
+        company and company.etiqueta_logo_path
+        and resolver_ruta_upload(company.etiqueta_logo_path, current_app.config["LOGO_FOLDER"])
+    )
     return render_template("settings_page.html", company=company, fondos=FONDOS_SISTEMA,
-                           usuarios=usuarios, cajas_hoy=cajas_hoy)
+                           usuarios=usuarios, cajas_hoy=cajas_hoy,
+                           logo_etiqueta_disponible=logo_etiqueta_disponible)
 
 
 @settings_bp.route("/nombre", methods=["POST"])
@@ -204,4 +210,115 @@ def logo_delete():
         company.logo_path = None
         db.session.commit()
         flash("Logo eliminado.", "info")
+    return redirect(url_for("settings.settings_page"))
+
+
+# ---------------------------------------------------------------------
+# Logo para etiquetas (blanco y negro, por cliente)
+# ---------------------------------------------------------------------
+def _convertir_logo_etiqueta_bw(file):
+    """Guarda la imagen subida convertida a blanco y negro puro (PNG)."""
+    from PIL import Image, ImageOps
+    img = Image.open(file.stream)
+    if img.mode in ("RGBA", "LA", "P"):
+        rgba = img.convert("RGBA")
+        fondo = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        fondo.alpha_composite(rgba)
+        img = fondo.convert("RGB")
+    else:
+        img = img.convert("RGB")
+    gris = img.convert("L")
+    gris = ImageOps.autocontrast(gris, cutoff=1)
+    # Umbral alto de contraste: tinta negra sobre fondo blanco, ideal para térmica
+    bw = gris.point(lambda v: 0 if v < 175 else 255, mode="L")
+    # Recortar margenes blancos para que el logo ocupe mas espacio en la etiqueta
+    bbox = ImageOps.invert(bw).getbbox()
+    if bbox:
+        pad = 8
+        x0 = max(0, bbox[0] - pad); y0 = max(0, bbox[1] - pad)
+        x1 = min(bw.width, bbox[2] + pad); y1 = min(bw.height, bbox[3] + pad)
+        bw = bw.crop((x0, y0, x1, y1))
+    if max(bw.size) > 700:
+        bw.thumbnail((700, 700), Image.LANCZOS)
+    os.makedirs(current_app.config["LOGO_FOLDER"], exist_ok=True)
+    nombre = f"etiqueta_logo_{uuid.uuid4().hex}.png"
+    ruta = os.path.join(current_app.config["LOGO_FOLDER"], nombre)
+    bw.save(ruta, format="PNG", optimize=True)
+    return ruta
+
+
+@settings_bp.route("/logo-etiqueta", methods=["GET"])
+@login_required
+def company_logo_etiqueta():
+    company = CompanySetting.actual()
+    ruta = resolver_ruta_upload(company.etiqueta_logo_path, current_app.config["LOGO_FOLDER"]) if company else None
+    if not ruta:
+        abort(404)
+    return send_file(ruta)
+
+
+@settings_bp.route("/logo-etiqueta/subir", methods=["POST"])
+@login_required
+@role_required("administrador")
+def logo_etiqueta_upload():
+    file = request.files.get("logo_etiqueta")
+    if not file or not file.filename:
+        flash("Selecciona una imagen para el logo de etiquetas.", "danger")
+        return redirect(url_for("settings.settings_page"))
+    if not _allowed_logo(file.filename):
+        flash("Formato no permitido. Usa PNG, JPG, JPEG, WEBP o GIF.", "danger")
+        return redirect(url_for("settings.settings_page"))
+    try:
+        save_path = _convertir_logo_etiqueta_bw(file)
+    except Exception:  # noqa: BLE001
+        flash("No se pudo leer la imagen del logo de etiquetas.", "danger")
+        return redirect(url_for("settings.settings_page"))
+
+    company = CompanySetting.actual()
+    if not company:
+        company = CompanySetting()
+        db.session.add(company)
+    ruta_anterior = resolver_ruta_upload(company.etiqueta_logo_path, current_app.config["LOGO_FOLDER"])
+    if ruta_anterior and os.path.exists(ruta_anterior):
+        try:
+            os.remove(ruta_anterior)
+        except OSError:
+            pass
+    company.etiqueta_logo_path = save_path
+    company.etiqueta_logo_activo = True
+    db.session.commit()
+    flash("Logo para etiquetas guardado en blanco y negro y activado.", "success")
+    return redirect(url_for("settings.settings_page"))
+
+
+@settings_bp.route("/logo-etiqueta/activar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def logo_etiqueta_activar():
+    company = CompanySetting.actual()
+    if not company or not company.etiqueta_logo_path:
+        flash("Primero sube un logo para etiquetas.", "warning")
+        return redirect(url_for("settings.settings_page"))
+    company.etiqueta_logo_activo = request.form.get("etiqueta_logo_activo") == "on"
+    db.session.commit()
+    flash("Logo en etiquetas " + ("activado." if company.etiqueta_logo_activo else "desactivado."), "info")
+    return redirect(url_for("settings.settings_page"))
+
+
+@settings_bp.route("/logo-etiqueta/eliminar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def logo_etiqueta_delete():
+    company = CompanySetting.actual()
+    if company and company.etiqueta_logo_path:
+        ruta_actual = resolver_ruta_upload(company.etiqueta_logo_path, current_app.config["LOGO_FOLDER"])
+        if ruta_actual and os.path.exists(ruta_actual):
+            try:
+                os.remove(ruta_actual)
+            except OSError:
+                pass
+        company.etiqueta_logo_path = None
+        company.etiqueta_logo_activo = False
+        db.session.commit()
+        flash("Logo de etiquetas eliminado.", "info")
     return redirect(url_for("settings.settings_page"))
