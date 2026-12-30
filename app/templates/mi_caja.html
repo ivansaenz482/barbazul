@@ -191,10 +191,10 @@
     <div class="card-header bg-white"><strong><i class="bi bi-bag-dash me-1"></i>Gastos cargados a mi caja</strong></div>
     <div class="table-responsive">
         <table class="table table-sm mb-0">
-            <thead class="table-light"><tr><th>Fecha</th><th>Categoría</th><th>Descripción</th><th class="text-end">Monto</th></tr></thead>
+            <thead class="table-light"><tr><th>Fecha</th><th>Categoría</th><th>Descripción</th><th>Vendedor</th><th class="text-end">Monto</th></tr></thead>
             <tbody>
                 {% for g in gastos_lista %}
-                <tr><td>{{ g.expense_date.strftime("%d/%m/%Y") }}</td><td>{{ g.category_label() }}</td><td>{{ g.description or "" }}</td><td class="text-end">${{ "%.2f"|format(g.amount) }}</td></tr>
+                <tr><td>{{ g.expense_date.strftime("%d/%m/%Y") }}</td><td>{{ g.category_label() }}</td><td>{{ g.description or "" }}</td><td>{{ g.seller.name if g.seller else "—" }}</td><td class="text-end">${{ "%.2f"|format(g.amount) }}</td></tr>
                 {% endfor %}
             </tbody>
         </table>

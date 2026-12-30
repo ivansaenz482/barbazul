@@ -115,28 +115,53 @@ CATEGORIAS_GASTO = [
 CATEGORIA_GASTO_LABEL = dict(CATEGORIAS_GASTO)
 
 
+def etiqueta_categoria_gasto(category):
+    """Etiqueta visible de una categoria (predefinida o escrita manualmente)."""
+    return CATEGORIA_GASTO_LABEL.get(category, category or "Otros")
+
+
+def categorias_gasto_disponibles():
+    """Categorias predefinidas + las personalizadas que ya se usaron en gastos."""
+    lista = list(CATEGORIAS_GASTO)
+    vistas = {k for k, _ in lista}
+    try:
+        filas = (db.session.query(Expense.category)
+                 .filter(Expense.category.isnot(None), Expense.category != "")
+                 .distinct().order_by(Expense.category).all())
+        for (cat,) in filas:
+            if cat and cat not in vistas:
+                lista.append((cat, cat))
+                vistas.add(cat)
+    except Exception:  # noqa: BLE001
+        pass
+    return lista
+
+
 class Expense(db.Model):
     """Gasto del negocio (sueldos, luz, arriendo, etc.)."""
     __tablename__ = "expenses"
 
     expense_id = db.Column(db.Integer, primary_key=True)
     expense_date = db.Column(db.Date, nullable=False)
-    # VARCHAR (no ENUM) para poder agregar nuevos tipos de gasto sin migrar datos
-    category = db.Column(db.String(40), nullable=False, default="otros")
+    # VARCHAR (no ENUM): acepta los tipos predefinidos y una categoria escrita manualmente
+    category = db.Column(db.String(100), nullable=False, default="otros")
     description = db.Column(db.String(255))
     amount = db.Column(db.Numeric(12, 2), nullable=False, default=0)
     employee_id = db.Column(db.Integer, db.ForeignKey("employees.employee_id"))
     # Caja (usuario/punto) de la que salio el efectivo del gasto
     caja_user_id = db.Column(db.Integer, db.ForeignKey("users.user_id"))
+    # Vendedor / responsable seleccionado para el gasto (para cuadrar caja y vendedor)
+    seller_id = db.Column(db.Integer, db.ForeignKey("sellers.seller_id"))
     payment_method = db.Column(db.Enum("efectivo", "transferencia", "cheque", "otro"), default="efectivo")
     created_by = db.Column(db.Integer, db.ForeignKey("users.user_id"), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.now)
 
     creator = db.relationship("User", foreign_keys=[created_by])
     caja_user = db.relationship("User", foreign_keys=[caja_user_id])
+    seller = db.relationship("Seller", foreign_keys=[seller_id])
 
     def category_label(self):
-        return CATEGORIA_GASTO_LABEL.get(self.category, self.category)
+        return etiqueta_categoria_gasto(self.category)
 
     def payment_method_label(self):
         return {

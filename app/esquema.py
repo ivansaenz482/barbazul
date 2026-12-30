@@ -113,6 +113,11 @@ COLUMNAS_CAJAS = {
     "caja_dias": [("suelto_manana", "DECIMAL(12,2) NULL")],
 }
 
+# Vendedor/responsable en gastos (para cuadrar caja y vendedor)
+COLUMNAS_GASTOS = {
+    "expenses": [("seller_id", "INT NULL")],
+}
+
 
 def _columnas_existentes(tabla):
     try:
@@ -327,13 +332,13 @@ def _ampliar_categoria_gastos(log=print):
         tipo = columna["type"]
         clase = tipo.__class__.__name__.lower()
         longitud = getattr(tipo, "length", None)
-        if "enum" not in clase and longitud and longitud >= 40:
+        if "enum" not in clase and longitud and longitud >= 100:
             return
         db.session.execute(text(
-            "ALTER TABLE expenses MODIFY category VARCHAR(40) NOT NULL DEFAULT 'otros'"
+            "ALTER TABLE expenses MODIFY category VARCHAR(100) NOT NULL DEFAULT 'otros'"
         ))
         db.session.commit()
-        log("  + expenses.category -> VARCHAR(40)")
+        log("  + expenses.category -> VARCHAR(100)")
     except Exception as error:  # noqa: BLE001
         db.session.rollback()
         log(f"  ! no se pudo ampliar expenses.category: {error}")
@@ -382,6 +387,7 @@ def aplicar_ajustes_al_arrancar(app):
             agregadas += asegurar_columnas_pagos(log=log)
             agregadas += asegurar_columnas_cajas(log=log)
             agregadas += asegurar_columnas_licencia(log=log)
+            agregadas += _agregar_columnas(COLUMNAS_GASTOS, log)
             _ampliar_categoria_gastos(log=log)
             if agregadas:
                 app.logger.warning("Esquema: %s columna(s) agregadas", agregadas)

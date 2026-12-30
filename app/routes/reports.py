@@ -1779,17 +1779,23 @@ def panel_dueno():
         generado=datetime.now().strftime("%d/%m/%Y %H:%M"),
     )
 
-from app.models.expenses import CATEGORIAS_GASTO, CATEGORIA_GASTO_LABEL
+from app.models.expenses import categorias_gasto_disponibles, etiqueta_categoria_gasto
 
 
 def _filtros_gastos():
     desde = request.args.get("desde", "").strip()
     hasta = request.args.get("hasta", "").strip()
     categoria = request.args.get("categoria", "").strip()
+    caja_user_id = request.args.get("caja_user_id", "").strip()
+    seller_id = request.args.get("seller_id", "").strip()
 
     query = Expense.query
-    if categoria in CATEGORIA_GASTO_LABEL:
+    if categoria:
         query = query.filter(Expense.category == categoria)
+    if caja_user_id.isdigit():
+        query = query.filter(Expense.caja_user_id == int(caja_user_id))
+    if seller_id.isdigit():
+        query = query.filter(Expense.seller_id == int(seller_id))
     if desde:
         try:
             query = query.filter(Expense.expense_date >= datetime.strptime(desde, "%Y-%m-%d").date())
@@ -1804,25 +1810,30 @@ def _filtros_gastos():
     gastos = query.order_by(Expense.expense_date, Expense.expense_id).all()
     total = sum(float(g.amount) for g in gastos)
 
-    # Desglose por categoria
+    # Desglose por categoria (incluye categorias escritas manualmente)
     por_categoria = {}
     for g in gastos:
-        por_categoria[g.category] = por_categoria.get(g.category, 0.0) + float(g.amount)
+        etiqueta = etiqueta_categoria_gasto(g.category)
+        por_categoria[etiqueta] = por_categoria.get(etiqueta, 0.0) + float(g.amount)
     desglose = sorted(por_categoria.items(), key=lambda kv: -kv[1])
 
-    return gastos, total, desglose, desde, hasta, categoria
+    return gastos, total, desglose, desde, hasta, categoria, caja_user_id, seller_id
 
 
 @reports_bp.route("/gastos")
 @login_required
 @role_required("administrador")
 def gastos_reporte():
-    gastos, total, desglose, desde, hasta, categoria = _filtros_gastos()
+    gastos, total, desglose, desde, hasta, categoria, caja_user_id, seller_id = _filtros_gastos()
+    categorias = categorias_gasto_disponibles()
     return render_template(
         "reports_gastos.html",
         gastos=gastos, total=total, desglose=desglose,
-        categorias=CATEGORIAS_GASTO, categoria_label=CATEGORIA_GASTO_LABEL,
+        categorias=categorias, categoria_label=dict(categorias),
+        usuarios=User.query.order_by(User.full_name).all(),
+        vendedores=Seller.query.order_by(Seller.name).all(),
         desde=desde, hasta=hasta, selected_categoria=categoria,
+        selected_caja=caja_user_id, selected_seller=seller_id,
         generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
     )
 
@@ -1831,22 +1842,22 @@ def gastos_reporte():
 @login_required
 @role_required("administrador")
 def gastos_reporte_excel():
-    gastos, total, desglose, desde, hasta, categoria = _filtros_gastos()
+    gastos, total, desglose, desde, hasta, categoria, caja_user_id, seller_id = _filtros_gastos()
 
     wb = Workbook()
     ws = wb.active
     ws.title = "Gastos"
 
-    ws.merge_cells("A1:F1")
+    ws.merge_cells("A1:H1")
     ws["A1"] = "Reporte de Gastos"
     ws["A1"].font = Font(size=14, bold=True, color="145369")
-    ws.merge_cells("A2:F2")
+    ws.merge_cells("A2:H2")
     ws["A2"] = f"Generado el {datetime.now().strftime('%d/%m/%Y %H:%M')} por {current_user.full_name}"
     ws["A2"].font = Font(size=9, italic=True, color="6b7c85")
 
     encabezado_fill = PatternFill(start_color="145369", end_color="145369", fill_type="solid")
     encabezado_font = Font(bold=True, color="FFFFFF")
-    columnas = ["Fecha", "Categoría", "Descripción", "Personal", "Forma de pago", "Monto"]
+    columnas = ["Fecha", "Categoría", "Descripción", "Caja", "Vendedor", "Personal", "Forma de pago", "Monto"]
     fila = 4
     for col_idx, titulo in enumerate(columnas, start=1):
         celda = ws.cell(row=fila, column=col_idx, value=titulo)
@@ -1859,15 +1870,17 @@ def gastos_reporte_excel():
         ws.cell(row=fila, column=1, value=g.expense_date.strftime("%d/%m/%Y"))
         ws.cell(row=fila, column=2, value=g.category_label())
         ws.cell(row=fila, column=3, value=g.description or "")
-        ws.cell(row=fila, column=4, value=g.employee.name if g.employee else "")
-        ws.cell(row=fila, column=5, value=g.payment_method_label())
-        ws.cell(row=fila, column=6, value=round(float(g.amount), 2))
+        ws.cell(row=fila, column=4, value=(g.caja_user.full_name if g.caja_user else ""))
+        ws.cell(row=fila, column=5, value=(g.seller.name if g.seller else ""))
+        ws.cell(row=fila, column=6, value=g.employee.name if g.employee else "")
+        ws.cell(row=fila, column=7, value=g.payment_method_label())
+        ws.cell(row=fila, column=8, value=round(float(g.amount), 2))
         fila += 1
 
-    ws.cell(row=fila, column=5, value="TOTAL:").font = Font(bold=True, size=11)
-    ws.cell(row=fila, column=6, value=round(total, 2)).font = Font(bold=True, size=11)
+    ws.cell(row=fila, column=7, value="TOTAL:").font = Font(bold=True, size=11)
+    ws.cell(row=fila, column=8, value=round(total, 2)).font = Font(bold=True, size=11)
 
-    for i, ancho in enumerate([12, 20, 40, 24, 16, 12], start=1):
+    for i, ancho in enumerate([12, 20, 40, 24, 24, 24, 16, 12], start=1):
         ws.column_dimensions[get_column_letter(i)].width = ancho
 
     buffer = io.BytesIO()

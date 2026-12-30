@@ -133,13 +133,13 @@
     {% if gastos_lista %}
     <h6 class="fw-bold">Gastos pagados de esta caja</h6>
     <table class="table table-sm table-bordered mb-4">
-        <thead class="table-light"><tr><th>Categoría</th><th>Descripción</th><th class="text-end">Monto</th></tr></thead>
+        <thead class="table-light"><tr><th>Categoría</th><th>Descripción</th><th>Vendedor</th><th class="text-end">Monto</th></tr></thead>
         <tbody>
             {% for g in gastos_lista %}
-            <tr><td>{{ g.category_label() }}</td><td>{{ g.description or "—" }}</td><td class="text-end">${{ "%.2f"|format(g.amount) }}</td></tr>
+            <tr><td>{{ g.category_label() }}</td><td>{{ g.description or "—" }}</td><td>{{ g.seller.name if g.seller else "—" }}</td><td class="text-end">${{ "%.2f"|format(g.amount) }}</td></tr>
             {% endfor %}
         </tbody>
-        <tfoot class="table-light fw-bold"><tr><td colspan="2">Total gastos</td><td class="text-end">${{ "%.2f"|format(gastos) }}</td></tr></tfoot>
+        <tfoot class="table-light fw-bold"><tr><td colspan="3">Total gastos</td><td class="text-end">${{ "%.2f"|format(gastos) }}</td></tr></tfoot>
     </table>
     {% endif %}
 
