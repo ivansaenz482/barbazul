@@ -150,3 +150,31 @@ Script: `herramientas/importar_siscom_compras_historial.py`
 Saldos de clientes/proveedores, notas de crédito y conciliaciones históricas,
 según se requiera. No ejecutar hasta definir el alcance y congelar SISCOM para
 un corte definitivo.
+
+## Cierre 2026: migración final y auditoría mes a mes
+
+Para dejar **todo el 2026** (enero a diciembre, incluido el cierre de fin de año)
+en NovaSysT:
+
+1. Después del cierre del 31/12/2026, generar en el servidor de SISCOM un paquete
+   nuevo con el mismo formato del paquete de migración, pero con la base SQLite
+   exportada con la información **completa de 2026** (idealmente con las tablas
+   `Venta`, `DetalleVenta`, `DetalleFormaPagoVenta`, `Compra`,
+   `DetalleCompra`, `DetalleFormaPagoCompra`, además de los catálogos).
+2. El importador de historial es idempotente y **reemplaza solo el año 2026**
+   en las tablas históricas; se ejecuta primero en simulación y luego en
+   producción (con respaldo previo obligatorio):
+   ```powershell
+   python herramientas\importar_siscom_historial.py --origen "D:\MIGRACION_NOVASYST_20261231\03_datos\datos_extraidos.sqlite" --anio 2026
+   python herramientas\importar_siscom_compras_historial.py --origen "D:\MIGRACION_NOVASYST_20261231\03_datos\datos_extraidos.sqlite" --anio 2026
+   ```
+   Luego se repite con `--aplicar --permitir-produccion` usando el proxy
+   temporal de la base de producción y se valida contra el origen.
+3. Si hubo ventas o compras registradas directamente en NovaSysT después del
+   corte anterior, se conservan en las tablas operativas y la vista
+   **Ventas 2026 mes a mes** las suma aparte de SISCOM (columna NovaSysT), para
+   no perder información ni duplicar si SISCOM ya las incluía.
+4. Para la auditoría: en **Ventas 2026 mes a mes** usar **Excel** por cada mes
+   o **Auditoría total 2026 (Excel)**; en **Historial de Ventas (SISCOM)** e
+   **Historial de Compras (SISCOM)** usar **Exportar Excel (filtro actual)** con
+   los filtros de estado/RUC/vendedor/fechas que se necesiten.

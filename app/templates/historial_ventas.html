@@ -7,6 +7,10 @@
         <h2 class="mb-0"><i class="bi bi-clock-history me-2 text-primary"></i>Historial de Ventas (SISCOM)</h2>
         <div class="text-muted small">Ventas históricas importadas de SISCOM{% if resumen.anio %} · Año {{ resumen.anio }}{% endif %}. No afectan caja, stock ni las ventas actuales.</div>
     </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ mensual_url }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-calendar3 me-1"></i>Ventas {{ resumen.anio or '' }} mes a mes</a>
+        <a href="{{ excel_url }}" class="btn btn-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Exportar Excel (filtro actual)</a>
+    </div>
 </div>
 
 {% if not ventas and resumen.ventas_activas is not defined %}

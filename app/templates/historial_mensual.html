@@ -1,0 +1,153 @@
+﻿{% extends "base.html" %}
+{% block title %}Ventas {{ anio }} mes a mes{% endblock %}
+{% block content %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="mb-0"><i class="bi bi-calendar3 me-2 text-primary"></i>Ventas {{ anio }} mes a mes</h2>
+        <div class="text-muted small">Historial SISCOM + ventas nuevas de NovaSysT, mes a mes. Incluye toda la información para revisar y auditar el año.</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <form method="GET" class="d-flex gap-1 align-items-center">
+            <select name="anio" class="form-select form-select-sm" onchange="this.form.submit()">
+                {% for a in anios %}
+                <option value="{{ a }}" {% if a == anio %}selected{% endif %}>{{ a }}</option>
+                {% endfor %}
+            </select>
+        </form>
+        <a href="{{ url_for('historial.historial_mensual_excel', anio=anio) }}" class="btn btn-success btn-sm">Resumen mensual Excel</a>
+        <a href="{{ url_for('historial.historial_mensual_excel', anio=anio, todo=1) }}" class="btn btn-danger btn-sm">Auditoría total {{ anio }} (Excel)</a>
+        <a href="{{ url_for('historial.historial_ventas', anio=anio) }}" class="btn btn-outline-secondary btn-sm">Ver historial SISCOM</a>
+    </div>
+</div>
+
+<div class="row g-2 mb-3">
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+            <div class="small text-muted text-uppercase">Total ventas {{ anio }}</div>
+            <div class="fs-4 fw-bold text-primary">{{ data.totales.total_count }}</div>
+            <div class="small fw-semibold">${{ "%.2f"|format(data.totales.total_total) }}</div>
+            <div class="small text-muted">Ticket promedio: ${{ "%.2f"|format(data.totales.ticket) }}</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+            <div class="small text-muted text-uppercase">SISCOM (histórico)</div>
+            <div class="fs-4 fw-bold">{{ data.totales.siscom_count }}</div>
+            <div class="small fw-semibold">${{ "%.2f"|format(data.totales.siscom_total) }}</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+            <div class="small text-muted text-uppercase">NovaSysT</div>
+            <div class="fs-4 fw-bold">{{ data.totales.nova_count }}</div>
+            <div class="small fw-semibold">${{ "%.2f"|format(data.totales.nova_total) }}</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+            <div class="small text-muted text-uppercase">Anuladas / inactivas</div>
+            <div class="fs-4 fw-bold text-danger">{{ data.totales.anuladas_count }}</div>
+            <div class="small fw-semibold">${{ "%.2f"|format(data.totales.anuladas_total) }}</div>
+            <div class="small text-muted">Inactivas: {{ data.totales.inactivas_count }} (${{ "%.2f"|format(data.totales.inactivas_total) }})</div>
+        </div></div>
+    </div>
+</div>
+
+<div class="table-responsive bg-white rounded shadow-sm mb-4">
+    <table class="table table-sm table-hover align-middle mb-0">
+        <thead class="table-dark">
+            <tr>
+                <th>Mes</th>
+                <th class="text-end">SISCOM #</th>
+                <th class="text-end">SISCOM $</th>
+                <th class="text-end">NovaSysT #</th>
+                <th class="text-end">NovaSysT $</th>
+                <th class="text-end">Total #</th>
+                <th class="text-end">Total $</th>
+                <th class="text-end">Facturas $</th>
+                <th class="text-end">Notas venta $</th>
+                <th class="text-end">Anuladas #</th>
+                <th class="text-end">Anuladas $</th>
+                <th class="text-end">Ticket</th>
+                <th class="text-end">Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for m in data.meses %}
+            <tr {% if m.total_count == 0 and m.anuladas_count == 0 %}class="text-muted"{% endif %}>
+                <td class="fw-semibold">{{ m.nombre }}</td>
+                <td class="text-end">{{ m.siscom_count }}</td>
+                <td class="text-end">${{ "%.2f"|format(m.siscom_total) }}</td>
+                <td class="text-end">{{ m.nova_count }}</td>
+                <td class="text-end">${{ "%.2f"|format(m.nova_total) }}</td>
+                <td class="text-end fw-bold">{{ m.total_count }}</td>
+                <td class="text-end fw-bold">${{ "%.2f"|format(m.total_total) }}</td>
+                <td class="text-end">${{ "%.2f"|format(m.facturas_total) }}</td>
+                <td class="text-end">${{ "%.2f"|format(m.notas_total) }}</td>
+                <td class="text-end text-danger">{{ m.anuladas_count }}</td>
+                <td class="text-end text-danger">${{ "%.2f"|format(m.anuladas_total) }}</td>
+                <td class="text-end">${{ "%.2f"|format(m.ticket) }}</td>
+                <td class="text-end text-nowrap">
+                    <a href="{{ url_for('historial.historial_ventas', anio=anio, desde=m.desde, hasta=m.hasta, estado='activa') }}" class="btn btn-sm btn-outline-primary" title="Ver ventas SISCOM del mes">Ver</a>
+                    <a href="{{ url_for('historial.historial_mensual_excel', anio=anio, mes=m.mes) }}" class="btn btn-sm btn-outline-success" title="Excel completo del mes">Excel</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr class="table-light fw-bold">
+                <td>TOTAL {{ anio }}</td>
+                <td class="text-end">{{ data.totales.siscom_count }}</td>
+                <td class="text-end">${{ "%.2f"|format(data.totales.siscom_total) }}</td>
+                <td class="text-end">{{ data.totales.nova_count }}</td>
+                <td class="text-end">${{ "%.2f"|format(data.totales.nova_total) }}</td>
+                <td class="text-end">{{ data.totales.total_count }}</td>
+                <td class="text-end">${{ "%.2f"|format(data.totales.total_total) }}</td>
+                <td class="text-end">${{ "%.2f"|format(data.totales.facturas_total) }}</td>
+                <td class="text-end">${{ "%.2f"|format(data.totales.notas_total) }}</td>
+                <td class="text-end">{{ data.totales.anuladas_count }}</td>
+                <td class="text-end">${{ "%.2f"|format(data.totales.anuladas_total) }}</td>
+                <td class="text-end">${{ "%.2f"|format(data.totales.ticket) }}</td>
+                <td></td>
+            </tr>
+        </tfoot>
+    </table>
+</div>
+
+<h5 class="mb-2">Facturas activas por RUC / Emisor · {{ anio }}</h5>
+<div class="table-responsive bg-white rounded shadow-sm mb-4">
+    <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+            <tr>
+                <th>RUC</th><th>Emisor</th>
+                <th class="text-end">SISCOM #</th><th class="text-end">SISCOM $</th>
+                <th class="text-end">NovaSysT #</th><th class="text-end">NovaSysT $</th>
+                <th class="text-end">Total #</th><th class="text-end">Total $</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in data.por_ruc %}
+            <tr>
+                <td class="fw-semibold">{{ r.ruc }}</td>
+                <td>{{ r.nombre }}</td>
+                <td class="text-end">{{ r.siscom_count }}</td>
+                <td class="text-end">${{ "%.2f"|format(r.siscom_total) }}</td>
+                <td class="text-end">{{ r.nova_count }}</td>
+                <td class="text-end">${{ "%.2f"|format(r.nova_total) }}</td>
+                <td class="text-end fw-bold">{{ r.total_count }}</td>
+                <td class="text-end fw-bold">${{ "%.2f"|format(r.total_total) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="text-center text-muted py-3">Sin facturas registradas.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="alert alert-info small">
+    <strong>Cómo revisar y auditar:</strong> cada mes tiene su botón <strong>Excel</strong> con las hojas de ventas, detalle de productos y pagos (SISCOM y NovaSysT).
+    <strong>Auditoría total {{ anio }} (Excel)</strong> descarga todo el año en un solo archivo, y en <strong>Historial de Ventas (SISCOM)</strong> puedes filtrar por estado/RUC/vendedor/fechas y exportar solo lo filtrado.
+</div>
+
+{% endblock %}
