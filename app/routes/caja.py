@@ -453,9 +453,8 @@ def caja_registrar():
             return redirect(url_for("caja.caja_index"))
 
     customer_id = request.form.get("customer_id", "").strip()
-    payment_type = request.form.get("payment_type", "efectivo")
-    if payment_type not in ("efectivo", "credito"):
-        payment_type = "efectivo"
+    # En Caja no se maneja venta a credito: siempre es contado y se cobra de inmediato.
+    payment_type = "efectivo"
 
     if customer_id == "consumidor_final":
         customer = _cliente_consumidor_final()
@@ -477,7 +476,8 @@ def caja_registrar():
         if not emisor:
             emisor = SriConfig.actual()
 
-    marcar_pagada = (request.form.get("marcar_pagada") == "on") and not es_proforma
+    total_lineas = como_float(sum((redondear(redondear(up) * qty) for _, qty, up in line_items), redondear(0)))
+    marcar_pagada = not es_proforma
     pago_mixto = (not es_proforma) and (request.form.get("pago_mixto") == "1" or request.form.get("pago_mixto") == "on")
     payment_method = (request.form.get("payment_method") or "efectivo").strip().lower()
     if payment_method not in ("efectivo", "cheque", "transferencia", "tarjeta", "otro"):
@@ -488,8 +488,8 @@ def caja_registrar():
     transfer_bank = (request.form.get("transfer_bank") or "").strip().lower()
     if payment_method != "transferencia" or transfer_bank not in ("guayaquil", "pichincha", "deuna"):
         transfer_bank = None
-    es_mixto = bool(pago_mixto and payment_type == "efectivo" and marcar_pagada)
-    pagos_mixtos = []
+    es_mixto = bool(pago_mixto and not es_proforma)
+    pagos_detalle = None
     if es_mixto:
         def _monto_mix(campo):
             m = parsear_monto(request.form.get(campo))
@@ -503,8 +503,9 @@ def caja_registrar():
             flash("Elige el banco de la transferencia del pago mixto (Guayaquil, Pichincha o DeUna).", "danger")
             return redirect(url_for("caja.caja_index"))
         if mix_tj > 0 and mix_tarjeta not in ("debito", "credito"):
-            flash("Elige si la tarjeta del pago mixto es de débito o de crédito.", "danger")
+            flash("Elige si la tarjeta del pago mixto es de d?bito o de cr?dito.", "danger")
             return redirect(url_for("caja.caja_index"))
+        pagos_mixtos = []
         if mix_ef > 0:
             pagos_mixtos.append({"amount": mix_ef, "payment_method": "efectivo", "card_type": None, "transfer_bank": None})
         if mix_tr > 0:
@@ -514,15 +515,58 @@ def caja_registrar():
         if not pagos_mixtos:
             flash("Agrega al menos un monto en el pago mixto (efectivo, transferencia o tarjeta).", "danger")
             return redirect(url_for("caja.caja_index"))
-        # Para el pago mixto se usa el primer método como referencia del pago principal
+        suma_mixta = como_float(redondear(sum(p["amount"] for p in pagos_mixtos)))
+        if abs(round(suma_mixta - total_lineas, 2)) > 0.009:
+            flash(
+                f"El pago mixto suma ${suma_mixta:.2f} y la venta es ${total_lineas:.2f}. "
+                "Ajusta los montos para que coincidan.",
+                "danger",
+            )
+            return redirect(url_for("caja.caja_index"))
+        pagos_detalle = pagos_mixtos
         payment_method = pagos_mixtos[0]["payment_method"]
         card_type = pagos_mixtos[0]["card_type"]
         transfer_bank = pagos_mixtos[0]["transfer_bank"]
-    elif payment_type == "efectivo" and marcar_pagada and payment_method == "tarjeta" and not card_type:
-        flash("Elige si el pago con tarjeta es de débito o de crédito.", "danger")
-        return redirect(url_for("caja.caja_index"))
-    elif payment_type == "efectivo" and marcar_pagada and payment_method == "transferencia" and not transfer_bank:
-        flash("Elige el banco de la transferencia (Guayaquil, Pichincha o DeUna).", "danger")
+    elif not es_proforma and payment_method == "transferencia":
+        transferencias = []
+        bancos = request.form.getlist("transf_banco[]")
+        montos = request.form.getlist("transf_monto[]")
+        for banco_raw, monto_raw in zip(bancos, montos):
+            banco = (banco_raw or "").strip().lower()
+            texto_monto = (monto_raw or "").strip()
+            monto = parsear_monto(texto_monto) if texto_monto else None
+            if not banco and (monto is None or monto <= 0):
+                continue
+            if banco not in ("guayaquil", "pichincha", "deuna"):
+                flash("Elige el banco de cada transferencia (Guayaquil, Pichincha o DeUna).", "danger")
+                return redirect(url_for("caja.caja_index"))
+            if monto is None or monto <= 0:
+                flash("Escribe el monto de cada transferencia.", "danger")
+                return redirect(url_for("caja.caja_index"))
+            transferencias.append({
+                "amount": como_float(redondear(monto)),
+                "payment_method": "transferencia", "card_type": None, "transfer_bank": banco,
+            })
+        if not transferencias and transfer_bank:
+            # Compatibilidad con formularios antiguos que enviaban un solo banco
+            transferencias.append({
+                "amount": total_lineas, "payment_method": "transferencia",
+                "card_type": None, "transfer_bank": transfer_bank,
+            })
+        if not transferencias:
+            flash("Agrega al menos una transferencia con banco y monto.", "danger")
+            return redirect(url_for("caja.caja_index"))
+        suma_transf = como_float(redondear(sum(p["amount"] for p in transferencias)))
+        if abs(round(suma_transf - total_lineas, 2)) > 0.009:
+            flash(
+                f"La suma de las transferencias (${suma_transf:.2f}) debe ser igual al total de la venta (${total_lineas:.2f}).",
+                "danger",
+            )
+            return redirect(url_for("caja.caja_index"))
+        pagos_detalle = transferencias
+        transfer_bank = transferencias[0]["transfer_bank"]
+    elif not es_proforma and payment_method == "tarjeta" and not card_type:
+        flash("Elige si el pago con tarjeta es de d?bito o de cr?dito.", "danger")
         return redirect(url_for("caja.caja_index"))
     receipt_number = request.form.get("receipt_number", "").strip() or None
 
@@ -541,16 +585,6 @@ def caja_registrar():
     if mecanico_raw.isdigit():
         mecanico = Employee.query.filter_by(employee_id=int(mecanico_raw), role="mecanico", active=True).first()
 
-    total_lineas = como_float(sum((redondear(redondear(up) * qty) for _, qty, up in line_items), redondear(0)))
-    if es_mixto:
-        suma_mixta = como_float(redondear(sum(p["amount"] for p in pagos_mixtos)))
-        if abs(round(suma_mixta - total_lineas, 2)) > 0.009:
-            flash(
-                f"El pago mixto suma ${suma_mixta:.2f} y la venta es ${total_lineas:.2f}. "
-                "Ajusta los montos para que coincidan.",
-                "danger",
-            )
-            return redirect(url_for("caja.caja_index"))
     mec_pago = parsear_monto(request.form.get("mecanico_pago")) if (mecanico and request.form.get("mecanico_pago")) else 0
     mec_pago = como_float(redondear(mec_pago or 0))
     if not mecanico or mec_pago < 0:
@@ -597,7 +631,7 @@ def caja_registrar():
     ok, error = _ejecutar_entrega(sale, marcar_pagada=marcar_pagada,
                                    payment_method=payment_method, receipt_number=receipt_number,
                                    card_type=card_type, transfer_bank=transfer_bank,
-                                   pagos=pagos_mixtos if es_mixto else None)
+                                   pagos=pagos_detalle)
     if not ok:
         db.session.rollback()
         flash(error, "danger")

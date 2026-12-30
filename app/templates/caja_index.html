@@ -397,7 +397,6 @@
                     <span class="small text-muted">Lista:</span>
                     <select id="lista-precios" class="form-select form-select-sm pos-select-lista">
                         <option value="contado">PVP 1 (Contado)</option>
-                        <option value="credito">Crédito</option>
                         <option value="mayorista">PVP 2 (Mayorista)</option>
                     </select>
                 </div>
@@ -507,7 +506,7 @@
                 </div>
 
                 <div class="row g-2">
-                    <div class="col-6">
+                    <div class="col-12">
                         <label class="form-label small mb-1">Documento</label>
                         <select name="document_type" class="form-select form-select-sm">
                             <option value="nota_pedido">Nota de Pedido</option>
@@ -516,13 +515,7 @@
                             <option value="proforma">Proforma (cotizaci&oacute;n, no descuenta stock)</option>
                         </select>
                     </div>
-                    <div class="col-6">
-                        <label class="form-label small mb-1">Tipo de pago</label>
-                        <select name="payment_type" id="payment-type" class="form-select form-select-sm" onchange="actualizarPago()">
-                            <option value="efectivo">Efectivo</option>
-                            <option value="credito">Crédito</option>
-                        </select>
-                    </div>
+                    <input type="hidden" name="payment_type" id="payment-type" value="efectivo">
                 </div>
 
                 <div id="emisor-field" class="mt-2 d-none">
@@ -571,20 +564,18 @@
                         </div>
                     </div>
                     <input type="hidden" name="transfer_bank" id="transfer-bank" value="">
-                    <div id="transfer-bank-field" class="d-none">
-                        <label class="form-label small mb-1 mt-2">Banco de la transferencia</label>
-                        <div class="card-type transfer-bank" id="transfer-bank-buttons">
-                            <button type="button" data-bank="guayaquil">Guayaquil</button>
-                            <button type="button" data-bank="pichincha">Pichincha</button>
-                            <button type="button" data-bank="deuna">DeUna</button>
-                        </div>
+                    <div id="transferencia-field" class="d-none mt-2">
+                        <label class="form-label small mb-1">Transferencias (puedes dividir entre bancos)</label>
+                        <div id="transferencias-list"></div>
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="btn-add-transferencia">
+                            <i class="bi bi-plus-lg"></i> Agregar transferencia
+                        </button>
+                        <div class="small mt-1 fw-semibold" id="transfer-resumen"></div>
+                        <div class="form-text">Puedes agregar otra transferencia de otro banco (Guayaquil, Pichincha o DeUna). La suma debe ser igual al total de la venta.</div>
                     </div>
                 </div>
 
-                <div class="form-check form-switch mt-2">
-                    <input class="form-check-input" type="checkbox" name="marcar_pagada" id="marcar-pagada" checked onchange="actualizarPago()">
-                    <label class="form-check-label small" for="marcar-pagada">Cobrar de inmediato</label>
-                </div>
+                <input type="checkbox" name="marcar_pagada" id="marcar-pagada" checked class="d-none" aria-hidden="true" tabindex="-1">
 
                 <div class="form-check form-switch mt-1">
                     <input class="form-check-input" type="checkbox" id="pago-mixto" onchange="togglePagoMixto()">
@@ -1122,9 +1113,6 @@ function pintarCarrito() {
             };
             agregarPrecio(c.sale_price, 'PVP 1');
             agregarPrecio(c.price_mayorista, 'PVP 2');
-            if (Number(c.price_credito || 0) > 0 && Math.abs(Number(c.price_credito) - Number(c.sale_price || 0)) > 0.005) {
-                agregarPrecio(c.price_credito, 'Crédito');
-            }
             if (!precios.length) precios.push({ valor: Math.round(Number(c.price) * 100) / 100, etiqueta: 'Precio' });
             const actual = precios.find(function (x) { return Math.abs(x.valor - Number(c.price)) < 0.005; }) || precios[0];
             const opciones = precios.map(function (x) {
@@ -1279,6 +1267,13 @@ function actualizarPago() {
     const verRecibido = !mixtoActivo && esEfectivo && cobraAhora && metodoPago === 'efectivo';
     $('recibido-field').style.display = verRecibido ? '' : 'none';
 
+    const esTransferencia = !mixtoActivo && metodoPago === 'transferencia';
+    if (esTransferencia) {
+        asegurarTransferencias();
+        aplicarMontoAutoTransferencia();
+    }
+    actualizarResumenTransferencias();
+
     if (verRecibido) {
         const recibido = parseFloat($('recibido-input').value) || 0;
         const vuelto = Math.max(0, Math.round((recibido - total) * 100) / 100);
@@ -1321,9 +1316,115 @@ function limpiarTipoTarjeta() {
     document.querySelectorAll('#card-type-buttons button').forEach(x => x.classList.remove('activo', 'error'));
 }
 
-function limpiarBancoTransferencia() {
-    $('transfer-bank').value = '';
-    document.querySelectorAll('#transfer-bank-buttons button').forEach(x => x.classList.remove('activo', 'error'));
+function filasTransferencia() {
+    return Array.from(document.querySelectorAll('#transferencias-list .transfer-row'));
+}
+
+function crearFilaTransferencia(banco, monto, auto) {
+    const row = document.createElement('div');
+    row.className = 'd-flex gap-1 align-items-center mb-1 transfer-row';
+    row.innerHTML = `<select name="transf_banco[]" class="form-select form-select-sm transf-banco" aria-label="Banco">
+            <option value="">-- Banco --</option>
+            <option value="guayaquil">Guayaquil</option>
+            <option value="pichincha">Pichincha</option>
+            <option value="deuna">DeUna</option>
+        </select>
+        <input type="number" step="0.01" min="0.01" name="transf_monto[]" class="form-control form-control-sm transf-monto" placeholder="Monto" inputmode="decimal">
+        <button type="button" class="btn btn-sm btn-outline-danger btn-quitar-transf" title="Quitar transferencia" aria-label="Quitar transferencia">&times;</button>`;
+    const sel = row.querySelector('.transf-banco');
+    const inp = row.querySelector('.transf-monto');
+    sel.value = banco || '';
+    inp.value = (monto !== undefined && monto !== null && monto !== '') ? Number(monto).toFixed(2) : '';
+    inp.dataset.auto = auto ? '1' : '0';
+    sel.addEventListener('change', function () { actualizarPago(); });
+    inp.addEventListener('input', function () { inp.dataset.auto = '0'; actualizarPago(); });
+    row.querySelector('.btn-quitar-transf').addEventListener('click', function () {
+        row.remove();
+        if (!filasTransferencia().length) {
+            document.getElementById('transferencias-list').appendChild(crearFilaTransferencia('', totalCarrito(), true));
+        }
+        actualizarPago();
+    });
+    return row;
+}
+
+function asegurarTransferencias() {
+    const cont = document.getElementById('transferencias-list');
+    if (!cont) return;
+    if (!filasTransferencia().length) {
+        cont.appendChild(crearFilaTransferencia('', totalCarrito(), true));
+    }
+}
+
+function aplicarMontoAutoTransferencia() {
+    const filas = filasTransferencia();
+    if (filas.length === 1) {
+        const inp = filas[0].querySelector('.transf-monto');
+        if (inp && (inp.dataset.auto === '1' || !String(inp.value || '').trim())) {
+            inp.value = totalCarrito().toFixed(2);
+            inp.dataset.auto = '1';
+        }
+    }
+}
+
+function actualizarResumenTransferencias() {
+    const filas = filasTransferencia();
+    const res = $('transfer-resumen');
+    const total = totalCarrito();
+    let suma = 0;
+    let primerBanco = '';
+    filas.forEach(function (row) {
+        const b = row.querySelector('.transf-banco') ? row.querySelector('.transf-banco').value : '';
+        const m = parseFloat(row.querySelector('.transf-monto') ? row.querySelector('.transf-monto').value : '0') || 0;
+        if (!primerBanco && b) primerBanco = b;
+        if (b && m > 0) suma += m;
+    });
+    if ($('transfer-bank')) $('transfer-bank').value = primerBanco;
+    if (!res) return;
+    suma = Math.round(suma * 100) / 100;
+    const dif = Math.round((total - suma) * 100) / 100;
+    if (filas.length <= 1 && !primerBanco && suma === 0) {
+        res.className = 'small mt-1 fw-semibold text-muted';
+        res.textContent = 'Escribe o confirma el monto de la transferencia.';
+    } else if (Math.abs(dif) < 0.01) {
+        res.className = 'small mt-1 fw-semibold text-success';
+        res.textContent = 'Transferencias: ' + money(suma) + ' ? cuadra con el total.';
+    } else if (dif > 0) {
+        res.className = 'small mt-1 fw-semibold text-danger';
+        res.textContent = 'Transferencias: ' + money(suma) + ' ? falta ' + money(dif) + ' para ' + money(total) + '.';
+    } else {
+        res.className = 'small mt-1 fw-semibold text-warning';
+        res.textContent = 'Transferencias: ' + money(suma) + ' ? sobra ' + money(-dif) + ' respecto al total ' + money(total) + '.';
+    }
+}
+
+function validarTransferencias() {
+    const filas = filasTransferencia();
+    if (!filas.length) {
+        avisar('Agrega al menos una transferencia con banco y monto.', true);
+        return false;
+    }
+    let suma = 0;
+    for (let i = 0; i < filas.length; i++) {
+        const row = filas[i];
+        const sel = row.querySelector('.transf-banco');
+        const inp = row.querySelector('.transf-monto');
+        const banco = sel ? sel.value : '';
+        const monto = parseFloat(inp ? inp.value : '0') || 0;
+        if (!banco || monto <= 0) {
+            avisar('Completa el banco y el monto de cada transferencia (fila ' + (i + 1) + ').', true);
+            if (!banco && sel) sel.focus(); else if (inp) inp.focus();
+            return false;
+        }
+        suma += monto;
+    }
+    suma = Math.round(suma * 100) / 100;
+    const total = totalCarrito();
+    if (Math.abs(suma - total) > 0.009) {
+        avisar('La suma de las transferencias (' + money(suma) + ') debe ser igual al total de la venta (' + money(total) + ').', true);
+        return false;
+    }
+    return true;
 }
 
 function actualizarTipoTarjeta() {
@@ -1332,9 +1433,30 @@ function actualizarTipoTarjeta() {
     $('card-type-field').classList.toggle('d-none', !esTarjeta);
     if (!esTarjeta) limpiarTipoTarjeta();
     const esTransferencia = metodo === 'transferencia';
-    $('transfer-bank-field').classList.toggle('d-none', !esTransferencia);
-    if (!esTransferencia) limpiarBancoTransferencia();
+    const campoTransf = $('transferencia-field');
+    if (campoTransf) campoTransf.classList.toggle('d-none', !esTransferencia);
+    if (esTransferencia) {
+        asegurarTransferencias();
+        aplicarMontoAutoTransferencia();
+    }
+    actualizarResumenTransferencias();
 }
+
+document.getElementById('btn-add-transferencia').addEventListener('click', function () {
+    const filas = filasTransferencia();
+    if (!filas.length) {
+        document.getElementById('transferencias-list').appendChild(crearFilaTransferencia('', '', false));
+    } else {
+        // La nueva fila queda vac?a para que indiques banco y monto
+        const anterior = filas[filas.length - 1];
+        if (filas.length === 1) {
+            const inp = anterior.querySelector('.transf-monto');
+            if (inp && inp.dataset.auto === '1') inp.dataset.auto = '0';
+        }
+        document.getElementById('transferencias-list').appendChild(crearFilaTransferencia('', '', false));
+    }
+    actualizarPago();
+});
 
 document.querySelectorAll('#metodos button').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -1355,15 +1477,6 @@ document.querySelectorAll('#card-type-buttons button').forEach(function (b) {
         document.querySelectorAll('#card-type-buttons button').forEach(x => x.classList.remove('activo', 'error'));
         b.classList.add('activo');
         $('card-type').value = b.dataset.card;
-        actualizarPago();
-    });
-});
-
-document.querySelectorAll('#transfer-bank-buttons button').forEach(function (b) {
-    b.addEventListener('click', function () {
-        document.querySelectorAll('#transfer-bank-buttons button').forEach(x => x.classList.remove('activo', 'error'));
-        b.classList.add('activo');
-        $('transfer-bank').value = b.dataset.bank;
         actualizarPago();
     });
 });
@@ -1719,14 +1832,13 @@ $('form-caja').addEventListener('submit', function (e) {
         $('card-type-field').scrollIntoView({ behavior: 'smooth', block: 'center' });
         avisar('Elige si la tarjeta es de débito o de crédito antes de cobrar.', true);
         return;
-    } else if (!esProformaCaja && $('payment-type').value === 'efectivo' && $('marcar-pagada').checked &&
-        $('payment-method').value === 'transferencia' && !$('transfer-bank').value) {
-        e.preventDefault();
-        $('transfer-bank-field').classList.remove('d-none');
-        document.querySelectorAll('#transfer-bank-buttons button').forEach(x => x.classList.add('error'));
-        $('transfer-bank-field').scrollIntoView({ behavior: 'smooth', block: 'center' });
-        avisar('Elige el banco de la transferencia (Guayaquil, Pichincha o DeUna).', true);
-        return;
+    } else if (!esProformaCaja && $('payment-method').value === 'transferencia') {
+        if (!validarTransferencias()) {
+            e.preventDefault();
+            const campo = $('transferencia-field');
+            if (campo) campo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+        }
     }
     $('cart-fields').innerHTML = CART.map(c =>
         `<input type="hidden" name="product_id[]" value="${c.product_id}">
@@ -1759,6 +1871,9 @@ function guardarBorrador() {
             payment_method: pmSel ? pmSel.value : 'efectivo',
             card_type: $('card-type') ? $('card-type').value : '',
             transfer_bank: $('transfer-bank') ? $('transfer-bank').value : '',
+            transferencias: filasTransferencia().map(function (row) {
+                return { banco: row.querySelector('.transf-banco') ? row.querySelector('.transf-banco').value : '', monto: row.querySelector('.transf-monto') ? row.querySelector('.transf-monto').value : '' };
+            }),
             marcar_pagada: $('marcar-pagada') ? $('marcar-pagada').checked : true,
             recibido: $('recibido-input') ? $('recibido-input').value : '',
             vendedor_id: vSel ? vSel.value : '',
@@ -1791,8 +1906,10 @@ function aplicarBorrador() {
             });
     }
     if (datos.lista) {
-        LISTA = datos.lista;
-        if ($('lista-precios')) $('lista-precios').value = datos.lista;
+        const lp = $('lista-precios');
+        const existeLista = lp && Array.from(lp.options).some(function (o) { return o.value === datos.lista; });
+        LISTA = existeLista ? datos.lista : 'contado';
+        if (lp) lp.value = LISTA;
     }
     if (datos.cliente && datos.cliente.customer_id) CLIENTE_ACTUAL = datos.cliente;
     const docSel = document.querySelector('select[name="document_type"]');
@@ -1804,10 +1921,14 @@ function aplicarBorrador() {
         emSel.value = String(datos.emisor_id);
     }
     const pt = $('payment-type');
-    if (pt && datos.payment_type && Array.from(pt.options).some(function (o) { return o.value === datos.payment_type; })) {
-        pt.value = datos.payment_type;
+    if (pt) {
+        if (pt.tagName === 'SELECT') {
+            if (datos.payment_type && Array.from(pt.options).some(function (o) { return o.value === datos.payment_type; })) pt.value = datos.payment_type;
+        } else {
+            pt.value = 'efectivo';
+        }
     }
-    if ($('marcar-pagada') && typeof datos.marcar_pagada === 'boolean') $('marcar-pagada').checked = datos.marcar_pagada;
+    if ($('marcar-pagada')) $('marcar-pagada').checked = true;
     if ($('payment-method') && datos.payment_method) {
         $('payment-method').value = datos.payment_method;
         document.querySelectorAll('#metodos button').forEach(function (b) {
@@ -1820,12 +1941,17 @@ function aplicarBorrador() {
             b.classList.toggle('activo', !!datos.card_type && b.dataset.card === datos.card_type);
         });
     }
-    if ($('transfer-bank')) {
-        $('transfer-bank').value = datos.transfer_bank || '';
-        document.querySelectorAll('#transfer-bank-buttons button').forEach(function (b) {
-            b.classList.toggle('activo', !!datos.transfer_bank && b.dataset.bank === datos.transfer_bank);
-        });
+    if ($('transferencias-list')) {
+        $('transferencias-list').innerHTML = '';
+        if (Array.isArray(datos.transferencias) && datos.transferencias.length) {
+            datos.transferencias.forEach(function (t) {
+                $('transferencias-list').appendChild(crearFilaTransferencia(t.banco || '', t.monto || '', false));
+            });
+        } else if (datos.transfer_bank) {
+            $('transferencias-list').appendChild(crearFilaTransferencia(datos.transfer_bank, totalCarrito(), true));
+        }
     }
+    if ($('transfer-bank')) $('transfer-bank').value = datos.transfer_bank || '';
     if ($('recibido-input')) $('recibido-input').value = datos.recibido || '';
     if ($('pago-mixto')) $('pago-mixto').checked = !!datos.pago_mixto;
     if ($('mix-efectivo')) $('mix-efectivo').value = datos.mix_efectivo || '0.00';
