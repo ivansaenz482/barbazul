@@ -25,7 +25,7 @@ def transfers_list():
 @login_required
 @perm_required("can_edit_stock")
 def transfer_new():
-    products = Product.query.filter_by(active=True).order_by(Product.name).all()
+    products = Product.query.filter_by(active=True).first() is not None
 
     if request.method == "POST":
         origen = request.form.get("bodega_origen", "local")

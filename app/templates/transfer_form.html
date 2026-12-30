@@ -55,13 +55,11 @@
         <tbody id="products-body">
             <tr>
                 <td>
-                    <select name="product_id[]" class="form-select product-select" data-searchable data-placeholder="Busca producto por nombre o código..." onchange="onProductChange(this)">
+                    <select name="product_id[]" class="form-select product-select" data-product-search
+                            data-api="{{ url_for('products.api_buscar_productos') }}"
+                            data-placeholder="Busca producto por nombre, código, SKU o marca..."
+                            onchange="onProductChange(this)">
                         <option value="">-- Selecciona --</option>
-                        {% for p in products %}
-                        <option value="{{ p.product_id }}" data-stock-local="{{ p.current_stock or 0 }}" data-stock-matriz="{{ p.stock_matriz or 0 }}" data-codigo="{{ p.sku or p.barcode or '' }}">
-                            {{ p.name }}{% if p.sku %} ({{ p.sku }}){% endif %}
-                        </option>
-                        {% endfor %}
                     </select>
                 </td>
                 <td><input type="number" name="quantity[]" min="1" class="form-control" required></td>
@@ -108,68 +106,32 @@ function addRow() {
     const tbody = document.getElementById('products-body');
     const newRow = tbody.rows[0].cloneNode(true);
     newRow.querySelectorAll('input').forEach(el => el.value = '');
+    const wrap = newRow.querySelector('.ps-wrap');
+    if (wrap) {
+        const s = wrap.querySelector('select.product-select');
+        if (s) {
+            s.innerHTML = '<option value=""></option>';
+            s.value = '';
+            s.style.display = '';
+            delete s.dataset.psInit;
+            wrap.parentNode.insertBefore(s, wrap);
+        }
+        wrap.remove();
+    }
     newRow.querySelectorAll('.searchable-select').forEach(w => w.remove());
     const sel = newRow.querySelector('select.product-select');
-    delete sel.dataset.transformed;
-    sel.style.display = '';
+    sel.innerHTML = '<option value=""></option>';
+    sel.value = '';
     sel.selectedIndex = 0;
     newRow.querySelector('.stock-label').textContent = '—';
     tbody.appendChild(newRow);
-    buildSearchable(sel);
+    if (window.initProductSearch) window.initProductSearch(sel);
 }
 function removeRow(btn) {
     const tbody = document.getElementById('products-body');
     if (tbody.rows.length > 1) { btn.closest('tr').remove(); }
     else { alert('Debe haber al menos un producto.'); }
 }
-function buildSearchable(select) {
-    if (select.dataset.transformed === '1') return;
-    select.dataset.transformed = '1';
-    const store = Array.from(select.options).map(opt => ({
-        value: opt.value, text: opt.textContent.trim(), codigo: opt.getAttribute('data-codigo') || '',
-    }));
-    select.style.display = 'none';
-    const wrap = document.createElement('div');
-    wrap.className = 'searchable-select';
-    const input = document.createElement('input');
-    input.type = 'text'; input.className = 'form-control searchable-input';
-    input.placeholder = select.dataset.placeholder || 'Escribe para buscar...'; input.autocomplete = 'off';
-    const caret = document.createElement('i'); caret.className = 'bi bi-chevron-down ss-caret';
-    const list = document.createElement('div'); list.className = 'searchable-list'; list.style.display = 'none';
-    wrap.appendChild(input); wrap.appendChild(caret); wrap.appendChild(list);
-    const selected = select.options[select.selectedIndex];
-    if (selected && selected.value !== '') input.value = selected.textContent.trim();
-    function render(term) {
-        const t = term.trim().toLowerCase();
-        list.innerHTML = ''; let any = false;
-        store.forEach(item => {
-            if (item.value === '') return;
-            if (t && item.text.toLowerCase().indexOf(t) === -1 && item.codigo.toLowerCase().indexOf(t) === -1) return;
-            any = true;
-            const el = document.createElement('div'); el.className = 'searchable-item'; el.textContent = item.text;
-            if (item.codigo) { const c = document.createElement('span'); c.className = 'ss-code'; c.textContent = 'Código: ' + item.codigo; el.appendChild(c); }
-            el.addEventListener('click', () => {
-                select.value = item.value; input.value = item.text; list.style.display = 'none';
-                select.dispatchEvent(new Event('change'));
-            });
-            list.appendChild(el);
-        });
-        if (!any) { const no = document.createElement('div'); no.className = 'searchable-item ss-empty'; no.textContent = 'Sin resultados'; list.appendChild(no); }
-        list.style.display = 'block';
-        const rect = input.getBoundingClientRect();
-        list.style.top = (rect.bottom) + 'px';
-        list.style.left = rect.left + 'px';
-        list.style.width = rect.width + 'px';
-    }
-    input.addEventListener('input', () => render(input.value));
-    input.addEventListener('focus', () => render(input.value));
-    input.addEventListener('keydown', (e) => { if (e.key === 'Escape') list.style.display = 'none'; });
-    input.addEventListener('blur', () => setTimeout(() => list.style.display = 'none', 200));
-    select.parentNode.insertBefore(wrap, select);
-}
-document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('select[data-searchable]').forEach(buildSearchable);
-});
 </script>
 
 {% endblock %}

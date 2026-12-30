@@ -87,13 +87,13 @@
                 {% for d in order.details %}
                 <tr>
                     <td>
-                        <select name="product_id[]" class="form-select" data-searchable data-placeholder="Busca producto por nombre o código..." onchange="onProductChange(this)">
+                        <select name="product_id[]" class="form-select" data-product-search
+                                data-api="{{ url_for('products.api_buscar_productos') }}"
+                                data-show-cost="1"
+                                data-placeholder="Busca producto por nombre, c?digo, SKU o marca..."
+                                onchange="onProductChange(this)">
                             <option value="">-- Selecciona --</option>
-                            {% for p in products %}
-                            <option value="{{ p.product_id }}" data-cost="{{ p.cost_price }}" data-codigo="{{ p.sku or p.barcode or '' }}" {% if d.product_id == p.product_id %}selected{% endif %}>
-                                {{ p.name }}{% if p.sku %} ({{ p.sku }}){% endif %}
-                            </option>
-                            {% endfor %}
+                            {% if d.product %}<option value="{{ d.product.product_id }}" data-cost="{{ d.product.cost_price }}" data-codigo="{{ d.product.sku or d.product.barcode or '' }}" selected>{{ d.product.name }}{% if d.product.sku %} ({{ d.product.sku }}){% endif %}</option>{% endif %}
                         </select>
                     </td>
                     <td><input type="number" name="quantity[]" min="1" class="form-control" value="{{ d.quantity }}" oninput="recalcular()" required></td>
@@ -105,14 +105,13 @@
             {% else %}
             <tr>
                 <td>
-                    <select name="product_id[]" class="form-select" data-searchable data-placeholder="Busca producto por nombre o código..." onchange="onProductChange(this)">
-                        <option value="">-- Selecciona --</option>
-                        {% for p in products %}
-                        <option value="{{ p.product_id }}" data-cost="{{ p.cost_price }}" data-codigo="{{ p.sku or p.barcode or '' }}">
-                            {{ p.name }}{% if p.sku %} ({{ p.sku }}){% endif %}
-                        </option>
-                        {% endfor %}
-                    </select>
+                    <select name="product_id[]" class="form-select" data-product-search
+                        data-api="{{ url_for('products.api_buscar_productos') }}"
+                        data-show-cost="1"
+                        data-placeholder="Busca producto por nombre, c?digo, SKU o marca..."
+                        onchange="onProductChange(this)">
+                    <option value="">-- Selecciona --</option>
+                </select>
                 </td>
                 <td><input type="number" name="quantity[]" min="1" class="form-control" oninput="recalcular()" required></td>
                 <td><input type="number" step="0.01" min="0" name="unit_cost[]" class="form-control cost-input" oninput="recalcular()" required></td>
@@ -162,13 +161,25 @@ function addRow() {
     const tbody = document.getElementById('order-body');
     const newRow = tbody.rows[0].cloneNode(true);
     newRow.querySelectorAll('input').forEach(el => el.value = '');
+    const wrap = newRow.querySelector('.ps-wrap');
+    if (wrap) {
+        const s = wrap.querySelector('select');
+        if (s) {
+            s.innerHTML = '<option value=""></option>';
+            s.value = '';
+            s.style.display = '';
+            delete s.dataset.psInit;
+            wrap.parentNode.insertBefore(s, wrap);
+        }
+        wrap.remove();
+    }
     newRow.querySelectorAll('.searchable-select').forEach(w => w.remove());
     const sel = newRow.querySelector('select[name="product_id[]"]');
-    delete sel.dataset.transformed;
-    sel.selectedIndex = 0;
+    sel.innerHTML = '<option value=""></option>';
+    sel.value = '';
     newRow.querySelector('.subtotal-cell').textContent = '$0.00';
     tbody.appendChild(newRow);
-    buildSearchable(sel);
+    if (window.initProductSearch) window.initProductSearch(sel);
     recalcular();
 }
 function removeRow(btn) {
@@ -179,87 +190,6 @@ function removeRow(btn) {
         alert('Debe haber al menos un producto en el pedido.');
     }
     recalcular();
-}
-function buildSearchable(select) {
-    if (select.dataset.transformed === '1') return;
-    select.dataset.transformed = '1';
-
-    const store = Array.from(select.options).map(opt => ({
-        value: opt.value,
-        text: opt.textContent.trim(),
-        codigo: opt.getAttribute('data-codigo') || '',
-    }));
-
-    select.style.display = 'none';
-    const wrap = document.createElement('div');
-    wrap.className = 'searchable-select';
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.className = 'form-control';
-    input.placeholder = select.dataset.placeholder || 'Escribe para buscar...';
-    input.autocomplete = 'off';
-    const caret = document.createElement('i');
-    caret.className = 'bi bi-chevron-down ss-caret';
-    const list = document.createElement('div');
-    list.className = 'searchable-list';
-    wrap.appendChild(input); wrap.appendChild(caret); wrap.appendChild(list);
-
-    const selected = select.options[select.selectedIndex];
-    if (selected && selected.value !== '') input.value = selected.textContent.trim();
-
-    function render(term) {
-        const t = term.trim().toLowerCase();
-        list.innerHTML = '';
-        let any = false;
-        store.forEach(item => {
-            if (item.value === '') return;
-            const label = item.text.toLowerCase();
-            const codigo = item.codigo.toLowerCase();
-            if (t && label.indexOf(t) === -1 && codigo.indexOf(t) === -1) return;
-            any = true;
-            const el = document.createElement('div');
-            el.className = 'searchable-item';
-            el.textContent = item.text;
-            if (item.codigo) {
-                const c = document.createElement('span');
-                c.className = 'ss-code';
-                c.textContent = 'Código: ' + item.codigo;
-                el.appendChild(c);
-            }
-            el.addEventListener('click', () => {
-                select.value = item.value;
-                input.value = item.text;
-                list.style.display = 'none';
-                select.dispatchEvent(new Event('change'));
-            });
-            list.appendChild(el);
-        });
-        if (!any) {
-            const no = document.createElement('div');
-            no.className = 'searchable-item ss-empty';
-            no.textContent = 'Sin resultados';
-            list.appendChild(no);
-        }
-        list.style.display = 'block';
-        const rect = input.getBoundingClientRect();
-        const h = list.offsetHeight;
-        let top = rect.bottom;
-        if (top + h > window.innerHeight - 8) top = Math.max(8, rect.top - h);
-        list.style.top = top + 'px';
-        list.style.left = rect.left + 'px';
-        list.style.width = rect.width + 'px';
-    }
-
-    input.addEventListener('input', () => render(input.value));
-    input.addEventListener('focus', () => render(input.value));
-    input.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') list.style.display = 'none';
-        if (e.key === 'Enter' && list.querySelector('.searchable-item:not(.ss-empty)')) {
-            list.querySelector('.searchable-item:not(.ss-empty)').click();
-        }
-    });
-    input.addEventListener('blur', () => setTimeout(() => list.style.display = 'none', 200));
-    select.parentNode.insertBefore(wrap, select);
 }
 function recalcular() {
     let total = 0;
@@ -273,7 +203,6 @@ function recalcular() {
     document.getElementById('total-cell').textContent = '$' + total.toFixed(2);
 }
 document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('#order-body select[data-searchable]').forEach(buildSearchable);
     recalcular();
 });
 </script>

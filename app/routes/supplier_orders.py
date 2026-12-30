@@ -404,7 +404,7 @@ def pedidos_sugeridos_excel():
 @role_required("administrador")
 def order_new():
     suppliers = Supplier.query.order_by(Supplier.name).all()
-    products = Product.query.filter_by(active=True).order_by(Product.name).all()
+    products = []
 
     if request.method == "POST":
         supplier_id = request.form.get("supplier_id")
@@ -498,7 +498,7 @@ def order_edit(order_id):
         flash("Este pedido ya fue convertido en Compra. Edítalo desde el módulo Compras.", "warning")
         return redirect(url_for("supplier_orders.order_detail", order_id=order.order_id))
     suppliers = Supplier.query.order_by(Supplier.name).all()
-    products = Product.query.filter_by(active=True).order_by(Product.name).all()
+    products = []
 
     if request.method == "POST":
         supplier_id = request.form.get("supplier_id")

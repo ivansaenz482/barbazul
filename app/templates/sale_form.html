@@ -189,13 +189,22 @@
                 {% for d in sale.details %}
                 <tr>
                     <td>
-                        <select name="product_id[]" class="form-select product-select" data-searchable data-placeholder="Busca producto por nombre o código..." onchange="onProductChange(this)">
+                        <select name="product_id[]" class="form-select product-select" data-product-search
+                            data-api="{{ url_for('products.api_buscar_productos') }}"
+                            data-contexto="venta"
+                            data-placeholder="Busca producto por nombre, c?digo, SKU o marca..."
+                            onchange="onProductChange(this)">
                             <option value="">-- Selecciona --</option>
-                            {% for p in products %}
-                            <option value="{{ p.product_id }}" {% for clave, etq in ubicaciones %}data-stock-{{ clave }}="{{ stock_en(p, clave) }}" {% endfor %}data-price="{{ p.sale_price }}" data-price-contado="{{ p.sale_price }}" data-price-credito="{{ p.price_credito or p.sale_price }}" data-price-mayorista="{{ p.price_mayorista or p.sale_price }}" data-codigo="{{ p.sku or p.barcode or '' }}" {% if d.product_id == p.product_id %}selected{% endif %}>
-                                {{ p.name }} {% if (p.sale_price or 0) > 0 %}(${{ "%.2f"|format(p.sale_price) }}){% else %}(⚠ sin precio){% endif %}
+                            {% if d.product %}
+                            <option value="{{ d.product.product_id }}" selected
+                                {% for clave, etq in ubicaciones %}data-stock-{{ clave }}="{{ stock_en(d.product, clave) }}" {% endfor %}
+                                data-price="{{ d.product.sale_price }}" data-price-contado="{{ d.product.sale_price }}"
+                                data-price-credito="{{ d.product.price_credito or d.product.sale_price }}"
+                                data-price-mayorista="{{ d.product.price_mayorista or d.product.sale_price }}"
+                                data-codigo="{{ d.product.sku or d.product.barcode or '' }}">
+                                {{ d.product.name }} {% if (d.product.sale_price or 0) > 0 %}(${{ "%.2f"|format(d.product.sale_price) }}){% else %}(sin precio){% endif %}
                             </option>
-                            {% endfor %}
+                            {% endif %}
                         </select>
                     </td>
                     <td><input type="number" name="quantity[]" min="1" class="form-control" value="{{ d.quantity }}" required></td>
@@ -207,13 +216,12 @@
             {% else %}
             <tr>
                 <td>
-                    <select name="product_id[]" class="form-select product-select" data-searchable data-placeholder="Busca producto por nombre o código..." onchange="onProductChange(this)">
+                    <select name="product_id[]" class="form-select product-select" data-product-search
+                        data-api="{{ url_for('products.api_buscar_productos') }}"
+                        data-contexto="venta"
+                        data-placeholder="Busca producto por nombre, c?digo, SKU o marca..."
+                        onchange="onProductChange(this)">
                         <option value="">-- Selecciona --</option>
-                        {% for p in products %}
-                        <option value="{{ p.product_id }}" {% for clave, etq in ubicaciones %}data-stock-{{ clave }}="{{ stock_en(p, clave) }}" {% endfor %}data-price="{{ p.sale_price }}" data-price-contado="{{ p.sale_price }}" data-price-credito="{{ p.price_credito or p.sale_price }}" data-price-mayorista="{{ p.price_mayorista or p.sale_price }}" data-codigo="{{ p.sku or p.barcode or '' }}">
-                            {{ p.name }} {% if (p.sale_price or 0) > 0 %}(${{ "%.2f"|format(p.sale_price) }}){% else %}(⚠ sin precio){% endif %}
-                        </option>
-                        {% endfor %}
                     </select>
                 </td>
                 <td><input type="number" name="quantity[]" min="1" class="form-control" required></td>
@@ -347,13 +355,26 @@ function addRow() {
     const tbody = document.getElementById('products-body');
     const newRow = tbody.rows[0].cloneNode(true);
     newRow.querySelectorAll('input').forEach(el => el.value = '');
+    const wrap = newRow.querySelector('.ps-wrap');
+    if (wrap) {
+        const s = wrap.querySelector('select.product-select');
+        if (s) {
+            s.innerHTML = '<option value=""></option>';
+            s.value = '';
+            s.style.display = '';
+            delete s.dataset.psInit;
+            wrap.parentNode.insertBefore(s, wrap);
+        }
+        wrap.remove();
+    }
     newRow.querySelectorAll('.searchable-select').forEach(w => w.remove());
     const sel = newRow.querySelector('select.product-select');
-    delete sel.dataset.transformed;
+    sel.innerHTML = '<option value=""></option>';
+    sel.value = '';
     sel.selectedIndex = 0;
-    newRow.querySelector('.stock-label').textContent = '—';
+    newRow.querySelector('.stock-label').textContent = '-';
     tbody.appendChild(newRow);
-    buildSearchable(sel);
+    if (window.initProductSearch) window.initProductSearch(sel);
 }
 
 function removeRow(btn) {

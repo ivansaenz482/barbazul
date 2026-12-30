@@ -1,0 +1,27 @@
+/* Buscador de productos estilo Caja/Ventas (API en vivo, lector de codigo con Enter) */
+.ps-wrap { position: relative; width: 100%; }
+.ps-input-group { position: relative; }
+.ps-input { padding-right: 2rem; }
+.ps-caret {
+    position: absolute; right: .65rem; top: 50%; transform: translateY(-50%);
+    color: #6c757d; pointer-events: none; font-size: .85rem;
+}
+.ps-list {
+    position: fixed; z-index: 3000; background: #fff;
+    border: 1px solid #ced4da; border-radius: .55rem;
+    box-shadow: 0 .65rem 1.4rem rgba(0,0,0,.18);
+    max-height: 330px; overflow-y: auto; padding: .25rem;
+}
+.ps-item {
+    padding: .5rem .65rem; border-radius: .4rem; cursor: pointer;
+    border-bottom: 1px solid #f1f3f5;
+}
+.ps-item:last-child { border-bottom: 0; }
+.ps-item:hover, .ps-item.ps-active { background: #e8f4f8; }
+.ps-name { font-weight: 700; color: #0b2b3d; line-height: 1.15; }
+.ps-meta { font-size: .74rem; color: #6c757d; line-height: 1.28; margin-top: .1rem; }
+.ps-code { font-family: Consolas, "Courier New", monospace; color: #0f5132; }
+.ps-precio { color: #0b5ed7; font-weight: 600; }
+.ps-empty { padding: .7rem; color: #6c757d; font-size: .85rem; text-align: center; }
+.ps-loading { padding: .7rem; color: #6c757d; font-size: .85rem; text-align: center; }
+.ps-inactivo { background: #ffc107; color: #000; border-radius: .25rem; padding: 0 .3rem; font-size: .68rem; margin-left: .25rem; }

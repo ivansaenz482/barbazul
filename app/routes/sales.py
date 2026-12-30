@@ -320,7 +320,7 @@ def sales_list():
 @perm_required("can_view_ventas")
 def sale_new():
     customers = Customer.query.filter_by(active=True).order_by(Customer.full_name).all()
-    products = _productos_vendibles()
+    products = Product.query.filter_by(active=True).first() is not None
     sellers = Seller.query.filter_by(active=True).order_by(Seller.name).all()
     from app.models import Employee
     mecanicos = Employee.query.filter_by(active=True, role="mecanico").order_by(Employee.name).all()
@@ -489,7 +489,7 @@ def sale_edit(sale_id):
     # se permiten para editar sin romper el historial.
     ids_originales = {d.product_id for d in sale.details}
     customers = Customer.query.filter_by(active=True).order_by(Customer.full_name).all()
-    products = _productos_vendibles(incluir_ids=ids_originales)
+    products = Product.query.filter(Product.active.is_(True)).first() is not None
     sellers = Seller.query.filter_by(active=True).order_by(Seller.name).all()
     from app.models import Employee
     mecanicos = Employee.query.filter_by(active=True, role="mecanico").order_by(Employee.name).all()

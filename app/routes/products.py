@@ -9,7 +9,7 @@ from app.extensions import db
 from app.models import Product, Category, Supplier, InventoryMovement
 from app.utils import role_required, perm_required, generar_ean13, resolver_ruta_upload
 from app.audit import registrar
-from app.stock import listar_ubicaciones, mapa_stock_por_ubicacion
+from app.stock import listar_ubicaciones, mapa_stock_por_ubicacion, stock_en
 
 products_bp = Blueprint("products", __name__, url_prefix="/productos")
 
@@ -302,17 +302,31 @@ def api_generar_barcode():
 
 @products_bp.route("/api/buscar")
 @login_required
-@perm_required("can_view_inventario")
 def api_buscar_productos():
-    """Búsqueda rápida de productos (autocompletar estilo Caja)."""
+    """Búsqueda rápida de productos (autocompletar estilo Caja) para Ventas, Compras, Transferencias, Ajustes y Pedidos."""
+    puede_inv = (current_user.is_admin() or current_user.can_view_inventario()
+                 or current_user.can_edit_stock())
+    puede_ventas = current_user.is_admin() or current_user.can_view_ventas()
+    if not (puede_inv or puede_ventas):
+        abort(403)
     q = (request.args.get("q") or "").strip()[:80]
-    ver_inactivos = request.args.get("inactivos") == "1"
+    contexto = (request.args.get("contexto") or "").strip().lower()
+    if not puede_inv and contexto != "venta":
+        contexto = "venta"
+    ver_inactivos = request.args.get("inactivos") == "1" and puede_inv
     solo_pendientes = request.args.get("pendientes") == "1" and not ver_inactivos
     try:
         limit = max(1, min(500, int(request.args.get("limit") or 200)))
     except (TypeError, ValueError):
         limit = 200
-    query = Product.query.filter(Product.active.is_(not ver_inactivos))
+    query = Product.query
+    if contexto == "venta" or not puede_inv:
+        query = query.filter(Product.active.is_(True))
+        if not current_user.is_admin() and current_user.allowed_categories:
+            query = query.filter(Product.category_id.in_(
+                [c.category_id for c in current_user.allowed_categories]))
+    elif not ver_inactivos:
+        query = query.filter(Product.active.is_(True))
     if solo_pendientes:
         query = query.filter((Product.sale_price.is_(None)) | (Product.sale_price <= 0))
     if q:
@@ -338,6 +352,7 @@ def api_buscar_productos():
         items = [exacto] + [p for p in items if p.product_id != exacto.product_id]
         items = items[:limit]
     puede_editar = current_user.can_edit_stock() if hasattr(current_user, "can_edit_stock") else False
+    ubicaciones = listar_ubicaciones()
     salida = []
     for p in items:
         if puede_editar and p.active:
@@ -349,11 +364,13 @@ def api_buscar_productos():
             "name": p.name, "brand": p.brand or "",
             "category": p.category.name if p.category else "",
             "presentacion": p.presentacion or p.unit_measure or "",
+            "cost_price": float(p.cost_price or 0),
             "sale_price": float(p.sale_price or 0),
             "price_mayorista": float(p.price_mayorista or 0),
             "price_credito": float(p.price_credito or 0),
             "stock_local": int(p.current_stock or 0),
             "stock_matriz": int(p.stock_matriz or 0),
+            "stock_por_ubicacion": {clave: int(stock_en(p, clave) or 0) for clave, _etq in ubicaciones},
             "active": bool(p.active), "url": destino,
         })
     return jsonify({"total": int(total), "items": salida})
@@ -707,7 +724,7 @@ def _historial_ajustes(limit=30):
 @perm_required("can_edit_stock")
 def stock_adjust():
     # Incluye archivados con stock para poder cuadrarlos a 0 antes de eliminarlos.
-    products = _productos_para_ajuste()
+    products = []
 
     if request.method == "POST":
         product = Product.query.get(request.form.get("product_id")) if request.form.get("product_id") else None

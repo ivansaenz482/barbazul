@@ -23,14 +23,11 @@
     <div class="row g-3">
         <div class="col-md-6">
             <label class="form-label">Producto *</label>
-            <select name="product_id" id="producto" class="form-select" data-searchable
-                    data-placeholder="Busca producto por nombre o código..." required>
+            <select name="product_id" id="producto" class="form-select" data-product-search
+                    data-api="{{ url_for('products.api_buscar_productos') }}"
+                    data-inactivos="1"
+                    data-placeholder="Busca producto por nombre, código, SKU o marca..." required>
                 <option value="">-- Selecciona --</option>
-                {% for p in products %}
-                <option value="{{ p.product_id }}" data-local="{{ p.current_stock or 0 }}" data-matriz="{{ p.stock_matriz or 0 }}" data-codigo="{{ p.sku or p.barcode or '' }}">
-                    {{ p.name }}{% if p.sku %} ({{ p.sku }}){% endif %}{% if not p.active %} — archivado{% endif %}
-                </option>
-                {% endfor %}
             </select>
         </div>
         <div class="col-md-3">
@@ -98,52 +95,12 @@ function actualizarActual() {
     campo.value = (m[sel.value] !== undefined ? m[sel.value] : 0);
 }
 
-function buildSearchable(select) {
-    if (select.dataset.transformed === '1') return;
-    select.dataset.transformed = '1';
-    const store = Array.from(select.options).map(opt => ({
-        value: opt.value, text: opt.textContent.trim(), codigo: opt.getAttribute('data-codigo') || '',
-    }));
-    select.style.display = 'none';
-    const wrap = document.createElement('div');
-    wrap.className = 'searchable-select';
-    const input = document.createElement('input');
-    input.type = 'text'; input.className = 'form-control';
-    input.placeholder = select.dataset.placeholder || 'Buscar...'; input.autocomplete = 'off';
-    const caret = document.createElement('i'); caret.className = 'bi bi-chevron-down ss-caret';
-    const list = document.createElement('div'); list.className = 'searchable-list';
-    wrap.appendChild(input); wrap.appendChild(caret); wrap.appendChild(list);
-    const selected = select.options[select.selectedIndex];
-    if (selected && selected.value !== '') input.value = selected.textContent.trim();
-
-    function render(term) {
-        const t = term.trim().toLowerCase(); list.innerHTML = ''; let any = false;
-        store.forEach(item => {
-            if (item.value === '') return;
-            if (t && item.text.toLowerCase().indexOf(t) === -1 && item.codigo.toLowerCase().indexOf(t) === -1) return;
-            any = true;
-            const el = document.createElement('div'); el.className = 'searchable-item'; el.textContent = item.text;
-            if (item.codigo) { const c = document.createElement('span'); c.className = 'ss-code'; c.textContent = 'Código: ' + item.codigo; el.appendChild(c); }
-            el.addEventListener('click', () => {
-                select.value = item.value; input.value = item.text; list.style.display = 'none';
-                select.dispatchEvent(new Event('change'));
-            });
-            list.appendChild(el);
-        });
-        if (!any) { const no = document.createElement('div'); no.className = 'searchable-item ss-empty'; no.textContent = 'Sin resultados'; list.appendChild(no); }
-        list.style.display = 'block';
-    }
-    input.addEventListener('input', () => render(input.value));
-    input.addEventListener('focus', () => render(input.value));
-    input.addEventListener('keydown', (e) => { if (e.key === 'Escape') list.style.display = 'none'; });
-    input.addEventListener('blur', () => setTimeout(() => list.style.display = 'none', 200));
-    select.parentNode.insertBefore(wrap, select);
-}
-
 document.addEventListener('DOMContentLoaded', function () {
     const sel = document.getElementById('producto');
-    buildSearchable(sel);
-    sel.addEventListener('change', actualizarActual);
+    if (sel) {
+        sel.addEventListener('change', actualizarActual);
+        actualizarActual();
+    }
 });
 </script>
 
