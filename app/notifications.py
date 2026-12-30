@@ -20,18 +20,26 @@ from email.mime.multipart import MIMEMultipart
 from flask import current_app
 from app.alerts_utils import (get_low_stock_products, get_overstock_products, get_overdue_credits,
                               get_upcoming_credits, get_upcoming_supplier_payments,
-                              get_overdue_supplier_payments, get_tax_reminder)
+                              get_overdue_supplier_payments, get_tax_reminder,
+                              get_bodega_no_local_products)
 
 
 def _build_message_body():
     bajo_stock = get_low_stock_products()
     sobre_stock = get_overstock_products()
     vencidos = get_overdue_credits()
+    bodega_no_local = get_bodega_no_local_products()
 
-    if not bajo_stock and not sobre_stock and not vencidos:
+    if not bajo_stock and not sobre_stock and not vencidos and not bodega_no_local:
         return None  # no hay nada que avisar
 
     lineas = ["Resumen de alertas del Sistema de Inventario", "=" * 45, ""]
+
+    if bodega_no_local:
+        lineas.append(f"EN BODEGA Y SIN STOCK EN EL LOCAL ({len(bodega_no_local)} productos) - TRASLADAR:")
+        for p in bodega_no_local:
+            lineas.append(f"  - {p.name}: {p.stock_matriz} en Bodega Matriz, 0 en Local")
+        lineas.append("")
 
     if bajo_stock:
         lineas.append(f"⚠ BAJO STOCK ({len(bajo_stock)} productos):")
@@ -132,6 +140,13 @@ def build_reminders_body():
         hay = True
         lineas += ["", f"IMPUESTOS: declarar el IVA antes del {tax['fecha'].strftime('%d/%m/%Y')} "
                        f"(en {tax['dias']} día(s)). Ambiente: {tax.get('ambiente') or '—'}."]
+
+    bodega_no_local = get_bodega_no_local_products()
+    if bodega_no_local:
+        hay = True
+        lineas += ["", f"EN BODEGA Y SIN STOCK EN EL LOCAL ({len(bodega_no_local)} productos) - TRASLADAR:"]
+        for p in bodega_no_local[:20]:
+            lineas.append(f"  - {p.name}: {p.stock_matriz} en Bodega Matriz, 0 en Local")
 
     bajo = get_low_stock_products()
     if bajo:

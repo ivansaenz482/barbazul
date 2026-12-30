@@ -645,9 +645,12 @@
 
                 <div class="pay-footer">
                     <input type="hidden" name="receipt_number" value="">
-                    <button type="submit" class="btn btn-success w-100 btn-cobrar" id="btn-registrar">
+                    <button type="submit" name="accion" value="cobrar" class="btn btn-success w-100 btn-cobrar" id="btn-registrar">
                         <i class="bi bi-check2-circle me-1"></i>Cobrar <span id="btn-total">$0.00</span>
                         <span class="badge bg-dark bg-opacity-25 ms-1">F4</span>
+                    </button>
+                    <button type="submit" name="accion" value="pendiente" class="btn btn-outline-warning w-100 mt-2" id="btn-pendiente">
+                        <i class="bi bi-clock-history me-1"></i>Guardar y pendiente de pago
                     </button>
                 </div>
             </div>
@@ -1192,6 +1195,8 @@ function actualizarEmisor() {
     if (avisoProforma) avisoProforma.classList.toggle('d-none', !esProforma);
     const bloquePago = $('bloque-pago-caja');
     if (bloquePago) bloquePago.classList.toggle('d-none', esProforma);
+    const btnPendiente = $('btn-pendiente');
+    if (btnPendiente) btnPendiente.classList.toggle('d-none', esProforma);
 }
 
 function irACobrar() {
@@ -1797,8 +1802,21 @@ $('form-caja').addEventListener('submit', function (e) {
         avisar('Hay un producto con precio 0. Corrige el precio antes de cobrar.', true);
         return;
     }
+    const accionCaja = (e.submitter && e.submitter.value) ? e.submitter.value : 'cobrar';
     const docSelCaja = document.querySelector('select[name="document_type"]');
     const esProformaCaja = !!(docSelCaja && docSelCaja.value === 'proforma');
+    const esPendienteCaja = (accionCaja === 'pendiente') && !esProformaCaja;
+    if (esPendienteCaja) {
+        const cid = CLIENTE_ACTUAL && CLIENTE_ACTUAL.customer_id;
+        const generico = !cid || cid === 'consumidor_final' || (String(cid).match(/^\d+$/) && Number(cid) <= 0);
+        if (generico) {
+            e.preventDefault();
+            avisar('Para guardar pendiente de pago selecciona un cliente registrado.', true);
+            const btnCli = $('btn-buscar-cliente');
+            if (btnCli) btnCli.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+        }
+    } else {
     const mixtoActivo = !esProformaCaja && $('pago-mixto').checked && $('payment-type').value === 'efectivo' && $('marcar-pagada').checked;
     if (!esProformaCaja && mixtoActivo) {
         const t = totalCarrito();
@@ -1840,11 +1858,13 @@ $('form-caja').addEventListener('submit', function (e) {
             return;
         }
     }
+    }
     $('cart-fields').innerHTML = CART.map(c =>
         `<input type="hidden" name="product_id[]" value="${c.product_id}">
          <input type="hidden" name="quantity[]" value="${c.qty}">
          <input type="hidden" name="unit_price[]" value="${Number(c.price).toFixed(2)}">`).join('');
     $('btn-registrar').disabled = true;
+    if ($('btn-pendiente')) $('btn-pendiente').disabled = true;
 });
 
 /* ---------------- Borrador de venta (no perder al refrescar) ---------------- */

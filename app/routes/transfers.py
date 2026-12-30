@@ -26,17 +26,38 @@ def transfers_list():
 @perm_required("can_edit_stock")
 def transfer_new():
     products = Product.query.filter_by(active=True).first() is not None
+    prefill = {}
+    if request.method == "GET":
+        origen_q = (request.args.get("origen") or "").strip()
+        destino_q = (request.args.get("destino") or "").strip()
+        if es_ubicacion_valida(origen_q):
+            prefill["origen"] = origen_q
+        if es_ubicacion_valida(destino_q):
+            prefill["destino"] = destino_q
+        prod_q = (request.args.get("producto") or "").strip()
+        if prod_q.isdigit():
+            prod = Product.query.filter_by(product_id=int(prod_q), active=True).first()
+            if prod:
+                codigo = prod.sku or prod.barcode
+                prefill["producto_id"] = prod.product_id
+                prefill["producto_nombre"] = f"{prod.name} ({codigo})" if codigo else prod.name
+                cant_raw = (request.args.get("cantidad") or "").strip()
+                try:
+                    cant = int(cant_raw) if cant_raw else int(prod.stock_matriz or 0)
+                except (TypeError, ValueError):
+                    cant = int(prod.stock_matriz or 0)
+                prefill["cantidad"] = max(1, cant)
 
     if request.method == "POST":
         origen = request.form.get("bodega_origen", "local")
         destino = request.form.get("bodega_destino", "matriz")
         if not es_ubicacion_valida(origen) or not es_ubicacion_valida(destino):
             flash("Ubicación no válida.", "danger")
-            return render_template("transfer_form.html", products=products, ubicaciones=listar_ubicaciones(), stock_map=mapa_stock_por_ubicacion())
+            return render_template("transfer_form.html", products=products, ubicaciones=listar_ubicaciones(), stock_map=mapa_stock_por_ubicacion(), prefill=prefill)
 
         if origen == destino:
             flash("La ubicación de origen y la de destino deben ser diferentes.", "danger")
-            return render_template("transfer_form.html", products=products, ubicaciones=listar_ubicaciones(), stock_map=mapa_stock_por_ubicacion())
+            return render_template("transfer_form.html", products=products, ubicaciones=listar_ubicaciones(), stock_map=mapa_stock_por_ubicacion(), prefill=prefill)
 
         motivo = request.form.get("motivo", "").strip() or None
         product_ids = request.form.getlist("product_id[]")
@@ -49,7 +70,7 @@ def transfer_new():
             product = Product.query.get(int(pid))
             if not product or not product.active:
                 flash("Uno de los productos ya no está disponible.", "danger")
-                return render_template("transfer_form.html", products=products, ubicaciones=listar_ubicaciones(), stock_map=mapa_stock_por_ubicacion())
+                return render_template("transfer_form.html", products=products, ubicaciones=listar_ubicaciones(), stock_map=mapa_stock_por_ubicacion(), prefill=prefill)
             try:
                 qty = int(cant)
             except ValueError:
@@ -59,12 +80,12 @@ def transfer_new():
             disponible = _stock_bodega(product, origen)
             if qty > disponible:
                 flash(f"Stock insuficiente en {_bodega_label(origen)} para '{product.name}'. Disponible: {disponible}.", "danger")
-                return render_template("transfer_form.html", products=products, ubicaciones=listar_ubicaciones(), stock_map=mapa_stock_por_ubicacion())
+                return render_template("transfer_form.html", products=products, ubicaciones=listar_ubicaciones(), stock_map=mapa_stock_por_ubicacion(), prefill=prefill)
             lineas.append((product, qty))
 
         if not lineas:
             flash("Debes agregar al menos un producto con cantidad mayor a 0.", "danger")
-            return render_template("transfer_form.html", products=products, ubicaciones=listar_ubicaciones(), stock_map=mapa_stock_por_ubicacion())
+            return render_template("transfer_form.html", products=products, ubicaciones=listar_ubicaciones(), stock_map=mapa_stock_por_ubicacion(), prefill=prefill)
 
         transfer = StockTransfer(
             bodega_origen=origen,
@@ -102,7 +123,7 @@ def transfer_new():
                   entidad="transferencia", entidad_id=transfer.transfer_id)
         return redirect(url_for("transfers.transfer_detail", transfer_id=transfer.transfer_id))
 
-    return render_template("transfer_form.html", products=products, ubicaciones=listar_ubicaciones(), stock_map=mapa_stock_por_ubicacion())
+    return render_template("transfer_form.html", products=products, ubicaciones=listar_ubicaciones(), stock_map=mapa_stock_por_ubicacion(), prefill=prefill)
 
 
 @transfers_bp.route("/<int:transfer_id>")

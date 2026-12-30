@@ -2,6 +2,19 @@
 {% block title %}Panel Administrador{% endblock %}
 {% block content %}
 
+{% if bodega_no_local %}
+<div class="alert alert-primary border-primary d-flex flex-wrap justify-content-between align-items-center gap-2 shadow-sm" id="aviso-bodega-local">
+    <div>
+        <i class="bi bi-box-arrow-in-down me-1"></i>
+        <strong>{{ bodega_no_local|length }} producto(s)</strong> tienen stock en <strong>Bodega Matriz</strong> y no en <strong>Bodega Local</strong>.
+        Realiza el traslado para tenerlos disponibles en el local.
+    </div>
+    <a href="{{ url_for('alerts.alerts_page') }}#bodega-local" class="btn btn-sm btn-primary text-nowrap">
+        <i class="bi bi-arrow-right-circle me-1"></i>Ver y trasladar
+    </a>
+</div>
+{% endif %}
+
 <div class="card border-0 shadow-sm mb-4" id="cajas-admin">
     <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
         <strong><i class="bi bi-safe2 me-1 text-primary"></i>Cajas en movimiento (hoy {{ hoy }})</strong>

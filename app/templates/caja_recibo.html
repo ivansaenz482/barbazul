@@ -131,7 +131,7 @@
 
         <div class="texto">
             {% if sale.payment_type == "credito" %}
-                <div>Pago: <strong>CRÉDITO</strong>{% if sale.due_date %} — vence {{ sale.due_date.strftime("%d/%m/%Y") }}{% endif %}</div>
+                <div>Pago: <strong>PENDIENTE DE PAGO</strong>{% if sale.due_date %} — vence {{ sale.due_date.strftime("%d/%m/%Y") }}{% endif %}</div>
                 <div class="gris">Plazo: {{ sale.customer.credit_term_days or "0" }} días</div>
             {% else %}
                 {% if sale.payments and sale.payments|length > 1 %}

@@ -39,6 +39,46 @@
 </div>
 {% endif %}
 
+{% if current_user.is_admin() %}
+<div class="card mb-4 border-primary" id="bodega-local">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span><i class="bi bi-box-arrow-in-down me-1 text-primary"></i>Productos en Bodega y sin stock en el Local ({{ bodega_no_local|length }})</span>
+        <span class="small text-muted">Con stock en <strong>Bodega Matriz</strong> y 0 en <strong>Bodega Local</strong> &mdash; trasladar al local.</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table mb-0 align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>Producto</th>
+                    <th>Código</th>
+                    <th class="text-end">Bodega Matriz</th>
+                    <th class="text-end">Local</th>
+                    <th class="text-end">Acción</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in bodega_no_local %}
+                <tr>
+                    <td>{{ p.name }}</td>
+                    <td class="small text-muted">{{ p.sku or p.barcode or '' }}</td>
+                    <td class="text-end fw-bold text-primary">{{ p.stock_matriz }}</td>
+                    <td class="text-end">{{ p.current_stock or 0 }}</td>
+                    <td class="text-end">
+                        <a href="{{ url_for('transfers.transfer_new', origen='matriz', destino='local', producto=p.product_id, cantidad=p.stock_matriz) }}"
+                           class="btn btn-sm btn-outline-primary text-nowrap">
+                            <i class="bi bi-arrow-right-circle me-1"></i>Trasladar a Local
+                        </a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="text-center text-muted py-3">No hay productos pendientes de trasladar desde Bodega Matriz al Local.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
 <div class="card mb-4 border-danger">
     <div class="card-header bg-white">⚠️ Bajo Stock ({{ bajo_stock|length }})</div>
     <div class="table-responsive">

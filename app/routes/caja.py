@@ -453,8 +453,11 @@ def caja_registrar():
             return redirect(url_for("caja.caja_index"))
 
     customer_id = request.form.get("customer_id", "").strip()
-    # En Caja no se maneja venta a credito: siempre es contado y se cobra de inmediato.
-    payment_type = "efectivo"
+    accion_caja = (request.form.get("accion") or "").strip().lower()
+    # En Caja el cobro siempre es de contado, salvo que se pulse "Guardar y pendiente de pago":
+    # en ese caso la venta queda pendiente (igual que una venta a credito) para cobrarla despues.
+    guardar_pendiente = (accion_caja == "pendiente") and not es_proforma
+    payment_type = "credito" if guardar_pendiente else "efectivo"
 
     if customer_id == "consumidor_final":
         customer = _cliente_consumidor_final()
@@ -464,7 +467,7 @@ def caja_registrar():
         customer = _cliente_mostrador()
 
     if not es_proforma and payment_type == "credito" and customer.full_name in (NOMBRE_CLIENTE_MOSTRADOR, NOMBRE_CLIENTE_CONSUMIDOR):
-        flash("Para una venta a crédito debes seleccionar un cliente registrado.", "danger")
+        flash("Para guardar una venta pendiente de pago debes seleccionar un cliente registrado.", "danger")
         return redirect(url_for("caja.caja_index"))
 
     # Emisor/RUC con el que se emite la factura (multi-RUC)
@@ -477,8 +480,8 @@ def caja_registrar():
             emisor = SriConfig.actual()
 
     total_lineas = como_float(sum((redondear(redondear(up) * qty) for _, qty, up in line_items), redondear(0)))
-    marcar_pagada = not es_proforma
-    pago_mixto = (not es_proforma) and (request.form.get("pago_mixto") == "1" or request.form.get("pago_mixto") == "on")
+    marcar_pagada = (not es_proforma) and (not guardar_pendiente)
+    pago_mixto = (not es_proforma) and (not guardar_pendiente) and (request.form.get("pago_mixto") == "1" or request.form.get("pago_mixto") == "on")
     payment_method = (request.form.get("payment_method") or "efectivo").strip().lower()
     if payment_method not in ("efectivo", "cheque", "transferencia", "tarjeta", "otro"):
         payment_method = "efectivo"
@@ -488,7 +491,7 @@ def caja_registrar():
     transfer_bank = (request.form.get("transfer_bank") or "").strip().lower()
     if payment_method != "transferencia" or transfer_bank not in ("guayaquil", "pichincha", "deuna"):
         transfer_bank = None
-    es_mixto = bool(pago_mixto and not es_proforma)
+    es_mixto = bool(pago_mixto and not es_proforma and not guardar_pendiente)
     pagos_detalle = None
     if es_mixto:
         def _monto_mix(campo):
@@ -527,7 +530,7 @@ def caja_registrar():
         payment_method = pagos_mixtos[0]["payment_method"]
         card_type = pagos_mixtos[0]["card_type"]
         transfer_bank = pagos_mixtos[0]["transfer_bank"]
-    elif not es_proforma and payment_method == "transferencia":
+    elif not es_proforma and not guardar_pendiente and payment_method == "transferencia":
         transferencias = []
         bancos = request.form.getlist("transf_banco[]")
         montos = request.form.getlist("transf_monto[]")
@@ -565,7 +568,7 @@ def caja_registrar():
             return redirect(url_for("caja.caja_index"))
         pagos_detalle = transferencias
         transfer_bank = transferencias[0]["transfer_bank"]
-    elif not es_proforma and payment_method == "tarjeta" and not card_type:
+    elif not es_proforma and not guardar_pendiente and payment_method == "tarjeta" and not card_type:
         flash("Elige si el pago con tarjeta es de d?bito o de cr?dito.", "danger")
         return redirect(url_for("caja.caja_index"))
     receipt_number = request.form.get("receipt_number", "").strip() or None
@@ -638,7 +641,9 @@ def caja_registrar():
         return redirect(url_for("caja.caja_index"))
 
     db.session.commit()
-    if marcar_pagada:
+    if guardar_pendiente:
+        flash(f"Venta de caja #{sale.sale_id} guardada y pendiente de pago por ${sale.total_amount:.2f}.", "warning")
+    elif marcar_pagada:
         flash(f"Venta de caja #{sale.sale_id} registrada por ${sale.total_amount:.2f}.", "success")
     else:
         flash(f"Venta de caja #{sale.sale_id} registrada (fiada) por ${sale.total_amount:.2f}.", "success")

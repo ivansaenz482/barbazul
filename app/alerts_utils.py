@@ -4,6 +4,7 @@ Se usa tanto en la pagina de Alertas como en la campanita de la barra superior
 y en el script de correo, para que todos muestren siempre los mismos numeros.
 """
 from datetime import datetime, timedelta, date
+from app.extensions import db
 from app.models import Product, Sale, PurchaseInvoice, AuditLog
 
 
@@ -39,6 +40,23 @@ def get_overstock_products():
         p for p in Product.query.filter_by(active=True).all()
         if p.max_stock and p.total_stock() >= p.max_stock
     ]
+
+
+def get_bodega_no_local_products():
+    """Productos activos con stock en Bodega Matriz (bodega) y sin stock en Bodega Local.
+
+    Sirve para avisar al administrador que debe realizar el traslado de la bodega al local.
+    """
+    return (
+        Product.query
+        .filter(
+            Product.active.is_(True),
+            db.func.coalesce(Product.stock_matriz, 0) > 0,
+            db.func.coalesce(Product.current_stock, 0) <= 0,
+        )
+        .order_by(Product.name.asc())
+        .all()
+    )
 
 
 def get_overdue_credits():
@@ -84,6 +102,7 @@ def get_alerts_summary():
         "pagos_proveedores_vencidos": len(get_overdue_supplier_payments()),
         "ventas_eliminadas": len(get_deleted_sales_alerts()),
         "cambios_precio": len(get_price_change_alerts()),
+        "bodega_no_local": len(get_bodega_no_local_products()),
     }
 
 

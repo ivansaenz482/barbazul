@@ -3,7 +3,8 @@ from flask_login import login_required, current_user
 from app.alerts_utils import (get_low_stock_products, get_overstock_products, get_overdue_credits,
                               get_alerts_summary, get_upcoming_supplier_payments,
                               get_overdue_supplier_payments, get_upcoming_credits, get_tax_reminder,
-                              get_deleted_sales_alerts, get_price_change_alerts)
+                              get_deleted_sales_alerts, get_price_change_alerts,
+                              get_bodega_no_local_products)
 from app.utils import role_required
 
 alerts_bp = Blueprint("alerts", __name__, url_prefix="/alertas")
@@ -22,6 +23,7 @@ def alerts_page():
     recordatorio_impuestos = get_tax_reminder() if current_user.is_admin() else None
     ventas_eliminadas = get_deleted_sales_alerts() if current_user.is_admin() else []
     cambios_precio = get_price_change_alerts() if current_user.is_admin() else []
+    bodega_no_local = get_bodega_no_local_products() if current_user.is_admin() else []
 
     return render_template(
         "alerts_page.html",
@@ -34,6 +36,7 @@ def alerts_page():
         recordatorio_impuestos=recordatorio_impuestos,
         ventas_eliminadas=ventas_eliminadas,
         cambios_precio=cambios_precio,
+        bodega_no_local=bodega_no_local,
     )
 
 
@@ -48,9 +51,11 @@ def alerts_resumen():
         resumen["pagos_proveedores_vencidos"] = 0
         resumen["ventas_eliminadas"] = 0
         resumen["cambios_precio"] = 0
+        resumen["bodega_no_local"] = 0  # aviso de traslado solo para administradores
     resumen["total"] = (resumen["bajo_stock"] + resumen["sobre_stock"] + resumen["creditos_vencidos"]
                         + resumen["pagos_proveedores_proximos"] + resumen["pagos_proveedores_vencidos"]
-                        + resumen["ventas_eliminadas"] + resumen["cambios_precio"])
+                        + resumen["ventas_eliminadas"] + resumen["cambios_precio"]
+                        + resumen.get("bodega_no_local", 0))
     return jsonify(resumen)
 
 

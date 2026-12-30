@@ -22,17 +22,19 @@
     <div class="row g-3 mb-3">
         <div class="col-md-4">
             <label class="form-label">Bodega de origen *</label>
+            {% set origen_sel = prefill.origen if prefill and prefill.origen else 'local' %}
             <select name="bodega_origen" id="bodega_origen" class="form-select" onchange="aplicarOrigenATodas()">
                 {% for clave, etq in ubicaciones %}
-                <option value="{{ clave }}" {% if clave == 'local' %}selected{% endif %}>{{ etq }}</option>
+                <option value="{{ clave }}" {% if clave == origen_sel %}selected{% endif %}>{{ etq }}</option>
                 {% endfor %}
             </select>
         </div>
         <div class="col-md-4">
             <label class="form-label">Bodega/sucursal de destino *</label>
+            {% set destino_sel = prefill.destino if prefill and prefill.destino else 'matriz' %}
             <select name="bodega_destino" id="bodega_destino" class="form-select">
                 {% for clave, etq in ubicaciones %}
-                <option value="{{ clave }}" {% if clave == 'matriz' %}selected{% endif %}>{{ etq }}</option>
+                <option value="{{ clave }}" {% if clave == destino_sel %}selected{% endif %}>{{ etq }}</option>
                 {% endfor %}
             </select>
         </div>
@@ -60,9 +62,12 @@
                             data-placeholder="Busca producto por nombre, código, SKU o marca..."
                             onchange="onProductChange(this)">
                         <option value="">-- Selecciona --</option>
+                        {% if prefill and prefill.producto_id %}
+                        <option value="{{ prefill.producto_id }}" selected>{{ prefill.producto_nombre }}</option>
+                        {% endif %}
                     </select>
                 </td>
-                <td><input type="number" name="quantity[]" min="1" class="form-control" required></td>
+                <td><input type="number" name="quantity[]" min="1" class="form-control" value="{{ prefill.cantidad if prefill and prefill.cantidad else '' }}" required></td>
                 <td class="stock-label text-muted">—</td>
                 <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)">✕</button></td>
             </tr>
@@ -132,6 +137,9 @@ function removeRow(btn) {
     if (tbody.rows.length > 1) { btn.closest('tr').remove(); }
     else { alert('Debe haber al menos un producto.'); }
 }
+document.querySelectorAll('#products-body select.product-select').forEach(function (sel) {
+    if (sel.value !== '') onProductChange(sel);
+});
 </script>
 
 {% endblock %}

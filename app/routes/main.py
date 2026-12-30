@@ -101,6 +101,9 @@ def dashboard():
                 "punto": caja.punto if caja and caja.punto else "—",
                 "apertura": round(apertura, 2),
             })
+        from app.alerts_utils import get_bodega_no_local_products
+        bodega_no_local = get_bodega_no_local_products()
         return render_template("dashboard_admin.html", user=current_user,
-                               cajas_abiertas=cajas_abiertas, puntos=puntos, hoy=hoy.isoformat())
+                               cajas_abiertas=cajas_abiertas, puntos=puntos, hoy=hoy.isoformat(),
+                               bodega_no_local=bodega_no_local)
     return render_template("dashboard_personal.html", user=current_user)

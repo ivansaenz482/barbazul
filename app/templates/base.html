@@ -304,6 +304,7 @@
                     }
 
                     let items = [];
+                    if (data.bodega_no_local > 0) items.push(`<a href="{{ url_for('alerts.alerts_page') }}#bodega-local" class="text-decoration-none d-block fw-semibold"><i class="bi bi-box-arrow-in-down me-1"></i>${data.bodega_no_local} producto(s) en Bodega y sin stock en el Local &mdash; Trasladar</a>`);
                     if (data.bajo_stock > 0) items.push(`⚠️ ${data.bajo_stock} producto(s) en bajo stock`);
                     if (data.sobre_stock > 0) items.push(`📈 ${data.sobre_stock} producto(s) en sobre stock`);
                     if (data.creditos_vencidos > 0) items.push(`🚨 ${data.creditos_vencidos} crédito(s) vencido(s)`);
