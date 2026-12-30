@@ -390,16 +390,22 @@ def cierre_caja():
         Payment.payment_date <= fin_dt,
     )
     if not current_user.is_admin() and not current_user.can_view_reporte_caja():
-        pagos_query = pagos_query.join(Sale).filter(Sale.user_id == current_user.user_id)
+        pagos_query = pagos_query.join(Sale).filter(
+            db.func.coalesce(Payment.caja_user_id, Payment.registered_by, Sale.user_id) == current_user.user_id)
     elif vendedor_id:
-        pagos_query = pagos_query.join(Sale).filter(Sale.user_id == int(vendedor_id))
+        pagos_query = pagos_query.join(Sale).filter(
+            db.func.coalesce(Payment.caja_user_id, Payment.registered_by, Sale.user_id) == int(vendedor_id))
     pagos = pagos_query.all()
 
-    por_metodo = {}
+    from app.models.sales import ETIQUETAS_METODO_PAGO
+    totales_metodo = {}
     for p in pagos:
-        metodo = p.payment_method or "otro"
-        por_metodo.setdefault(metodo, 0.0)
-        por_metodo[metodo] += float(p.amount)
+        metodo = p.clave_metodo_detallado()
+        totales_metodo[metodo] = totales_metodo.get(metodo, 0.0) + float(p.amount)
+    por_metodo = {}
+    for k in list(ETIQUETAS_METODO_PAGO.keys()) + sorted(k for k in totales_metodo if k not in ETIQUETAS_METODO_PAGO):
+        if k in totales_metodo:
+            por_metodo[k] = round(totales_metodo[k], 2)
 
     total_cobrado = sum(por_metodo.values())
 
@@ -419,6 +425,7 @@ def cierre_caja():
         total_efectivo_vendido=total_efectivo_vendido,
         total_credito_vendido=total_credito_vendido,
         por_metodo=por_metodo,
+        etiquetas_metodo=ETIQUETAS_METODO_PAGO,
         total_cobrado=total_cobrado,
         total_pendiente=total_pendiente,
         pendientes=pendientes,

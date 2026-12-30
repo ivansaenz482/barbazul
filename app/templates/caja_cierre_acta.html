@@ -117,13 +117,38 @@
 
     {% if por_metodo %}
     <h6 class="fw-bold">Resumen por método de pago</h6>
-    <table class="table table-sm table-bordered mb-4">
+    <table class="table table-sm table-bordered mb-3">
         <thead class="table-light"><tr><th>Método</th><th class="text-end">Total</th></tr></thead>
         <tbody>
             {% for metodo, monto in por_metodo.items() %}
             <tr>
-                <td>{{ {'efectivo':'Efectivo','tarjeta':'Tarjeta (sin tipo)','tarjeta_debito':'Tarjeta de Débito','tarjeta_credito':'Tarjeta de Crédito','transferencia':'Transferencia','cheque':'Cheque','otro':'Otro'}.get(metodo, metodo|capitalize) }}</td>
+                <td>{{ etiquetas_metodo.get(metodo, metodo|capitalize) }}</td>
                 <td class="text-end">${{ "%.2f"|format(monto) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot class="table-light fw-bold">
+            <tr><td>Total efectivo (para arqueo del cajón)</td><td class="text-end">${{ "%.2f"|format(cobros) }}</td></tr>
+            <tr><td>Total no efectivo (tarjeta / DeUna / transferencias / cheque / otro)</td><td class="text-end">${{ "%.2f"|format(total_no_efectivo) }}</td></tr>
+            <tr><td>Total general cobrado del día</td><td class="text-end">${{ "%.2f"|format(total_general) }}</td></tr>
+        </tfoot>
+    </table>
+    {% endif %}
+
+    {% if por_vendedor %}
+    <h6 class="fw-bold">Cobros por vendedor</h6>
+    <table class="table table-sm table-bordered mb-4">
+        <thead class="table-light"><tr><th>Vendedor</th><th class="text-end">Efectivo</th><th class="text-end">Tarjeta</th><th class="text-end">DeUna</th><th class="text-end">Transferencia</th><th class="text-end">Otros</th><th class="text-end">Total</th></tr></thead>
+        <tbody>
+            {% for v in por_vendedor %}
+            <tr>
+                <td>{{ v.vendedor }}</td>
+                <td class="text-end">${{ "%.2f"|format(v.efectivo) }}</td>
+                <td class="text-end">${{ "%.2f"|format(v.tarjeta) }}</td>
+                <td class="text-end">${{ "%.2f"|format(v.deuna) }}</td>
+                <td class="text-end">${{ "%.2f"|format(v.transferencia) }}</td>
+                <td class="text-end">${{ "%.2f"|format(v.otros) }}</td>
+                <td class="text-end fw-bold">${{ "%.2f"|format(v.total) }}</td>
             </tr>
             {% endfor %}
         </tbody>

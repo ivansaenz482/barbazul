@@ -100,6 +100,7 @@ COLUMNAS_PAGOS = {
     "payments": [
         ("card_type", "VARCHAR(20) NULL"),
         ("transfer_bank", "VARCHAR(20) NULL"),
+        ("caja_user_id", "INT NULL"),
     ],
 }
 
@@ -204,8 +205,19 @@ def asegurar_columnas_xml_sri(log=print):
 
 
 def asegurar_columnas_pagos(log=print):
-    """Agrega el tipo de tarjeta (debito/credito) a los pagos."""
-    return _agregar_columnas(COLUMNAS_PAGOS, log)
+    """Agrega el tipo de tarjeta (debito/credito) y la caja del pago."""
+    agregadas = _agregar_columnas(COLUMNAS_PAGOS, log)
+    try:
+        # Pagos antiguos: por defecto pertenecen a la caja de quien los registro.
+        db.session.execute(text(
+            "UPDATE payments SET caja_user_id = registered_by "
+            "WHERE caja_user_id IS NULL"
+        ))
+        db.session.commit()
+    except Exception as error:  # noqa: BLE001
+        db.session.rollback()
+        log(f"  ! pagos, caja por defecto: {error}")
+    return agregadas
 
 
 def asegurar_columnas_colores(log=print):

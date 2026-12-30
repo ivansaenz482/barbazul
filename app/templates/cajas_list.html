@@ -91,7 +91,7 @@
 
 <div class="alert alert-info d-flex flex-wrap justify-content-between gap-2 align-items-center">
     <span><i class="bi bi-calendar3 me-1"></i>Fecha: <strong>{{ fecha }}</strong></span>
-    <span class="small">Apertura total: <strong>${{ "%.2f"|format(tot_apertura) }}</strong> · Cobros: <strong>${{ "%.2f"|format(tot_cobros) }}</strong> · Gastos: <strong>${{ "%.2f"|format(tot_gastos) }}</strong></span>
+    <span class="small">Apertura total: <strong>${{ "%.2f"|format(tot_apertura) }}</strong> · Cobros efectivo: <strong>${{ "%.2f"|format(tot_cobros) }}</strong> · No efectivo (tarjeta/DeUna/transf.): <strong>${{ "%.2f"|format(tot_no_efectivo) }}</strong> · Total general: <strong>${{ "%.2f"|format(tot_general) }}</strong> · Gastos: <strong>${{ "%.2f"|format(tot_gastos) }}</strong></span>
 </div>
 
 {% for f in filas %}
@@ -218,6 +218,25 @@
                 </div>
             </div>
         </form>
+
+        {% if f.por_metodo %}
+        <div class="mt-3 small">
+            <i class="bi bi-credit-card me-1"></i><strong>Cobros por método de pago:</strong>
+            {% for metodo, monto in f.por_metodo.items() %}
+                <span class="badge bg-light text-dark border me-1">{{ etiquetas_metodo.get(metodo, metodo|capitalize) }} · ${{ "%.2f"|format(monto) }}</span>
+            {% endfor %}
+            <span class="badge bg-success ms-1">Total general: ${{ "%.2f"|format(f.total_general) }}</span>
+            <span class="badge bg-secondary ms-1">No efectivo: ${{ "%.2f"|format(f.total_no_efectivo) }}</span>
+        </div>
+        {% endif %}
+        {% if f.por_vendedor %}
+        <div class="mt-2 small text-muted">
+            <i class="bi bi-person-badge me-1"></i><strong>Cobros por vendedor:</strong>
+            {% for v in f.por_vendedor %}
+                <span class="badge bg-light text-dark border me-1">{{ v.vendedor }} · Total ${{ "%.2f"|format(v.total) }} (Efect. ${{ "%.2f"|format(v.efectivo) }} · Tarj. ${{ "%.2f"|format(v.tarjeta) }} · DeUna ${{ "%.2f"|format(v.deuna) }} · Transf. ${{ "%.2f"|format(v.transferencia) }}{% if v.otros > 0 %} · Otros ${{ "%.2f"|format(v.otros) }}{% endif %})</span>
+            {% endfor %}
+        </div>
+        {% endif %}
 
         {% if f.gastos_lista %}
         <div class="mt-3 small text-muted">

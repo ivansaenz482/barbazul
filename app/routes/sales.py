@@ -2,13 +2,34 @@ from datetime import datetime, timedelta
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required, current_user
 from app.extensions import db
-from app.models import Product, Customer, Sale, SaleDetail, Payment, InventoryMovement, Seller, SriConfig
+from app.models import Product, Customer, Sale, SaleDetail, Payment, InventoryMovement, Seller, SriConfig, User
 from app.audit import registrar
 from app.utils import role_required, perm_required, datos_empresa_desde_sri
 from app.dinero import redondear, parsear_monto, como_float
 from app.impuestos import iva_porcentaje_actual
 
 sales_bp = Blueprint("sales", __name__, url_prefix="/ventas")
+
+
+def _caja_para_pago():
+    """Caja que recibe un cobro: la del usuario actual; el admin puede elegir otra caja activa."""
+    if current_user.is_admin():
+        raw = (request.form.get("caja_user_id") or "").strip()
+        if raw.isdigit():
+            usuario = db.session.get(User, int(raw))
+            if usuario and usuario.active:
+                return usuario.user_id
+    return current_user.user_id
+
+
+def _validar_metodo_pago_detalle(metodo, request_form):
+    """Valida tipo de tarjeta o banco de transferencia cuando corresponde."""
+    metodo = (metodo or "").strip().lower()
+    if metodo == "tarjeta" and not _card_type_valido(metodo, request_form.get("card_type")):
+        return "Elige si la tarjeta es de débito o de crédito."
+    if metodo == "transferencia" and not _transfer_bank_valido(metodo, request_form.get("transfer_bank")):
+        return "Elige el banco de la transferencia (Guayaquil, Pichincha o DeUna)."
+    return None
 
 
 def _emisor_desde_formulario():
@@ -232,6 +253,7 @@ def _ejecutar_entrega(sale, descontar_stock=True, marcar_pagada=True, payment_me
                     transfer_bank=_transfer_bank_valido(metodo_p, pago.get("transfer_bank")),
                     receipt_number=receipt_number,
                     registered_by=current_user.user_id,
+                    caja_user_id=current_user.user_id,
                 ))
         else:
             db.session.add(Payment(
@@ -242,6 +264,7 @@ def _ejecutar_entrega(sale, descontar_stock=True, marcar_pagada=True, payment_me
                 transfer_bank=_transfer_bank_valido(payment_method, transfer_bank),
                 receipt_number=receipt_number,
                 registered_by=current_user.user_id,
+                caja_user_id=current_user.user_id,
             ))
     else:
         # Efectivo, pero pendiente de cobro (ej. se entrega hoy, se cobra en la semana)
@@ -435,7 +458,8 @@ def sale_new():
 def sale_detail(sale_id):
     sale = Sale.query.get_or_404(sale_id)
     cfg = sale.sri_emisor or SriConfig.actual()
-    contexto = {"sale": sale, "emisores": SriConfig.activos()}
+    contexto = {"sale": sale, "emisores": SriConfig.activos(),
+                "usuarios_caja": User.query.filter_by(active=True).order_by(User.full_name).all()}
     if cfg:
         contexto["empresa"] = datos_empresa_desde_sri(cfg)
     return render_template("sale_detail.html", **contexto)
@@ -710,6 +734,10 @@ def sale_edit_payment_status(sale_id):
         saldo = sale.saldo_pendiente()
         if saldo > 0:
             metodo_cancelacion = request.form.get("payment_method", "efectivo")
+            error_metodo = _validar_metodo_pago_detalle(metodo_cancelacion, request.form)
+            if error_metodo:
+                flash(error_metodo, "danger")
+                return redirect(url_for("sales.sale_detail", sale_id=sale_id))
             db.session.add(Payment(
                 sale_id=sale.sale_id,
                 amount=saldo,
@@ -718,6 +746,7 @@ def sale_edit_payment_status(sale_id):
                 transfer_bank=_transfer_bank_valido(metodo_cancelacion, request.form.get("transfer_bank")),
                 receipt_number=request.form.get("receipt_number", "").strip() or None,
                 registered_by=current_user.user_id,
+                caja_user_id=_caja_para_pago(),
             ))
         sale.status = "pagado"
         db.session.commit()
@@ -773,6 +802,10 @@ def sale_add_payment(sale_id):
         return redirect(url_for("sales.sale_detail", sale_id=sale_id))
 
     metodo_pago = request.form.get("payment_method", "efectivo")
+    error_metodo = _validar_metodo_pago_detalle(metodo_pago, request.form)
+    if error_metodo:
+        flash(error_metodo, "danger")
+        return redirect(url_for("sales.sale_detail", sale_id=sale_id))
     db.session.add(Payment(
         sale_id=sale.sale_id,
         amount=amount,
@@ -781,6 +814,7 @@ def sale_add_payment(sale_id):
         transfer_bank=_transfer_bank_valido(metodo_pago, request.form.get("transfer_bank")),
         receipt_number=request.form.get("receipt_number", "").strip() or None,
         registered_by=current_user.user_id,
+        caja_user_id=_caja_para_pago(),
     ))
 
     nuevo_saldo = redondear(saldo - redondear(amount))

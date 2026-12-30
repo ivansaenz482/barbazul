@@ -11,9 +11,11 @@ from datetime import datetime, date, time
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
 from flask_login import login_required, current_user
+from sqlalchemy import func
 
 from app.extensions import db
 from app.models import User, Payment, Sale, Expense, CajaDia, CompanySetting
+from app.models.sales import ETIQUETAS_METODO_PAGO
 from app.utils import role_required, normalizar_color, fecha_local, ahora_local
 from app.audit import registrar
 from app.dinero import parsear_monto, redondear, como_float, centavos
@@ -54,10 +56,24 @@ def _fecha_arg(valor):
         return None
 
 
+def _filtro_caja_pago(user_id):
+    """Pago pertenece a la caja indicada: caja_user_id del pago o, si es antiguo, quien lo registro / dueno de la venta."""
+    return func.coalesce(Payment.caja_user_id, Payment.registered_by, Sale.user_id) == user_id
+
+
+def _pagos_de_caja(user_id, fecha):
+    ini, fin = _rango(fecha)
+    return (Payment.query.join(Sale)
+            .filter(_filtro_caja_pago(user_id),
+                    Payment.payment_date >= ini, Payment.payment_date <= fin)
+            .order_by(Payment.payment_date.asc(), Payment.payment_id.asc()).all())
+
+
 def _pagos_efectivo(user_id, fecha):
     ini, fin = _rango(fecha)
     return (Payment.query.join(Sale)
-            .filter(Sale.user_id == user_id, Payment.payment_date >= ini, Payment.payment_date <= fin,
+            .filter(_filtro_caja_pago(user_id),
+                    Payment.payment_date >= ini, Payment.payment_date <= fin,
                     Payment.payment_method == "efectivo")
             .order_by(Payment.payment_date.asc(), Payment.payment_id.asc()).all())
 
@@ -66,22 +82,68 @@ def _cobros_efectivo(user_id, fecha):
     return round(sum(float(p.amount or 0) for p in _pagos_efectivo(user_id, fecha)), 2)
 
 
-def _cobros_por_metodo(user_id, fecha):
-    """Totales cobrados por metodo de pago (efectivo, tarjeta, transferencia...)."""
-    ini, fin = _rango(fecha)
-    pagos = (Payment.query.join(Sale)
-             .filter(Sale.user_id == user_id, Payment.payment_date >= ini, Payment.payment_date <= fin)
-             .all())
+def _resumen_metodos(user_id, fecha):
+    """Totales por metodo detallado (tarjeta debito/credito, DeUna, otros bancos...), no efectivo y por vendedor."""
+    pagos = _pagos_de_caja(user_id, fecha)
     totales = {}
+    total_general = 0.0
+    total_efectivo = 0.0
+    por_vendedor = {}
     for p in pagos:
-        metodo = p.payment_method or "otro"
-        if metodo == "tarjeta":
-            if getattr(p, "card_type", None) == "debito":
-                metodo = "tarjeta_debito"
-            elif getattr(p, "card_type", None) == "credito":
-                metodo = "tarjeta_credito"
-        totales[metodo] = round(totales.get(metodo, 0.0) + float(p.amount or 0), 2)
-    return totales
+        monto = float(p.amount or 0)
+        total_general += monto
+        clave = p.clave_metodo_detallado()
+        if clave == "efectivo":
+            total_efectivo += monto
+        totales[clave] = totales.get(clave, 0.0) + monto
+
+        venta = p.sale
+        if venta and venta.vendedor:
+            nombre_v = venta.vendedor.name
+        elif venta and venta.seller:
+            nombre_v = venta.seller.full_name
+        else:
+            nombre_v = "Sin vendedor"
+        v = por_vendedor.setdefault(nombre_v, {
+            "vendedor": nombre_v, "total": 0.0, "efectivo": 0.0, "tarjeta": 0.0,
+            "deuna": 0.0, "transferencia": 0.0, "otros": 0.0,
+        })
+        v["total"] += monto
+        if clave == "efectivo":
+            v["efectivo"] += monto
+        elif clave.startswith("tarjeta"):
+            v["tarjeta"] += monto
+        elif clave == "transferencia_deuna":
+            v["deuna"] += monto
+        elif clave.startswith("transferencia"):
+            v["transferencia"] += monto
+        else:
+            v["otros"] += monto
+
+    por_metodo = {}
+    for k in list(ETIQUETAS_METODO_PAGO.keys()) + sorted(k for k in totales if k not in ETIQUETAS_METODO_PAGO):
+        if k in totales:
+            por_metodo[k] = round(totales[k], 2)
+    vendedores = []
+    for v in por_vendedor.values():
+        for campo in ("total", "efectivo", "tarjeta", "deuna", "transferencia", "otros"):
+            v[campo] = round(v[campo], 2)
+        vendedores.append(v)
+    vendedores.sort(key=lambda x: (-x["total"], x["vendedor"]))
+    total_general = round(total_general, 2)
+    total_efectivo = round(total_efectivo, 2)
+    return {
+        "pagos": pagos,
+        "por_metodo": por_metodo,
+        "total_efectivo": total_efectivo,
+        "total_no_efectivo": round(total_general - total_efectivo, 2),
+        "total_general": total_general,
+        "por_vendedor": vendedores,
+    }
+
+
+def _cobros_por_metodo(user_id, fecha):
+    return _resumen_metodos(user_id, fecha)["por_metodo"]
 
 
 def _gastos_caja(user_id, fecha):
@@ -177,6 +239,7 @@ def cajas_list():
     usuarios = User.query.filter(User.active.is_(True)).order_by(User.full_name).all()
     filas = []
     tot_apertura = tot_cobros = tot_gastos = tot_esperado = tot_cierre = tot_diferencia = 0.0
+    tot_no_efectivo = tot_general = 0.0
     cerradas = pendientes = 0
 
     for u in usuarios:
@@ -184,12 +247,17 @@ def cajas_list():
         apertura = float(caja.monto_apertura) if caja else _apertura_sugerida(u.user_id, fecha)
         cierre = float(caja.monto_cierre) if (caja and caja.monto_cierre is not None) else None
         cobros, gastos, lista_gastos, esperado = _resumen_dia(u.user_id, fecha, apertura)
+        resumen_pagos = _resumen_metodos(u.user_id, fecha)
         diferencia = round(cierre - esperado, 2) if cierre is not None else None
         filas.append({
             "user": u,
             "punto": (caja.punto if caja else ""),
             "apertura": apertura,
             "cobros": cobros,
+            "por_metodo": resumen_pagos["por_metodo"],
+            "total_no_efectivo": resumen_pagos["total_no_efectivo"],
+            "total_general": resumen_pagos["total_general"],
+            "por_vendedor": resumen_pagos["por_vendedor"],
             "gastos": gastos,
             "gastos_lista": lista_gastos,
             "esperado": esperado,
@@ -205,6 +273,8 @@ def cajas_list():
         })
         tot_apertura += apertura
         tot_cobros += cobros
+        tot_no_efectivo += resumen_pagos["total_no_efectivo"]
+        tot_general += resumen_pagos["total_general"]
         tot_gastos += gastos
         tot_esperado += esperado
         if cierre is not None:
@@ -216,8 +286,9 @@ def cajas_list():
 
     return render_template(
         "cajas_list.html", filas=filas, fecha=fecha.strftime("%Y-%m-%d"),
-        denominaciones=DENOMINACIONES,
+        denominaciones=DENOMINACIONES, etiquetas_metodo=ETIQUETAS_METODO_PAGO,
         tot_apertura=round(tot_apertura, 2), tot_cobros=round(tot_cobros, 2),
+        tot_no_efectivo=round(tot_no_efectivo, 2), tot_general=round(tot_general, 2),
         tot_gastos=round(tot_gastos, 2), tot_esperado=round(tot_esperado, 2),
         tot_cierre=round(tot_cierre, 2), tot_diferencia=round(tot_diferencia, 2),
         cerradas=cerradas, pendientes=pendientes,
@@ -385,6 +456,7 @@ def mi_caja():
     diferencia = round(cierre - esperado, 2) if cierre is not None else None
     detalle = _cargar_arqueo(caja)
     lineas, total_arqueo = _lineas_arqueo(detalle)
+    resumen_pagos = _resumen_metodos(current_user.user_id, fecha)
 
     return render_template(
         "mi_caja.html", fecha=fecha, apertura=apertura, cobros=cobros,
@@ -392,7 +464,11 @@ def mi_caja():
         cierre=cierre, diferencia=diferencia, lineas_arqueo=lineas,
         total_arqueo=total_arqueo, denominaciones=DENOMINACIONES,
         pagos=_pagos_efectivo(current_user.user_id, fecha),
-        por_metodo=_cobros_por_metodo(current_user.user_id, fecha),
+        por_metodo=resumen_pagos["por_metodo"],
+        total_no_efectivo=resumen_pagos["total_no_efectivo"],
+        total_general=resumen_pagos["total_general"],
+        por_vendedor=resumen_pagos["por_vendedor"],
+        etiquetas_metodo=ETIQUETAS_METODO_PAGO,
     )
 
 
@@ -417,13 +493,18 @@ def caja_cierre_acta(user_id, fecha):
     cierre = float(caja.monto_cierre)
     detalle = _cargar_arqueo(caja)
     lineas, total_arqueo = _lineas_arqueo(detalle)
+    resumen_pagos = _resumen_metodos(user_id, dia)
 
     return render_template(
         "caja_cierre_acta.html", user=user, caja=caja, fecha=dia,
         apertura=apertura, cobros=cobros, gastos=gastos, gastos_lista=lista_gastos,
         esperado=esperado, cierre=cierre, diferencia=round(cierre - esperado, 2),
         lineas_arqueo=lineas, total_arqueo=total_arqueo,
-        pagos=_pagos_efectivo(user_id, dia), por_metodo=_cobros_por_metodo(user_id, dia),
+        pagos=_pagos_efectivo(user_id, dia), por_metodo=resumen_pagos["por_metodo"],
+        total_no_efectivo=resumen_pagos["total_no_efectivo"],
+        total_general=resumen_pagos["total_general"],
+        por_vendedor=resumen_pagos["por_vendedor"],
+        etiquetas_metodo=ETIQUETAS_METODO_PAGO,
         company=CompanySetting.actual(),
         generated_at=ahora_local().strftime("%d/%m/%Y %H:%M"),
     )

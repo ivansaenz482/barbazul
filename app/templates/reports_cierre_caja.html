@@ -119,7 +119,7 @@
                     <table class="table table-sm mb-0">
                         <tbody>
                             {% for metodo, monto in por_metodo.items() %}
-                            <tr><td>{{ metodo|capitalize }}</td><td class="text-end">${{ "%.2f"|format(monto) }}</td></tr>
+                            <tr><td>{{ etiquetas_metodo.get(metodo, metodo|capitalize) }}</td><td class="text-end">${{ "%.2f"|format(monto) }}</td></tr>
                             {% else %}
                             <tr><td colspan="2" class="text-muted">No se registraron pagos en este periodo.</td></tr>
                             {% endfor %}

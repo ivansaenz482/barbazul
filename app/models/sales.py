@@ -128,6 +128,11 @@ class Payment(db.Model):
     transfer_bank = db.Column(db.String(20))  # guayaquil / pichincha / deuna (cuando payment_method == transferencia)
     receipt_number = db.Column(db.String(50))
     registered_by = db.Column(db.Integer, db.ForeignKey("users.user_id"), nullable=False)
+    # Caja (usuario dueno de la caja) que recibio/cobro este pago.
+    # Puede ser distinta al usuario de la venta cuando un abono se cobra despues.
+    caja_user_id = db.Column(db.Integer, db.ForeignKey("users.user_id"))
+
+    caja_user = db.relationship("User", foreign_keys=[caja_user_id])
 
     def metodo_label(self):
         if self.payment_method == "tarjeta":
@@ -147,6 +152,37 @@ class Payment(db.Model):
             "efectivo": "Efectivo", "cheque": "Cheque",
             "transferencia": "Transferencia", "otro": "Otro",
         }.get(self.payment_method, (self.payment_method or "Otro").capitalize())
+
+    def clave_metodo_detallado(self):
+        """Clave para agrupar pagos: separa tarjeta debito/credito y banco de transferencia (DeUna)."""
+        metodo = self.payment_method or "otro"
+        if metodo == "tarjeta":
+            ct = (self.card_type or "").strip().lower()
+            if ct == "debito":
+                return "tarjeta_debito"
+            if ct == "credito":
+                return "tarjeta_credito"
+            return "tarjeta"
+        if metodo == "transferencia":
+            banco = (self.transfer_bank or "").strip().lower()
+            if banco in ("guayaquil", "pichincha", "deuna"):
+                return "transferencia_" + banco
+            return "transferencia"
+        return metodo
+
+
+ETIQUETAS_METODO_PAGO = {
+    "efectivo": "Efectivo",
+    "tarjeta_debito": "Tarjeta de Débito",
+    "tarjeta_credito": "Tarjeta de Crédito",
+    "tarjeta": "Tarjeta (sin tipo)",
+    "transferencia_guayaquil": "Transferencia Guayaquil",
+    "transferencia_pichincha": "Transferencia Pichincha",
+    "transferencia_deuna": "DeUna",
+    "transferencia": "Transferencia (sin banco)",
+    "cheque": "Cheque",
+    "otro": "Otro",
+}
 
 
 class InventoryMovement(db.Model):
