@@ -262,8 +262,54 @@
 
 <script>
 (function () {
+    const form = document.querySelector('form[action*="/productos/kardex"]');
     const input = document.getElementById('kardex-codigo');
-    if (input) input.focus();
+    function enfocarCodigo() {
+        if (input) {
+            input.focus();
+            // Seleccionar el texto permite que la siguiente pistoleada reemplace el codigo anterior
+            input.select();
+        }
+    }
+    enfocarCodigo();
+    window.addEventListener('pageshow', enfocarCodigo);
+
+    if (form && input) {
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (input.value.trim()) form.submit();
+                else enfocarCodigo();
+            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+                // pegar con Ctrl+V sigue funcionando normal
+            }
+        });
+    }
+
+    // Si la pistola dispara cuando el foco quedo fuera del campo de codigo,
+    // capturamos la lectura y actualizamos el Kardex al recibir Enter.
+    let buffer = '';
+    let timer = null;
+    document.addEventListener('keydown', function (e) {
+        const t = e.target || {};
+        const tag = (t.tagName || '').toLowerCase();
+        if (t === input) return;
+        if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === 'Enter') {
+            if (buffer && input && form) {
+                e.preventDefault();
+                input.value = buffer;
+                buffer = '';
+                form.submit();
+            }
+            return;
+        }
+        if (e.key && e.key.length === 1) {
+            buffer += e.key;
+            clearTimeout(timer);
+            timer = setTimeout(function () { buffer = ''; }, 400);
+        }
+    });
 })();
 </script>
 
