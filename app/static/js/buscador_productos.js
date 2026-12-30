@@ -215,6 +215,12 @@
 
         input.addEventListener('input', function () {
             limpiarSeleccion();
+            // Invalida cualquier busqueda anterior (por ejemplo la del focus) y evita
+            // seleccionar un resultado viejo si el lector escribe y envia Enter rapido.
+            seq++;
+            items = [];
+            activo = -1;
+            cerrar();
             clearTimeout(timer);
             var texto = input.value.trim();
             timer = setTimeout(function () { buscar(texto); }, 150);
