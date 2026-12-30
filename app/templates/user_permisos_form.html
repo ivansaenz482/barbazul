@@ -27,8 +27,8 @@
         </div>
         <div class="form-check form-switch">
             <input class="form-check-input" type="checkbox" name="perm_edit_pedidos" id="perm_edit_pedidos" {% if user.perm_edit_pedidos %}checked{% endif %}>
-            <label class="form-check-label" for="perm_edit_pedidos"><strong>Editar / eliminar pedidos</strong> — facturados por Caja o Venta</label>
-            <div class="form-text">Si está desactivado, podrá ver los pedidos pero no editarlos ni eliminarlos.</div>
+            <label class="form-check-label" for="perm_edit_pedidos"><strong>Editar ventas desde Caja / eliminar pedidos</strong> — permite abrir una venta en Caja para agregar o quitar productos (aunque ya esté cobrada), cobrar, reimprimir el comprobante y eliminar ventas/pedidos</label>
+            <div class="form-text">Autorización del administrador para que este usuario pueda editar ventas desde Caja. Si está desactivado, podrá ver las ventas pero no editarlas ni eliminarlas.</div>
         </div>
         <hr>
         <div class="form-check form-switch">

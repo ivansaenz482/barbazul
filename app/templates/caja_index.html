@@ -2115,12 +2115,13 @@ if (ULTIMA_VENTA) {
         if (!win) {
             // Si el navegador bloqueó la pestaña, abrir el recibo en esta misma pestaña para imprimir
             window.location.href = receiptUrl;
-            return;
+        } else {
+            history.replaceState(null, '', window.location.pathname);
         }
     } else {
         modal.show();
+        history.replaceState(null, '', window.location.pathname);
     }
-    history.replaceState(null, '', window.location.pathname);
 }
 
 if (VENTA_EDICION) {

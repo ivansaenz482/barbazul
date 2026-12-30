@@ -55,7 +55,7 @@
                         {% if u.perm_ventas %}<span class="badge bg-success">Ventas</span>{% endif %}
                         {% if u.perm_clientes %}<span class="badge bg-warning text-dark">Clientes</span>{% endif %}
                         {% if u.perm_edit_stock %}<span class="badge bg-danger">Edita stock</span>{% else %}<span class="badge bg-light text-dark border">No edita stock</span>{% endif %}
-                        {% if u.perm_edit_pedidos %}<span class="badge bg-danger">Edita pedidos</span>{% else %}<span class="badge bg-light text-dark border">No edita pedidos</span>{% endif %}
+                        {% if u.perm_edit_pedidos %}<span class="badge bg-danger">Edita ventas/Caja</span>{% else %}<span class="badge bg-light text-dark border">No edita ventas/Caja</span>{% endif %}
                         {% if u.perm_reporte_caja %}<span class="badge bg-info text-dark">Reporte caja</span>{% endif %}
                         {% if u.perm_elegir_vendedor %}<span class="badge bg-secondary">Elige vendedor</span>{% endif %}
                         {% if not u.perm_inventario and not u.perm_ventas and not u.perm_clientes and not u.perm_reporte_caja %}<span class="text-muted">Sin permisos</span>{% endif %}
