@@ -430,6 +430,7 @@
 
 <form method="POST" action="{{ url_for('caja.caja_registrar') }}" id="form-caja" class="pos-card pos-pay-col">
             <input type="hidden" name="bodega" value="{{ bodega }}">
+            <input type="hidden" name="imprimir_opcion" id="imprimir-opcion-top" value="0">
             {% if venta_edicion %}
             <input type="hidden" name="editar_venta_id" value="{{ venta_edicion.sale_id }}">
             <div class="alert alert-warning py-2 px-2 small m-2 mb-0">
@@ -658,16 +659,7 @@
                 </div><!-- /pay-fields -->
 
                 <div class="pay-footer">
-                    <div id="opcion-impresion-caja" class="mb-2 {% if venta_edicion and not venta_edicion.puede_cobrar %}d-none{% endif %}">
-                        <div class="small text-muted mb-1">Recibo al cobrar:</div>
-                        <div class="btn-group btn-group-sm w-100" role="group" aria-label="Imprimir recibo al cobrar">
-                            <input type="radio" class="btn-check" name="imprimir_opcion" id="impr-op-si" value="1" checked autocomplete="off">
-                            <label class="btn btn-outline-dark" for="impr-op-si"><i class="bi bi-printer me-1"></i>Imprimir</label>
-                            <input type="radio" class="btn-check" name="imprimir_opcion" id="impr-op-no" value="0" autocomplete="off">
-                            <label class="btn btn-outline-dark" for="impr-op-no"><i class="bi bi-x-circle me-1"></i>No imprimir</label>
-                        </div>
-                        <div class="form-text" style="font-size:.68rem;">Solo se aplica al pulsar <strong>Cobrar</strong>; al guardar pendiente o proforma no imprime.</div>
-                    </div>
+                    <input type="hidden" name="imprimir_opcion" id="imprimir-opcion" value="0">
                     <input type="hidden" name="receipt_number" value="">
                     <button type="submit" name="accion" value="cobrar" class="btn btn-success w-100 btn-cobrar" id="btn-registrar">
                         {% if venta_edicion and not venta_edicion.puede_cobrar %}
@@ -709,6 +701,29 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" id="btn-no-imprimir">No imprimir</button>
                 <button type="button" class="btn btn-dark" id="btn-imprimir"><i class="bi bi-printer me-1"></i>Imprimir recibo</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Alerta al cobrar: ¿Imprimir o no imprimir? -->
+<div class="modal fade" id="modal-preguntar-impresion" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header bg-white">
+                <h5 class="modal-title"><i class="bi bi-printer me-2 text-primary"></i>¿Imprimir comprobante?</h5>
+            </div>
+            <div class="modal-body small">
+                <div class="mb-2">La venta se cobrará y se registrará en el sistema.</div>
+                <div class="text-muted">¿Deseas imprimir el recibo en la impresora de facturación?</div>
+            </div>
+            <div class="modal-footer d-flex gap-2">
+                <button type="button" class="btn btn-outline-secondary flex-fill" id="btn-alerta-no-imprimir">
+                    <i class="bi bi-x-circle me-1"></i>No imprimir
+                </button>
+                <button type="button" class="btn btn-success flex-fill" id="btn-alerta-imprimir">
+                    <i class="bi bi-printer me-1"></i>Imprimir
+                </button>
             </div>
         </div>
     </div>
@@ -813,23 +828,6 @@ let AVISO_TIMER = null;
 let SEARCH_TIMER = null;
 let SEARCH_SEQ = 0;
 const BORRADOR_KEY = 'pos_borrador_' + {{ current_user.user_id|tojson }} + '_' + {{ bodega|tojson }};
-const PREF_IMPRIMIR_KEY = 'pos_imprimir_' + {{ current_user.user_id|tojson }} + '_' + {{ bodega|tojson }};
-(function () {
-    const radios = document.querySelectorAll('input[name="imprimir_opcion"]');
-    if (!radios.length) return;
-    try {
-        const pref = localStorage.getItem(PREF_IMPRIMIR_KEY);
-        if (pref === '0' || pref === '1') {
-            radios.forEach(function (r) { r.checked = (r.value === pref); });
-        }
-    } catch (e) { /* sin almacenamiento */ }
-    radios.forEach(function (r) {
-        r.addEventListener('change', function () {
-            if (!r.checked) return;
-            try { localStorage.setItem(PREF_IMPRIMIR_KEY, r.value); } catch (e) { /* sin almacenamiento */ }
-        });
-    });
-})();
 const VENTA_EDICION = {{ (venta_edicion|tojson) if venta_edicion else 'null' }};
 const EDITAR_SOLO = !!(VENTA_EDICION && !VENTA_EDICION.puede_cobrar);
 let BORRADOR_LISTO = false;
@@ -1244,8 +1242,6 @@ function actualizarEmisor() {
     if (bloquePago) bloquePago.classList.toggle('d-none', esProforma || EDITAR_SOLO);
     const btnPendiente = $('btn-pendiente');
     if (btnPendiente) btnPendiente.classList.toggle('d-none', esProforma || EDITAR_SOLO);
-    const opcionImpresion = $('opcion-impresion-caja');
-    if (opcionImpresion) opcionImpresion.classList.toggle('d-none', esProforma || EDITAR_SOLO);
 }
 
 function irACobrar() {
@@ -1837,6 +1833,15 @@ document.addEventListener('keydown', function (e) {
 });
 
 /* ---------------- Enviar ---------------- */
+let confirmadoImpresion = false;
+let submitterPendiente = null;
+function fijarImpresionOpcion(valor) {
+    const v = valor ? '1' : '0';
+    ['imprimir-opcion', 'imprimir-opcion-top'].forEach(function (id) {
+        const el = $(id);
+        if (el) el.value = v;
+    });
+}
 $('form-caja').addEventListener('input', guardarBorrador);
 $('form-caja').addEventListener('change', guardarBorrador);
 $('form-caja').addEventListener('submit', function (e) {
@@ -1908,13 +1913,53 @@ $('form-caja').addEventListener('submit', function (e) {
         }
     }
     }
+    const esCobroConAlerta = (accionCaja === 'cobrar') && !esProformaCaja && !EDITAR_SOLO;
+    if (esCobroConAlerta && !confirmadoImpresion) {
+        e.preventDefault();
+        submitterPendiente = e.submitter || $('btn-registrar');
+        fijarImpresionOpcion(false);
+        const modalImp = bootstrap.Modal.getOrCreateInstance($('modal-preguntar-impresion'));
+        modalImp.show();
+        return;
+    }
     $('cart-fields').innerHTML = CART.map(c =>
         `<input type="hidden" name="product_id[]" value="${c.product_id}">
          <input type="hidden" name="quantity[]" value="${c.qty}">
          <input type="hidden" name="unit_price[]" value="${Number(c.price).toFixed(2)}">`).join('');
-    $('btn-registrar').disabled = true;
-    if ($('btn-pendiente')) $('btn-pendiente').disabled = true;
+    const btnEnviado = e.submitter || $('btn-registrar');
+    setTimeout(function () {
+        if (btnEnviado) btnEnviado.disabled = true;
+        if ($('btn-registrar')) $('btn-registrar').disabled = true;
+        if ($('btn-pendiente')) $('btn-pendiente').disabled = true;
+    }, 0);
 });
+
+(function () {
+    const modalEl = $('modal-preguntar-impresion');
+    if (!modalEl) return;
+    const modalImp = bootstrap.Modal.getOrCreateInstance(modalEl);
+    function continuar(valorImprimir) {
+        fijarImpresionOpcion(!!valorImprimir);
+        confirmadoImpresion = true;
+        modalImp.hide();
+        const btn = submitterPendiente || $('btn-registrar');
+        if (btn && btn.form && btn.form.requestSubmit) {
+            btn.form.requestSubmit(btn);
+        } else if ($('form-caja')) {
+            $('form-caja').submit();
+        }
+    }
+    const btnSi = $('btn-alerta-imprimir');
+    const btnNo = $('btn-alerta-no-imprimir');
+    if (btnSi) btnSi.addEventListener('click', function () { continuar(true); });
+    if (btnNo) btnNo.addEventListener('click', function () { continuar(false); });
+    modalEl.addEventListener('hidden.bs.modal', function () {
+        if (!confirmadoImpresion) {
+            submitterPendiente = null;
+            fijarImpresionOpcion(false);
+        }
+    });
+})();
 
 /* ---------------- Borrador de venta (no perder al refrescar) ---------------- */
 function borrarBorrador() {
@@ -2067,7 +2112,11 @@ if (ULTIMA_VENTA) {
     if (AUTO_IMPRIMIR) {
         let win = null;
         try { win = window.open(receiptUrl, '_blank'); } catch (e) { win = null; }
-        if (!win) modal.show();
+        if (!win) {
+            // Si el navegador bloqueó la pestaña, abrir el recibo en esta misma pestaña para imprimir
+            window.location.href = receiptUrl;
+            return;
+        }
     } else {
         modal.show();
     }

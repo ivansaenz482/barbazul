@@ -8,16 +8,22 @@
     <div class="d-flex gap-2">
         {% if current_user.can_edit_pedidos() %}
         {% if sale.liquidada and sale.document_type != 'proforma' and sale.sri_status != 'autorizada' %}
-        <a href="{{ url_for('caja.caja_index', editar_venta=sale.sale_id, bodega=sale.bodega or 'local') }}" class="btn btn-success btn-sm" title="Abrir esta venta en Caja para editar y cobrar">
-            <i class="bi bi-cash-coin me-1"></i>Editar / Cobrar en Caja
+        <a href="{{ url_for('caja.caja_index', editar_venta=sale.sale_id, bodega=sale.bodega or 'local') }}" class="btn btn-outline-warning btn-sm" title="Editar esta venta en Caja, cobrar y reimprimir el comprobante">
+            <i class="bi bi-pencil-square me-1"></i>Editar
         </a>
-        {% endif %}
+        {% else %}
         <a href="{{ url_for('sales.sale_edit', sale_id=sale.sale_id) }}" class="btn btn-outline-warning btn-sm">✏️ Editar</a>
+        {% endif %}
         <form method="POST" action="{{ url_for('sales.sale_delete', sale_id=sale.sale_id) }}" class="d-inline" onsubmit="return confirm('¿Eliminar la venta #{{ sale.sale_id }}? El stock se devolverá al inventario.');">
             <button type="submit" class="btn btn-outline-danger btn-sm">🗑️ Eliminar</button>
         </form>
         {% endif %}
         <button onclick="window.print()" class="btn btn-dark btn-sm">🖨️ Imprimir</button>
+        {% if sale.liquidada and sale.document_type != 'proforma' %}
+        <a href="{{ url_for('caja.caja_recibo', sale_id=sale.sale_id, volver='venta') }}" target="_blank" rel="noopener" class="btn btn-outline-dark btn-sm">
+            <i class="bi bi-receipt me-1"></i>Reimprimir recibo
+        </a>
+        {% endif %}
         {% set wa_msg = sale.document_type_label() ~ " #" ~ sale.sale_id ~ "\nCliente: " ~ sale.customer.full_name ~ "\nTotal: $" ~ "%.2f"|format(sale.total_amount) ~ "\n\n" ~ request.url %}
         {{ wa_button(sale.customer.phone, wa_msg) }}
         {% if sale.liquidada %}
@@ -147,9 +153,10 @@
 
 <div id="printable-invoice">
     <div class="d-none d-print-block mb-2">
+        {% set logo_venta = emisor_logo_url or company_logo_url %}
         <div class="d-flex align-items-center gap-3 pb-2 mb-2" style="border-bottom: 2px solid #1a3c63;">
-            {% if company_logo_url %}
-            <img src="{{ company_logo_url }}" alt="Logo" style="height: 62px; width: auto; object-fit: contain;">
+            {% if logo_venta %}
+            <img src="{{ logo_venta }}" alt="Logo" style="height: 62px; width: auto; object-fit: contain;">
             {% endif %}
             <div>
                 <h5 class="mb-0" style="color: #1a3c63;">{{ empresa.nombre }}</h5>

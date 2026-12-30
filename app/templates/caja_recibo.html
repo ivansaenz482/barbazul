@@ -19,7 +19,7 @@
             color: #111;
         }
         .header { text-align: center; margin-bottom: 6px; }
-        .header img { height: 42px; margin-bottom: 2px; }
+        .header img { display: block; max-height: 52px; max-width: 66mm; width: auto; height: auto; margin: 0 auto 3px; object-fit: contain; }
         .header .negocio { font-size: 12px; font-weight: bold; letter-spacing: 0; line-height: 1.2; }
         .header .lema { font-size: 10px; color: #444; }
         .sep { border-top: 1px dashed #333; margin: 6px 0; }
@@ -62,13 +62,16 @@
         {% set wa_msg = sale.document_type_label() ~ " #" ~ sale.sale_id ~ "\nCliente: " ~ sale.customer.full_name ~ "\nTotal: $" ~ "%.2f"|format(sale.total_amount) %}
         <a href="https://wa.me/{{ digits }}?text={{ wa_msg|urlencode }}" target="_blank" rel="noopener"
            style="background:#25D366; color:#fff; border:none; border-radius:6px; padding:10px 24px; font-size:14px; text-decoration:none; display:inline-block;">💬 Enviar por WhatsApp</a>
+        <a href="{{ url_for('sales.sale_detail', sale_id=sale.sale_id) if request.args.get('volver') == 'venta' else url_for('caja.caja_index') }}"
+           style="background:#0d6efd; color:#fff; border:none; border-radius:6px; padding:10px 24px; font-size:14px; text-decoration:none; display:inline-block;">Volver</a>
         <button onclick="window.close()" style="background:#6c757d; color:#fff; border:none; border-radius:6px;">Cerrar</button>
     </div>
 
     <div class="receipt">
+        {% set logo_recibo = emisor_logo_url or company_logo_url %}
         <div class="header">
-            {% if company_logo_url %}
-            <img src="{{ company_logo_url }}" alt="Logo">
+            {% if logo_recibo %}
+            <img src="{{ logo_recibo }}" alt="Logo">
             {% endif %}
             <div class="negocio">{{ empresa.nombre }}</div>
             <div class="lema">RUC: {{ empresa.ruc }}</div>

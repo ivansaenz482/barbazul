@@ -70,6 +70,11 @@ COLUMNAS_SRI_XML = {
     "retenciones": [("sri_xml", "LONGTEXT NULL")],
 }
 
+# Logo propio por emisor/RUC
+COLUMNAS_SRI_LOGO = {
+    "sri_config": [("logo_path", "VARCHAR(300) NULL")],
+}
+
 # Multi-emisor SRI: varios RUC/certificados y secuencial por emisor
 COLUMNAS_SRI_MULTI = {
     "sri_config": [
@@ -425,6 +430,8 @@ def aplicar_ajustes_al_arrancar(app):
             agregadas += asegurar_columnas_ventas(log=log)
             agregadas += asegurar_columnas_apariencia(log=log)
             agregadas += asegurar_columnas_xml_sri(log=log)
+            # Primero las columnas nuevas de sri_config antes de consultar el modelo
+            agregadas += _agregar_columnas(COLUMNAS_SRI_LOGO, log)
             agregadas += asegurar_columnas_sri_multi(log=log)
             agregadas += asegurar_columnas_colores(log=log)
             agregadas += asegurar_columnas_usuarios(log=log)

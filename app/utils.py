@@ -137,6 +137,19 @@ def datos_empresa_desde_sri(cfg, base=None):
     return datos
 
 
+def logo_emisor_url(cfg):
+    """URL del logo propio de un emisor/RUC, o None si no tiene logo disponible."""
+    try:
+        if not cfg or not getattr(cfg, "logo_path", None):
+            return None
+        from flask import url_for, current_app
+        if resolver_ruta_upload(cfg.logo_path, current_app.config["LOGO_FOLDER"]):
+            return url_for("sri.sri_config_logo", emisor_id=cfg.id)
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
 def role_required(*allowed_roles):
     """
     Uso:

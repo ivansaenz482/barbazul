@@ -4,14 +4,14 @@ import uuid
 from datetime import datetime, date, timezone
 
 from flask import (Blueprint, render_template, request, redirect, url_for, flash,
-                   Response, current_app)
+                   Response, current_app, send_file, abort)
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
 from app.extensions import db
 from app.models import (Sale, SriConfig, PurchaseInvoice, Retencion, Supplier, Customer, User, Seller,
                         NotaCredito, NotaCreditoDetail, InventoryMovement)
-from app.utils import role_required
+from app.utils import role_required, resolver_ruta_upload, logo_emisor_url
 from app.routes.sales import _sumar_stock_bodega, _restar_stock_bodega
 from app.audit import registrar
 from app.dinero import parsear_monto, redondear, como_float
@@ -218,6 +218,39 @@ def sri_config():
                     "info",
                 )
 
+        # Logo propio del emisor / RUC (para recibo de Caja y documentos impresos)
+        logo_file = request.files.get("logo_emisor")
+        if request.form.get("quitar_logo_emisor") == "on" and cfg.logo_path:
+            ruta_logo_vieja = resolver_ruta_upload(cfg.logo_path, current_app.config["LOGO_FOLDER"])
+            if ruta_logo_vieja and os.path.exists(ruta_logo_vieja):
+                try:
+                    os.remove(ruta_logo_vieja)
+                except OSError:
+                    pass
+            cfg.logo_path = None
+        if logo_file and logo_file.filename:
+            ext_logo = logo_file.filename.rsplit(".", 1)[-1].lower() if "." in logo_file.filename else ""
+            if ext_logo not in ("png", "jpg", "jpeg", "webp", "gif"):
+                flash("El logo debe ser una imagen PNG, JPG, WEBP o GIF.", "danger")
+            else:
+                try:
+                    os.makedirs(current_app.config["LOGO_FOLDER"], exist_ok=True)
+                    nombre_logo = f"emisor_{uuid.uuid4().hex}_{secure_filename(logo_file.filename)}"
+                    ruta_logo = os.path.join(current_app.config["LOGO_FOLDER"], nombre_logo)
+                    logo_file.save(ruta_logo)
+                except OSError as exc:
+                    flash(f"No se pudo guardar el logo del emisor: {exc}", "danger")
+                else:
+                    ruta_logo_anterior = (resolver_ruta_upload(cfg.logo_path, current_app.config["LOGO_FOLDER"])
+                                          if cfg.logo_path else None)
+                    if ruta_logo_anterior and os.path.exists(ruta_logo_anterior):
+                        try:
+                            os.remove(ruta_logo_anterior)
+                        except OSError:
+                            pass
+                    cfg.logo_path = ruta_logo
+                    flash("Logo del emisor guardado.", "success")
+
         db.session.commit()
         flash(f"Configuración SRI guardada para {cfg.alias or cfg.ruc}.", "success")
         return redirect(url_for("sri.sri_config", emisor_id=cfg.id))
@@ -229,9 +262,25 @@ def sri_config():
         cfg = SriConfig.query.get(int(emisor_id)) if emisor_id.isdigit() else SriConfig.actual()
     cert_archivo_ok = bool(cfg and cfg.cert_path and os.path.isfile(cfg.cert_path))
     cert_info = _info_certificado(cfg, cert_archivo_ok)
+    emisor_logo_disponible = bool(
+        cfg and cfg.logo_path
+        and resolver_ruta_upload(cfg.logo_path, current_app.config["LOGO_FOLDER"])
+    )
     return render_template("sri_config.html", cfg=cfg, emisores=emisores,
                            cert_archivo_ok=cert_archivo_ok, cert_info=cert_info,
+                           emisor_logo_disponible=emisor_logo_disponible,
                            es_nuevo=(cfg is None))
+
+
+@sri_bp.route("/config/<int:emisor_id>/logo")
+@login_required
+def sri_config_logo(emisor_id):
+    """Sirve el logo propio del emisor/RUC para recibo y documentos."""
+    cfg = SriConfig.query.get_or_404(emisor_id)
+    ruta = resolver_ruta_upload(cfg.logo_path, current_app.config["LOGO_FOLDER"]) if cfg.logo_path else None
+    if not ruta:
+        abort(404)
+    return send_file(ruta)
 
 
 @sri_bp.route("/config/<int:emisor_id>/predeterminar", methods=["POST"])
@@ -562,6 +611,7 @@ def factura_ride(sale_id):
                   or sale.sale_id)
     return render_template("sri_ride.html", sale=sale, cfg=cfg, iva=iva,
                            secuencial=secuencial,
+                           emisor_logo_url=logo_emisor_url(cfg),
                            base=base, valor_iva=round(float(sale.total_amount or 0) - base, 2))
 
 

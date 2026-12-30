@@ -9,7 +9,7 @@ from app.models import (Product, Customer, Sale, SaleDetail, Branch, Payment, Se
 from app.audit import registrar
 from app.dinero import redondear, parsear_monto, como_float
 from app.routes.sales import _validar_line_items, _ejecutar_entrega, _permite_venta_sin_stock, _avisar_stock_bajo
-from app.utils import resolver_ruta_upload, generar_barcode_svg, role_required, perm_required, datos_empresa_desde_sri, datos_color
+from app.utils import resolver_ruta_upload, generar_barcode_svg, role_required, perm_required, datos_empresa_desde_sri, datos_color, logo_emisor_url
 from app.etiquetas import (TAMANOS, TAMANO_DEFAULT, ESTILOS, ESTILO_DEFAULT,
                            obtener_tamano, obtener_estilo, codigo_de, precio_de,
                            calcular_fuente_nombre, calcular_fuente_codigo, alto_barras_etiqueta, dimensiones_logo)
@@ -319,7 +319,7 @@ def caja_recibo(sale_id):
     """Recibo de la venta de caja, listo para imprimir."""
     sale = Sale.query.get_or_404(sale_id)
     cfg = sale.sri_emisor or SriConfig.actual()
-    contexto = {"sale": sale}
+    contexto = {"sale": sale, "emisor_logo_url": logo_emisor_url(cfg)}
     if cfg:
         contexto["empresa"] = datos_empresa_desde_sri(cfg)
     return render_template("caja_recibo.html", **contexto)
@@ -561,7 +561,7 @@ def caja_registrar():
 
     customer_id = request.form.get("customer_id", "").strip()
     accion_caja = (request.form.get("accion") or "").strip().lower()
-    quiere_imprimir = (request.form.get("imprimir_opcion", "1") or "1").strip() == "1"
+    quiere_imprimir = (request.form.get("imprimir_opcion", "0") or "0").strip() == "1"
     # En Caja el cobro siempre es de contado, salvo que se pulse "Guardar y pendiente de pago":
     # en ese caso la venta queda pendiente (igual que una venta a credito) para cobrarla despues.
     guardar_pendiente = (accion_caja == "pendiente") and not es_proforma and not modo_solo_edicion
@@ -824,6 +824,9 @@ def caja_registrar():
             flash(f"Venta #{sale.sale_id} actualizada y cobrada por ${sale.total_amount:.2f}.", "success")
         _avisar_stock_bajo(sale)
         registrar("venta_editada", detalle=f"Venta #{sale.sale_id} editada en Caja por ${float(sale.total_amount):.2f}", entidad="venta", entidad_id=sale.sale_id)
+        if quiere_imprimir and not modo_solo_edicion and not guardar_pendiente:
+            # Reimprimir el comprobante actualizado al cobrar la venta editada
+            return redirect(url_for("caja.caja_recibo", sale_id=sale.sale_id, volver="venta"))
         return redirect(url_for("sales.sale_detail", sale_id=sale.sale_id))
     if guardar_pendiente:
         flash(f"Venta de caja #{sale.sale_id} guardada y pendiente de pago por ${sale.total_amount:.2f}.", "warning")

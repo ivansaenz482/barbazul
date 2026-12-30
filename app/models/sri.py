@@ -29,6 +29,8 @@ class SriConfig(db.Model):
     tipo_emision = db.Column(db.Enum("1"), default="1")  # 1=Normal
     cert_path = db.Column(db.String(300))
     cert_password = db.Column(db.String(255))
+    # Logo propio del emisor/RUC para el recibo y documentos impresos
+    logo_path = db.Column(db.String(300))
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
 
     @classmethod

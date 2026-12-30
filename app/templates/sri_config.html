@@ -161,6 +161,36 @@
         </div>
     </div>
 
+    <h5 class="mt-4">Logo del emisor / RUC</h5>
+    <div class="row g-3 align-items-center mb-4">
+        <div class="col-md-8">
+            <label class="form-label">Subir / cambiar logo de este RUC</label>
+            <input type="file" name="logo_emisor" class="form-control" accept="image/png,image/jpeg,image/webp,image/gif">
+            <div class="form-text">
+                Este logo se muestra en el <strong>recibo de Caja</strong>, en el detalle de venta y en el RIDE
+                cuando se emite con este RUC. Si no subes uno, se usa el logo general del negocio (si está configurado).
+            </div>
+            {% if cfg and emisor_logo_disponible %}
+            <div class="form-check mt-2">
+                <input class="form-check-input" type="checkbox" name="quitar_logo_emisor" id="quitar_logo_emisor">
+                <label class="form-check-label small" for="quitar_logo_emisor">Quitar logo de este RUC</label>
+            </div>
+            {% endif %}
+        </div>
+        <div class="col-md-4 text-center">
+            {% if cfg and emisor_logo_disponible %}
+            <img src="{{ url_for('sri.sri_config_logo', emisor_id=cfg.id) }}" alt="Logo del emisor"
+                 style="max-height:90px; max-width:100%; border:1px solid #dee2e6; border-radius:8px; padding:4px; background:#fff;">
+            <div class="small text-muted mt-1">Logo actual de {{ cfg.alias or cfg.razon_social or 'este RUC' }}</div>
+            {% else %}
+            <div class="text-muted small border rounded p-3">
+                Sin logo propio para este RUC<br>
+                <span style="font-size:.72rem;">Se usará el logo general del negocio si existe.</span>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
     <h5 class="mt-4">Certificado digital</h5>
     <div class="row g-3">
         <div class="col-md-6">

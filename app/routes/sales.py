@@ -4,7 +4,7 @@ from flask_login import login_required, current_user
 from app.extensions import db
 from app.models import Product, Customer, Sale, SaleDetail, Payment, InventoryMovement, Seller, SriConfig, User
 from app.audit import registrar
-from app.utils import role_required, perm_required, datos_empresa_desde_sri
+from app.utils import role_required, perm_required, datos_empresa_desde_sri, logo_emisor_url
 from app.dinero import redondear, parsear_monto, como_float
 from app.impuestos import iva_porcentaje_actual
 
@@ -462,7 +462,8 @@ def sale_detail(sale_id):
     sale = Sale.query.get_or_404(sale_id)
     cfg = sale.sri_emisor or SriConfig.actual()
     contexto = {"sale": sale, "emisores": SriConfig.activos(),
-                "usuarios_caja": User.query.filter_by(active=True).order_by(User.full_name).all()}
+                "usuarios_caja": User.query.filter_by(active=True).order_by(User.full_name).all(),
+                "emisor_logo_url": logo_emisor_url(cfg)}
     if cfg:
         contexto["empresa"] = datos_empresa_desde_sri(cfg)
     return render_template("sale_detail.html", **contexto)
@@ -488,6 +489,12 @@ def _revertir_stock_venta(sale):
 @perm_required("can_edit_pedidos")
 def sale_edit(sale_id):
     sale = Sale.query.get_or_404(sale_id)
+    # Las ventas ya liquidadas se editan desde la Caja (editar + cobrar + reimprimir).
+    # Proformas/pedidos sin liquidar o facturas autorizadas siguen usando este formulario.
+    if (request.method == "GET" and sale.liquidada
+            and sale.document_type != "proforma"
+            and sale.sri_status != "autorizada"):
+        return redirect(url_for("caja.caja_index", editar_venta=sale.sale_id, bodega=sale.bodega or "local"))
     # Productos que ya estaban en la venta (aunque hoy esten archivados):
     # se permiten para editar sin romper el historial.
     ids_originales = {d.product_id for d in sale.details}
