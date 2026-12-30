@@ -214,6 +214,27 @@ document.getElementById('opt-size').addEventListener('change', function () {
     actualizarAnchoTotal();
 });
 
+function anchoTotalActual() {
+    const sel = document.getElementById('opt-size');
+    const opt = sel.options[sel.selectedIndex];
+    const w = parseFloat(opt.getAttribute('data-ancho') || '0') || 0;
+    const h = parseFloat(opt.getAttribute('data-alto') || '0') || 0;
+    const cols = parseInt(document.getElementById('opt-columnas').value || '1', 10) || 1;
+    const sep = parseFloat(document.getElementById('opt-separacion').value || '0') || 0;
+    return { w: w, h: h, cols: cols, sep: sep, total: Math.round((w * cols + (cols > 1 ? sep * (cols - 1) : 0)) * 100) / 100 };
+}
+
+function validarAnchoZebra() {
+    const d = anchoTotalActual();
+    if (d.total > 104.5) {
+        alert('El ancho total de la fila es ' + d.total + ' mm y supera el máximo de la Zebra ZD220 (104 mm).\n\n' +
+            'Para un rollo de 3 etiquetas por fila elige el tamaño real de CADA etiqueta (por ejemplo 32 × 25 mm), ' +
+            'presentación 3 columnas y separación 2 mm (total 100 × 25 mm).');
+        return false;
+    }
+    return true;
+}
+
 function paramsPresentacion() {
     return {
         columnas: document.getElementById('opt-columnas').value,
@@ -240,6 +261,7 @@ document.getElementById('opt-columnas').addEventListener('change', actualizarAnc
 document.getElementById('opt-separacion').addEventListener('input', actualizarAnchoTotal);
 
 function abrirCalibracion() {
+    if (!validarAnchoZebra()) return;
     const params = new URLSearchParams(Object.assign({
         prueba: '1',
         size: document.getElementById('opt-size').value,
@@ -249,6 +271,7 @@ function abrirCalibracion() {
 
 document.getElementById('form-etiquetas').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (!validarAnchoZebra()) return;
     const items = [];
     INPUTS.forEach(cb => {
         if (!cb.checked) return;

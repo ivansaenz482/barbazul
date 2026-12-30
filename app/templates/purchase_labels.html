@@ -165,6 +165,23 @@ function modo(tipo) {
     actualizarResumen();
 }
 
+function anchoTotalCompra() {
+    const sel = document.getElementById('opt-size');
+    const opt = sel.options[sel.selectedIndex];
+    const w = parseFloat(opt.getAttribute('data-ancho') || '0') || 0;
+    const h = parseFloat(opt.getAttribute('data-alto') || '0') || 0;
+    const cols = parseInt(document.getElementById('opt-columnas').value || '1', 10) || 1;
+    const sep = parseFloat(document.getElementById('opt-separacion').value || '0') || 0;
+    return { w: w, h: h, cols: cols, sep: sep, total: Math.round((w * cols + (cols > 1 ? sep * (cols - 1) : 0)) * 100) / 100 };
+}
+function validarAnchoZebraCompra() {
+    const d = anchoTotalCompra();
+    if (d.total > 104.5) {
+        alert('El ancho total de la fila es ' + d.total + ' mm y supera el máximo de la Zebra ZD220 (104 mm).\n\nElije el tamaño real de CADA etiqueta (ej. 32 × 25 mm) con 3 columnas y separación 2 mm (total 100 × 25 mm).');
+        return false;
+    }
+    return true;
+}
 function paramsPresentacionCompra() {
     return {
         columnas: document.getElementById('opt-columnas').value,
@@ -172,21 +189,16 @@ function paramsPresentacionCompra() {
     };
 }
 function actualizarAnchoTotalCompra() {
-    const sel = document.getElementById('opt-size');
-    const opt = sel.options[sel.selectedIndex];
-    const w = parseFloat(opt.getAttribute('data-ancho') || '0') || 0;
-    const h = parseFloat(opt.getAttribute('data-alto') || '0') || 0;
-    const cols = parseInt(document.getElementById('opt-columnas').value || '1', 10) || 1;
-    const sep = parseFloat(document.getElementById('opt-separacion').value || '0') || 0;
-    const total = Math.round((w * cols + (cols > 1 ? sep * (cols - 1) : 0)) * 100) / 100;
+    const d = anchoTotalCompra();
     const info = document.getElementById('ancho-total-info');
-    if (info) info.innerHTML = 'Papel total: <strong>' + total + ' × ' + h + ' mm</strong> (' + cols + ' × ' + w + ' mm' + (cols > 1 ? ' + separación ' + sep + ' mm' : '') + ')' + (total > 104 ? ' <span class="text-danger fw-bold">Revisa: supera 104 mm (Zebra ZD220)</span>' : '');
+    if (info) info.innerHTML = 'Papel total: <strong>' + d.total + ' × ' + d.h + ' mm</strong> (' + d.cols + ' × ' + d.w + ' mm' + (d.cols > 1 ? ' + separación ' + d.sep + ' mm' : '') + ')' + (d.total > 104.5 ? ' <span class="text-danger fw-bold">Revisa: supera 104 mm (Zebra ZD220)</span>' : '');
 }
 document.getElementById('opt-size').addEventListener('change', actualizarAnchoTotalCompra);
 document.getElementById('opt-columnas').addEventListener('change', actualizarAnchoTotalCompra);
 document.getElementById('opt-separacion').addEventListener('input', actualizarAnchoTotalCompra);
 
 function abrirCalibracionCompra() {
+    if (!validarAnchoZebraCompra()) return;
     const params = new URLSearchParams(Object.assign({
         prueba: '1',
         size: document.getElementById('opt-size').value,
@@ -195,6 +207,7 @@ function abrirCalibracionCompra() {
 }
 
 function imprimir() {
+    if (!validarAnchoZebraCompra()) return;
     const items = [];
     INPUTS.forEach(cb => {
         if (!cb.checked) return;

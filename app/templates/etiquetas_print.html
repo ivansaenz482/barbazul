@@ -209,7 +209,7 @@
             <div class="caja-cal" style="font-size: {{ '9pt' if tamano.ancho >= 38 and tamano.alto >= 25 else '6.5pt' }};">
                 <div>PRUEBA</div>
                 <div>{{ tamano.ancho }} &times; {{ tamano.alto }} mm</div>
-                <small>Columna {{ loop.index }} de {{ columnas }}</small>
+                <small>Columna {{ loop.index }} de {{ columnas }} &middot; Total {{ ancho_total }} &times; {{ tamano.alto }} mm</small>
             </div>
         </div>
         {% endfor %}
