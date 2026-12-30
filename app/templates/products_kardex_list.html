@@ -195,77 +195,63 @@
 
     <div class="card border-0 shadow-sm mt-3" id="historial-producto-siscom">
         <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <span class="fw-bold"><i class="bi bi-clock-history me-1 text-primary"></i>Historial de productos · Ventas y compras SISCOM ({{ historial_total }})</span>
+            <span class="fw-bold"><i class="bi bi-clock-history me-1 text-primary"></i>Historial de productos · Movimientos SISCOM ({{ historial_total }})</span>
             <span class="small text-muted">Del {{ desde[8:10] }}/{{ desde[5:7] }}/{{ desde[0:4] }} al {{ hasta[8:10] }}/{{ hasta[5:7] }}/{{ hasta[0:4] }}</span>
         </div>
         <div class="card-body py-2">
             <div class="small text-muted mb-2">
-                Historial informativo de comprobantes de venta y compras migrados de SISCOM para este producto.
-                No modifica el saldo del Kardex operativo actual.
+                Ventas (salidas) y compras (ingresos) migradas de SISCOM para este producto, con el <strong>saldo corrido</strong> para revisar el historial. Es informativo y no modifica el saldo operativo actual.
             </div>
-            {% if historial_ventas %}
-            <h6 class="fw-bold small text-uppercase text-muted mb-1">Ventas SISCOM ({{ historial_ventas|length }}) · {{ "%.0f"|format(historial_ventas_uds) if historial_ventas_uds == historial_ventas_uds|round(0) else "%.2f"|format(historial_ventas_uds) }} unidades</h6>
-            <div class="table-responsive mb-3" style="overflow-x:auto;">
+            <div class="table-responsive" style="overflow-x:auto;">
                 <table class="table table-sm table-bordered align-middle mb-0">
                     <thead class="table-light">
                         <tr>
                             <th>Fecha</th>
+                            <th>Movimiento</th>
                             <th>N° Factura / Comprobante</th>
-                            <th>Documento</th>
-                            <th>Cliente</th>
-                            <th class="text-end">Cantidad</th>
-                            <th class="text-end">P. Unit.</th>
-                            <th class="text-end">Total</th>
+                            <th>Cliente / Proveedor</th>
+                            <th class="text-end">Ingreso</th>
+                            <th class="text-end">Salida</th>
+                            <th class="text-end">Saldo</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {% for h in historial_ventas %}
+                        <tr class="table-secondary">
+                            <td colspan="4" class="text-end fw-bold">Saldo inicial histórico (antes de {{ desde[8:10] }}/{{ desde[5:7] }}/{{ desde[0:4] }})</td>
+                            <td class="text-end"></td>
+                            <td class="text-end"></td>
+                            <td class="text-end fw-bold">{{ "%.0f"|format(historial_saldo_inicial) if historial_saldo_inicial == historial_saldo_inicial|round(0) else "%.2f"|format(historial_saldo_inicial) }}</td>
+                        </tr>
+                        {% for h in historial_movimientos %}
                         <tr>
                             <td class="small text-nowrap">{{ h.fecha }}</td>
+                            <td class="text-nowrap">
+                                {% if h.es_compra %}<span class="badge bg-success">Compra</span>
+                                {% else %}<span class="badge bg-danger">Venta</span>{% endif %}
+                                {% if not h.es_compra %}<span class="small text-muted ms-1">{{ h.tipo_doc }}</span>{% endif %}
+                            </td>
                             <td class="small fw-semibold text-nowrap">{{ h.comprobante }}</td>
-                            <td class="small text-nowrap">{{ h.tipo }}</td>
-                            <td class="small">{{ h.cliente }}</td>
-                            <td class="text-end text-nowrap">{{ "%.0f"|format(h.cantidad) if h.cantidad == h.cantidad|round(0) else "%.2f"|format(h.cantidad) }}</td>
-                            <td class="text-end text-nowrap">${{ "%.2f"|format(h.precio) }}</td>
-                            <td class="text-end text-nowrap fw-semibold">${{ "%.2f"|format(h.total) }}</td>
+                            <td class="small">{{ h.tercero }}</td>
+                            <td class="text-end text-success fw-semibold text-nowrap">{% if h.ingreso > 0 %}+{{ "%.0f"|format(h.ingreso) if h.ingreso == h.ingreso|round(0) else "%.2f"|format(h.ingreso) }}{% endif %}</td>
+                            <td class="text-end text-danger fw-semibold text-nowrap">{% if h.salida > 0 %}-{{ "%.0f"|format(h.salida) if h.salida == h.salida|round(0) else "%.2f"|format(h.salida) }}{% endif %}</td>
+                            <td class="text-end fw-bold text-nowrap">{{ "%.0f"|format(h.saldo) if h.saldo == h.saldo|round(0) else "%.2f"|format(h.saldo) }}</td>
                         </tr>
+                        {% else %}
+                        <tr><td colspan="7" class="text-center text-muted py-3">No hay ventas ni compras históricas SISCOM de este producto en el rango de fechas seleccionado.</td></tr>
                         {% endfor %}
                     </tbody>
+                    {% if historial_movimientos %}
+                    <tfoot class="table-light fw-bold">
+                        <tr>
+                            <td colspan="4" class="text-end">Totales del rango ({{ historial_total }} movimiento(s))</td>
+                            <td class="text-end text-success text-nowrap">+{{ "%.0f"|format(historial_ingresos_uds) if historial_ingresos_uds == historial_ingresos_uds|round(0) else "%.2f"|format(historial_ingresos_uds) }}</td>
+                            <td class="text-end text-danger text-nowrap">-{{ "%.0f"|format(historial_salidas_uds) if historial_salidas_uds == historial_salidas_uds|round(0) else "%.2f"|format(historial_salidas_uds) }}</td>
+                            <td class="text-end text-nowrap">{{ "%.0f"|format(historial_saldo_final) if historial_saldo_final == historial_saldo_final|round(0) else "%.2f"|format(historial_saldo_final) }}</td>
+                        </tr>
+                    </tfoot>
+                    {% endif %}
                 </table>
             </div>
-            {% endif %}
-            {% if historial_compras %}
-            <h6 class="fw-bold small text-uppercase text-muted mb-1">Compras SISCOM ({{ historial_compras|length }}) · {{ "%.0f"|format(historial_compras_uds) if historial_compras_uds == historial_compras_uds|round(0) else "%.2f"|format(historial_compras_uds) }} unidades</h6>
-            <div class="table-responsive mb-1" style="overflow-x:auto;">
-                <table class="table table-sm table-bordered align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Fecha</th>
-                            <th>N° Factura / Comprobante</th>
-                            <th>Proveedor</th>
-                            <th class="text-end">Cantidad</th>
-                            <th class="text-end">Costo Unit.</th>
-                            <th class="text-end">Total</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for h in historial_compras %}
-                        <tr>
-                            <td class="small text-nowrap">{{ h.fecha }}</td>
-                            <td class="small fw-semibold text-nowrap">{{ h.comprobante }}</td>
-                            <td class="small">{{ h.proveedor }}</td>
-                            <td class="text-end text-nowrap">{{ "%.0f"|format(h.cantidad) if h.cantidad == h.cantidad|round(0) else "%.2f"|format(h.cantidad) }}</td>
-                            <td class="text-end text-nowrap">${{ "%.2f"|format(h.precio) }}</td>
-                            <td class="text-end text-nowrap fw-semibold">${{ "%.2f"|format(h.total) }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% endif %}
-            {% if not historial_ventas and not historial_compras %}
-            <div class="text-muted small">No hay ventas ni compras históricas SISCOM de este producto en el rango de fechas seleccionado.</div>
-            {% endif %}
         </div>
     </div>
 </div>

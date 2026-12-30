@@ -839,12 +839,13 @@ def product_kardex_list():
         fin_dt = datetime.combine(hasta_date + timedelta(days=1), datetime.min.time())
         movimientos = [m for m in all_movs if m.movement_date and inicio_dt <= m.movement_date < fin_dt]
 
-        historial_ventas = []
+        # Historial SISCOM unificado: compras (ingreso) y ventas (salida) con saldo corrido.
+        hist_eventos = []
         for (fecha, documento, doc_label, numero, num_doc, est, pto, sec, cliente, vid,
-             cant, precio, total) in hist_ventas_raw:
-            if not fecha or not (inicio_dt <= fecha < fin_dt):
+             cant, _precio, _total) in hist_ventas_raw:
+            if not fecha:
                 continue
-            tipo = (doc_label or "").strip() or {
+            tipo_doc = (doc_label or "").strip() or {
                 "factura": "Factura", "nota_venta": "Nota de Venta",
             }.get(documento, (documento or "Comprobante").capitalize())
             if num_doc:
@@ -852,33 +853,65 @@ def product_kardex_list():
             elif est and pto and sec:
                 comprobante = f"{est}-{pto}-{sec}"
             elif numero is not None:
-                comprobante = f"{tipo} #{numero}"
+                comprobante = f"{tipo_doc} #{numero}"
             else:
                 comprobante = f"SISCOM #{vid}"
-            historial_ventas.append({
-                "fecha": fecha.strftime("%d/%m/%Y"),
-                "comprobante": comprobante,
-                "tipo": tipo,
-                "cliente": (cliente or "").strip() or "Consumidor Final",
-                "cantidad": float(cant or 0),
-                "precio": float(precio or 0),
-                "total": float(total or 0),
-            })
-        historial_compras = []
-        for (fecha, num_fact, serie, prov, cid, cant, precio, total) in hist_compras_raw:
-            if not fecha or not (inicio_dt <= fecha < fin_dt):
+            cantidad = float(cant or 0)
+            if cantidad <= 0:
                 continue
-            comprobante = (num_fact or serie or f"SISCOM #{cid}")
-            historial_compras.append({
-                "fecha": fecha.strftime("%d/%m/%Y"),
-                "comprobante": str(comprobante),
-                "proveedor": (prov or "").strip() or "Proveedor",
-                "cantidad": float(cant or 0),
-                "precio": float(precio or 0),
-                "total": float(total or 0),
+            hist_eventos.append({
+                "fecha_dt": fecha, "fecha": fecha.strftime("%d/%m/%Y"),
+                "movimiento": "Venta", "tipo_doc": tipo_doc,
+                "comprobante": comprobante,
+                "tercero": (cliente or "").strip() or "Consumidor Final",
+                "ingreso": 0.0, "salida": cantidad, "efecto": -cantidad,
+                "orden": (fecha, 0, vid or 0),
             })
-        historial_ventas_uds = round(sum(x["cantidad"] for x in historial_ventas), 2)
-        historial_compras_uds = round(sum(x["cantidad"] for x in historial_compras), 2)
+        for (fecha, num_fact, serie, prov, cid, cant, _precio, _total) in hist_compras_raw:
+            if not fecha:
+                continue
+            comprobante = str(num_fact or serie or f"SISCOM #{cid}")
+            cantidad = float(cant or 0)
+            if cantidad <= 0:
+                continue
+            hist_eventos.append({
+                "fecha_dt": fecha, "fecha": fecha.strftime("%d/%m/%Y"),
+                "movimiento": "Compra", "tipo_doc": "Compra",
+                "comprobante": comprobante,
+                "tercero": (prov or "").strip() or "Proveedor",
+                "ingreso": cantidad, "salida": 0.0, "efecto": cantidad,
+                "orden": (fecha, 1, cid or 0),
+            })
+        hist_eventos.sort(key=lambda x: x["orden"])
+
+        # Saldo histórico coherente con el saldo inicial del Kardex operativo actual.
+        hist_total_actual = product.total_stock()
+        hist_saldo_global = hist_total_actual - sum(_efecto_movimiento(m) for m in all_movs)
+        hist_saldo_base = hist_saldo_global - sum(ev["efecto"] for ev in hist_eventos)
+        saldo_hist = hist_saldo_base
+        for ev in hist_eventos:
+            if ev["fecha_dt"] < inicio_dt:
+                saldo_hist += ev["efecto"]
+        historial_saldo_inicial = round(saldo_hist, 2)
+        historial_movimientos = []
+        for ev in hist_eventos:
+            if not (inicio_dt <= ev["fecha_dt"] < fin_dt):
+                continue
+            saldo_hist += ev["efecto"]
+            historial_movimientos.append({
+                "fecha": ev["fecha"],
+                "movimiento": ev["movimiento"],
+                "tipo_doc": ev["tipo_doc"],
+                "comprobante": ev["comprobante"],
+                "tercero": ev["tercero"],
+                "ingreso": ev["ingreso"],
+                "salida": ev["salida"],
+                "saldo": round(saldo_hist, 2),
+                "es_compra": ev["movimiento"] == "Compra",
+            })
+        historial_saldo_final = round(saldo_hist, 2)
+        historial_ingresos_uds = round(sum(x["ingreso"] for x in historial_movimientos), 2)
+        historial_salidas_uds = round(sum(x["salida"] for x in historial_movimientos), 2)
 
         total_actual = product.total_stock()
         saldo_inicial_global = total_actual - sum(_efecto_movimiento(m) for m in all_movs)
@@ -922,11 +955,12 @@ def product_kardex_list():
             "total_actual": total_actual,
             "codigo": codigo or product.barcode or product.sku or str(product.product_id),
             "nombre": nombre or product.name,
-            "historial_ventas": historial_ventas,
-            "historial_compras": historial_compras,
-            "historial_ventas_uds": historial_ventas_uds,
-            "historial_compras_uds": historial_compras_uds,
-            "historial_total": len(historial_ventas) + len(historial_compras),
+            "historial_movimientos": historial_movimientos,
+            "historial_saldo_inicial": historial_saldo_inicial,
+            "historial_saldo_final": historial_saldo_final,
+            "historial_ingresos_uds": historial_ingresos_uds,
+            "historial_salidas_uds": historial_salidas_uds,
+            "historial_total": len(historial_movimientos),
             "generated_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
         })
 
