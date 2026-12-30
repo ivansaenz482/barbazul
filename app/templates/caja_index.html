@@ -1842,6 +1842,45 @@ function fijarImpresionOpcion(valor) {
         if (el) el.value = v;
     });
 }
+function continuarAlertaImpresion(valorImprimir) {
+    fijarImpresionOpcion(!!valorImprimir);
+    confirmadoImpresion = true;
+    const modalEl = $('modal-preguntar-impresion');
+    if (window.bootstrap && modalEl) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+    }
+    const btn = submitterPendiente || $('btn-registrar');
+    if (btn && btn.form && btn.form.requestSubmit) {
+        btn.form.requestSubmit(btn);
+    } else if ($('form-caja')) {
+        $('form-caja').submit();
+    }
+}
+function abrirAlertaImpresion() {
+    fijarImpresionOpcion(false);
+    const modalEl = $('modal-preguntar-impresion');
+    if (window.bootstrap && modalEl) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    } else {
+        // Respaldo si Bootstrap aún no cargó
+        continuarAlertaImpresion(window.confirm('¿Imprimir comprobante?'));
+    }
+}
+(function () {
+    const modalEl = $('modal-preguntar-impresion');
+    if (!modalEl) return;
+    const btnSi = $('btn-alerta-imprimir');
+    const btnNo = $('btn-alerta-no-imprimir');
+    if (btnSi) btnSi.addEventListener('click', function () { continuarAlertaImpresion(true); });
+    if (btnNo) btnNo.addEventListener('click', function () { continuarAlertaImpresion(false); });
+    modalEl.addEventListener('hidden.bs.modal', function (ev) {
+        if (ev.target !== modalEl) return;
+        if (!confirmadoImpresion) {
+            submitterPendiente = null;
+            fijarImpresionOpcion(false);
+        }
+    });
+})();
 $('form-caja').addEventListener('input', guardarBorrador);
 $('form-caja').addEventListener('change', guardarBorrador);
 $('form-caja').addEventListener('submit', function (e) {
@@ -1917,9 +1956,7 @@ $('form-caja').addEventListener('submit', function (e) {
     if (esCobroConAlerta && !confirmadoImpresion) {
         e.preventDefault();
         submitterPendiente = e.submitter || $('btn-registrar');
-        fijarImpresionOpcion(false);
-        const modalImp = bootstrap.Modal.getOrCreateInstance($('modal-preguntar-impresion'));
-        modalImp.show();
+        abrirAlertaImpresion();
         return;
     }
     $('cart-fields').innerHTML = CART.map(c =>
@@ -1933,33 +1970,6 @@ $('form-caja').addEventListener('submit', function (e) {
         if ($('btn-pendiente')) $('btn-pendiente').disabled = true;
     }, 0);
 });
-
-(function () {
-    const modalEl = $('modal-preguntar-impresion');
-    if (!modalEl) return;
-    const modalImp = bootstrap.Modal.getOrCreateInstance(modalEl);
-    function continuar(valorImprimir) {
-        fijarImpresionOpcion(!!valorImprimir);
-        confirmadoImpresion = true;
-        modalImp.hide();
-        const btn = submitterPendiente || $('btn-registrar');
-        if (btn && btn.form && btn.form.requestSubmit) {
-            btn.form.requestSubmit(btn);
-        } else if ($('form-caja')) {
-            $('form-caja').submit();
-        }
-    }
-    const btnSi = $('btn-alerta-imprimir');
-    const btnNo = $('btn-alerta-no-imprimir');
-    if (btnSi) btnSi.addEventListener('click', function () { continuar(true); });
-    if (btnNo) btnNo.addEventListener('click', function () { continuar(false); });
-    modalEl.addEventListener('hidden.bs.modal', function () {
-        if (!confirmadoImpresion) {
-            submitterPendiente = null;
-            fijarImpresionOpcion(false);
-        }
-    });
-})();
 
 /* ---------------- Borrador de venta (no perder al refrescar) ---------------- */
 function borrarBorrador() {
@@ -2102,25 +2112,33 @@ if (ULTIMA_VENTA) {
     GUARDAR_BORRADOR_ACTIVO = false;
     borrarBorrador();
     const receiptUrl = "{{ url_for('caja.caja_recibo', sale_id=999999) }}".replace('999999', ULTIMA_VENTA);
-    const modal = new bootstrap.Modal($('modal-imprimir'));
-    $('imprimir-venta').textContent = ULTIMA_VENTA;
-    $('btn-imprimir').addEventListener('click', function () {
-        window.open(receiptUrl, '_blank');
-        modal.hide();
-    });
-    $('btn-no-imprimir').addEventListener('click', function () { modal.hide(); });
-    if (AUTO_IMPRIMIR) {
-        let win = null;
-        try { win = window.open(receiptUrl, '_blank'); } catch (e) { win = null; }
-        if (!win) {
-            // Si el navegador bloqueó la pestaña, abrir el recibo en esta misma pestaña para imprimir
-            window.location.href = receiptUrl;
+    const iniciarModalRecibo = function () {
+        const modalEl = $('modal-imprimir');
+        const modal = (window.bootstrap && modalEl) ? new bootstrap.Modal(modalEl) : null;
+        $('imprimir-venta').textContent = ULTIMA_VENTA;
+        $('btn-imprimir').addEventListener('click', function () {
+            window.open(receiptUrl, '_blank');
+            if (modal) modal.hide();
+        });
+        $('btn-no-imprimir').addEventListener('click', function () { if (modal) modal.hide(); });
+        if (AUTO_IMPRIMIR) {
+            let win = null;
+            try { win = window.open(receiptUrl, '_blank'); } catch (e) { win = null; }
+            if (!win) {
+                // Si el navegador bloqueó la pestaña, abrir el recibo en esta misma pestaña para imprimir
+                window.location.href = receiptUrl;
+            } else {
+                history.replaceState(null, '', window.location.pathname);
+            }
         } else {
+            if (modal) modal.show();
             history.replaceState(null, '', window.location.pathname);
         }
+    };
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', iniciarModalRecibo);
     } else {
-        modal.show();
-        history.replaceState(null, '', window.location.pathname);
+        iniciarModalRecibo();
     }
 }
 

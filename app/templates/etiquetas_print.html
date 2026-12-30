@@ -75,7 +75,9 @@
             height: auto;
             object-fit: contain;
             display: block;
-            filter: grayscale(1) contrast(1.5);
+            filter: grayscale(1) contrast(2.2);
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
         }
         .marca {
             font-size: {{ '5.5pt' if compacto else '6.8pt' }};

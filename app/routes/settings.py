@@ -216,10 +216,9 @@ def logo_delete():
 # ---------------------------------------------------------------------
 # Logo para etiquetas (blanco y negro, por cliente)
 # ---------------------------------------------------------------------
-def _convertir_logo_etiqueta_bw(file):
-    """Guarda la imagen subida convertida a blanco y negro puro (PNG)."""
-    from PIL import Image, ImageOps
-    img = Image.open(file.stream)
+def _procesar_logo_etiqueta_bw(img):
+    """Convierte un logo a blanco/negro de alto contraste con trazo reforzado para térmica."""
+    from PIL import Image, ImageOps, ImageFilter
     if img.mode in ("RGBA", "LA", "P"):
         rgba = img.convert("RGBA")
         fondo = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
@@ -228,20 +227,46 @@ def _convertir_logo_etiqueta_bw(file):
     else:
         img = img.convert("RGB")
     gris = img.convert("L")
-    gris = ImageOps.autocontrast(gris, cutoff=1)
-    # Umbral alto de contraste: tinta negra sobre fondo blanco, ideal para térmica
-    bw = gris.point(lambda v: 0 if v < 175 else 255, mode="L")
-    # Recortar margenes blancos para que el logo ocupe mas espacio en la etiqueta
+    max_dim = max(gris.size)
+    if max_dim <= 0:
+        raise ValueError("Imagen vacía")
+    # Normalizar a buena resolución para que el trazo reforzado sea nítido al imprimir
+    if max_dim < 900:
+        escala = 900.0 / max_dim
+        gris = gris.resize((max(1, round(gris.width * escala)), max(1, round(gris.height * escala))),
+                           Image.LANCZOS)
+    elif max_dim > 1100:
+        escala = 1100.0 / max_dim
+        gris = gris.resize((max(1, round(gris.width * escala)), max(1, round(gris.height * escala))),
+                           Image.LANCZOS)
+    gris = ImageOps.autocontrast(gris, cutoff=0)
+    gris = gris.filter(ImageFilter.UnsharpMask(radius=2.2, percent=180, threshold=2))
+    # Tinta negra sobre blanco con umbral ligeramente más oscuro para no perder líneas finas
+    bw = gris.point(lambda v: 0 if v < 185 else 255, mode="L")
+    # Engrosar un poco el trazo negro (más resaltado y definido en impresora térmica)
+    bw = bw.filter(ImageFilter.MinFilter(5))
+    # Recortar márgenes blancos para que el logo ocupe el espacio disponible (mismo tamaño de etiqueta)
     bbox = ImageOps.invert(bw).getbbox()
     if bbox:
         pad = 8
         x0 = max(0, bbox[0] - pad); y0 = max(0, bbox[1] - pad)
         x1 = min(bw.width, bbox[2] + pad); y1 = min(bw.height, bbox[3] + pad)
         bw = bw.crop((x0, y0, x1, y1))
-    if max(bw.size) > 700:
-        bw.thumbnail((700, 700), Image.LANCZOS)
+    if max(bw.size) > 900:
+        bw = bw.resize((max(1, round(bw.width * 900.0 / max(bw.size))),
+                        max(1, round(bw.height * 900.0 / max(bw.size)))), Image.LANCZOS)
+        # Volver a negro puro tras el escalado para conservar máxima definición
+        bw = bw.point(lambda v: 0 if v < 128 else 255, mode="L")
+    return bw
+
+
+def _convertir_logo_etiqueta_bw(file):
+    """Guarda la imagen subida convertida a blanco y negro puro (PNG) reforzado."""
+    from PIL import Image
+    img = Image.open(file.stream)
+    bw = _procesar_logo_etiqueta_bw(img)
     os.makedirs(current_app.config["LOGO_FOLDER"], exist_ok=True)
-    nombre = f"etiqueta_logo_{uuid.uuid4().hex}.png"
+    nombre = f"etiqueta_logo_v2_{uuid.uuid4().hex}.png"
     ruta = os.path.join(current_app.config["LOGO_FOLDER"], nombre)
     bw.save(ruta, format="PNG", optimize=True)
     return ruta
@@ -254,6 +279,19 @@ def company_logo_etiqueta():
     ruta = resolver_ruta_upload(company.etiqueta_logo_path, current_app.config["LOGO_FOLDER"]) if company else None
     if not ruta:
         abort(404)
+    # Los logos guardados con la versión anterior se procesan una vez y se sirven reforzados
+    if "_v2_" not in os.path.basename(ruta):
+        ruta_mejorada = ruta + ".v2.png"
+        try:
+            if (not os.path.isfile(ruta_mejorada)
+                    or os.path.getmtime(ruta_mejorada) < os.path.getmtime(ruta)):
+                from PIL import Image
+                with Image.open(ruta) as img:
+                    procesado = _procesar_logo_etiqueta_bw(img)
+                procesado.save(ruta_mejorada, format="PNG", optimize=True)
+            ruta = ruta_mejorada
+        except Exception:  # noqa: BLE001
+            pass
     return send_file(ruta)
 
 
