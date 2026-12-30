@@ -1,7 +1,7 @@
 import os
 import re
 import uuid
-from datetime import datetime
+from datetime import datetime, date, timedelta
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, send_file, abort, current_app
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
@@ -628,91 +628,163 @@ def _efecto_movimiento(m):
 @login_required
 @perm_required("can_view_inventario")
 def product_kardex_list():
-    """Buscador de productos para abrir su Kardex."""
-    search = (request.args.get("q") or "").strip()[:100]
-    supplier_id = (request.args.get("supplier_id") or "").strip()
+    """Kardex unificado: busca por código/nombre en la misma página y muestra los movimientos."""
+    args = request.args
+    product_id = (args.get("product_id") or "").strip()
+    codigo = (args.get("codigo") or args.get("q") or "").strip()[:100]
+    nombre = (args.get("nombre") or "").strip()[:100]
+    supplier_id = (args.get("supplier_id") or "").strip()
+    estado = (args.get("estado") or "activos").strip().lower()
+    if estado not in ("activos", "inactivos", "todos"):
+        estado = "activos"
+    hoy = date.today()
+
+    def _parse_fecha(valor):
+        try:
+            return datetime.strptime((valor or "").strip(), "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            return None
+
+    product = None
+    if product_id.isdigit():
+        product = db.session.get(Product, int(product_id))
+
+    # Búsqueda de productos (para resultados o para detectar código exacto)
     query = Product.query
+    if estado == "activos":
+        query = query.filter(Product.active.is_(True))
+    elif estado == "inactivos":
+        query = query.filter(Product.active.is_(False))
     if supplier_id.isdigit():
         query = query.filter(Product.supplier_id == int(supplier_id))
     elif supplier_id == "sin":
         query = query.filter(Product.supplier_id.is_(None))
-    if search:
-        for tok in search.split()[:5]:
-            patron = f"%{tok}%"
-            query = query.filter(db.or_(
-                Product.name.ilike(patron),
-                Product.sku.ilike(patron),
-                Product.barcode.ilike(patron),
-                Product.brand.ilike(patron),
+
+    if not product and codigo:
+        q_exacto = query.filter(db.or_(
+            db.func.lower(db.func.coalesce(Product.barcode, "")) == codigo.lower(),
+            db.func.lower(db.func.coalesce(Product.sku, "")) == codigo.lower(),
+        ))
+        if codigo.isdigit():
+            q_exacto = query.filter(db.or_(
+                db.func.lower(db.func.coalesce(Product.barcode, "")) == codigo.lower(),
+                db.func.lower(db.func.coalesce(Product.sku, "")) == codigo.lower(),
+                Product.product_id == int(codigo),
             ))
-    page = max(1, request.args.get("page", 1, type=int) or 1)
-    paginacion = query.order_by(Product.name).paginate(page=page, per_page=50, error_out=False)
-    if paginacion.pages and page > paginacion.pages:
-        paginacion = query.order_by(Product.name).paginate(page=paginacion.pages, per_page=50, error_out=False)
-    return render_template("products_kardex_list.html", products=paginacion.items,
-                           paginacion=paginacion, search=search,
-                           suppliers=Supplier.query.order_by(Supplier.name).all(),
-                           selected_supplier=supplier_id)
+        product = q_exacto.first()
+
+    search_query = query
+    terminos = []
+    if codigo:
+        terminos.extend(codigo.split()[:4])
+    if nombre:
+        terminos.extend(nombre.split()[:4])
+    for tok in terminos[:6]:
+        patron = f"%{tok}%"
+        search_query = search_query.filter(db.or_(
+            Product.name.ilike(patron),
+            Product.sku.ilike(patron),
+            Product.barcode.ilike(patron),
+            Product.brand.ilike(patron),
+        ))
+
+    page = max(1, args.get("page", 1, type=int) or 1)
+    paginacion = None
+    productos = []
+    if not product:
+        # Si hay búsqueda y coincide un solo producto, abrir su Kardex directo en la misma página
+        if codigo or nombre or supplier_id:
+            candidatos = search_query.limit(2).all()
+            if len(candidatos) == 1:
+                product = candidatos[0]
+        if not product:
+            paginacion = search_query.order_by(Product.name).paginate(page=page, per_page=50, error_out=False)
+            if paginacion.pages and page > paginacion.pages:
+                paginacion = search_query.order_by(Product.name).paginate(
+                    page=paginacion.pages, per_page=50, error_out=False)
+            productos = paginacion.items
+
+    contexto = {
+        "product": product,
+        "productos": productos,
+        "paginacion": paginacion,
+        "suppliers": Supplier.query.order_by(Supplier.name).all(),
+        "search": codigo,
+        "codigo": codigo,
+        "nombre": nombre,
+        "selected_supplier": supplier_id,
+        "estado": estado,
+        "hoy": hoy,
+    }
+
+    if product:
+        all_movs = (InventoryMovement.query
+                    .filter(InventoryMovement.product_id == product.product_id)
+                    .order_by(InventoryMovement.movement_date.asc(), InventoryMovement.movement_id.asc()).all())
+        fecha_inicio = min((m.movement_date.date() for m in all_movs if m.movement_date), default=hoy)
+        desde_date = _parse_fecha(args.get("desde")) or fecha_inicio
+        hasta_date = _parse_fecha(args.get("hasta")) or hoy
+
+        inicio_dt = datetime.combine(desde_date, datetime.min.time())
+        fin_dt = datetime.combine(hasta_date + timedelta(days=1), datetime.min.time())
+        movimientos = [m for m in all_movs if m.movement_date and inicio_dt <= m.movement_date < fin_dt]
+
+        total_actual = product.total_stock()
+        saldo_inicial_global = total_actual - sum(_efecto_movimiento(m) for m in all_movs)
+        previos = [m for m in all_movs if m.movement_date and m.movement_date < inicio_dt]
+        saldo_inicial = saldo_inicial_global + sum(_efecto_movimiento(m) for m in previos)
+
+        ref_labels = {
+            "venta": "Venta", "compra": "Compra", "ajuste_manual": "Ajuste manual",
+            "nota_credito": "Nota de crédito", "transferencia": "Transferencia",
+            "pedido_proveedor": "Pedido proveedor",
+        }
+        saldo = saldo_inicial
+        total_ingresos = total_egresos = total_ajustes = 0
+        filas = []
+        for m in movimientos:
+            efecto = _efecto_movimiento(m)
+            saldo += efecto
+            ingreso = efecto if efecto > 0 else 0
+            egreso = -efecto if efecto < 0 else 0
+            if m.movement_type == "entrada":
+                total_ingresos += ingreso
+            elif m.movement_type == "salida":
+                total_egresos += egreso
+            else:
+                total_ajustes += efecto
+            filas.append({
+                "mov": m, "efecto": efecto, "ingreso": ingreso, "egreso": egreso,
+                "saldo": saldo, "ref_label": ref_labels.get(m.reference_type, m.reference_type or "Movimiento"),
+            })
+
+        contexto.update({
+            "filas": filas,
+            "saldo_inicial": saldo_inicial,
+            "saldo_final": saldo,
+            "desde": desde_date.isoformat(),
+            "hasta": hasta_date.isoformat(),
+            "fecha_inicio": fecha_inicio,
+            "total_ingresos": total_ingresos,
+            "total_egresos": total_egresos,
+            "total_ajustes": total_ajustes,
+            "total_actual": total_actual,
+            "codigo": codigo or product.barcode or product.sku or str(product.product_id),
+            "nombre": nombre or product.name,
+            "generated_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
+        })
+
+    return render_template("products_kardex_list.html", **contexto)
 
 
 @products_bp.route("/<int:product_id>/kardex")
 @login_required
 @perm_required("can_view_inventario")
 def product_kardex(product_id):
-    product = Product.query.get_or_404(product_id)
-    desde = request.args.get("desde", "").strip()
-    hasta = request.args.get("hasta", "").strip()
-
-    def _filtro(q, fin=False):
-        if desde:
-            q = q.filter(InventoryMovement.movement_date >= datetime.strptime(desde, "%Y-%m-%d"))
-        if hasta:
-            d = datetime.strptime(hasta, "%Y-%m-%d").replace(hour=23, minute=59, second=59)
-            q = q.filter(InventoryMovement.movement_date <= d if fin else InventoryMovement.movement_date < d)
-        return q
-
-    base = InventoryMovement.query.filter(InventoryMovement.product_id == product_id)
-    movimientos = _filtro(base, fin=True).order_by(InventoryMovement.movement_date.asc(), InventoryMovement.movement_id.asc()).all()
-
-    previos_q = InventoryMovement.query.filter(InventoryMovement.product_id == product_id)
-    if desde:
-        previos_q = previos_q.filter(InventoryMovement.movement_date < datetime.strptime(desde, "%Y-%m-%d"))
-    previos = previos_q.all()
-
-    todos = InventoryMovement.query.filter(InventoryMovement.product_id == product_id).all()
-    total_actual = product.total_stock()
-    saldo_inicial_global = total_actual - sum(_efecto_movimiento(m) for m in todos)
-
-    saldo_inicial = saldo_inicial_global + sum(_efecto_movimiento(m) for m in previos)
-    saldo = saldo_inicial
-
-    filas = []
-    total_entradas = total_salidas = total_ajustes = 0
-    for m in movimientos:
-        efecto = _efecto_movimiento(m)
-        saldo += efecto
-        if m.movement_type == "entrada":
-            total_entradas += m.quantity
-        elif m.movement_type == "salida":
-            total_salidas += m.quantity
-        else:
-            total_ajustes += efecto
-        filas.append({"mov": m, "efecto": efecto, "saldo": saldo})
-
-    return render_template(
-        "product_kardex.html",
-        product=product,
-        filas=filas,
-        saldo_inicial=saldo_inicial,
-        saldo_final=saldo,
-        desde=desde,
-        hasta=hasta,
-        total_entradas=total_entradas,
-        total_salidas=total_salidas,
-        total_ajustes=total_ajustes,
-        total_actual=total_actual,
-        generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
-    )
+    """Redirige al Kardex unificado conservando los filtros (misma página)."""
+    args = request.args.to_dict(flat=True)
+    args["product_id"] = product_id
+    return redirect(url_for("products.product_kardex_list", **args))
 
 
 # =====================================================================

@@ -2,101 +2,269 @@
 {% block title %}Kardex{% endblock %}
 {% block content %}
 
-<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 no-print">
     <div>
         <h2 class="mb-1"><i class="bi bi-journal-text me-2 text-primary"></i>Kardex por Producto</h2>
-        <p class="text-muted mb-0">Busca un producto y consulta todas sus entradas, salidas, ajustes y saldo.</p>
+        <p class="text-muted mb-0">Busca por código o nombre en esta misma página. Al escanear un código y pulsar Enter se abre el Kardex completo del producto.</p>
+    </div>
+    <div class="d-flex gap-2">
+        {% if product %}
+        <a href="{{ url_for('products.product_kardex_list') }}" class="btn btn-outline-secondary btn-sm">Nueva búsqueda</a>
+        {% endif %}
+        <button onclick="window.print()" class="btn btn-dark btn-sm no-print"><i class="bi bi-printer me-1"></i>Imprimir</button>
     </div>
 </div>
 
-<form method="GET" class="row g-2 mb-3 align-items-end" autocomplete="off">
-    <div class="col-12 col-md-4">
-        <label class="form-label small text-muted mb-1">Buscar producto</label>
-        <div class="input-group input-group-sm">
-            <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
-            <input type="text" name="q" class="form-control" value="{{ search }}"
-                   placeholder="Nombre, SKU, c?digo de barras o marca..." autofocus>
+<form method="GET" action="{{ url_for('products.product_kardex_list') }}" class="bg-white p-3 rounded shadow-sm mb-3 no-print" autocomplete="off">
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-3">
+            <label class="form-label small text-muted mb-1">Código / código de barras / SKU</label>
+            <input type="text" name="codigo" id="kardex-codigo" class="form-control form-control-sm" value="{{ codigo }}"
+                   placeholder="Escanea o escribe el código..." autofocus>
+        </div>
+        <div class="col-12 col-md-3">
+            <label class="form-label small text-muted mb-1">Nombre del producto</label>
+            <input type="text" name="nombre" class="form-control form-control-sm" value="{{ nombre }}"
+                   placeholder="Nombre o parte del nombre...">
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label small text-muted mb-1">Proveedor</label>
+            <select name="supplier_id" class="form-select form-select-sm">
+                <option value="">Todos</option>
+                {% for su in suppliers %}
+                <option value="{{ su.supplier_id }}" {% if selected_supplier == su.supplier_id|string %}selected{% endif %}>{{ su.name }}</option>
+                {% endfor %}
+                <option value="sin" {% if selected_supplier == 'sin' %}selected{% endif %}>Sin proveedor</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label small text-muted mb-1">Estado</label>
+            <select name="estado" class="form-select form-select-sm">
+                <option value="activos" {% if estado == 'activos' %}selected{% endif %}>Activos</option>
+                <option value="inactivos" {% if estado == 'inactivos' %}selected{% endif %}>Inactivos</option>
+                <option value="todos" {% if estado == 'todos' %}selected{% endif %}>Todos</option>
+            </select>
+        </div>
+        {% if product %}
+        <div class="col-6 col-md-3">
+            <label class="form-label small text-muted mb-1">Desde</label>
+            <input type="date" name="desde" class="form-control form-control-sm" value="{{ desde }}">
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label small text-muted mb-1">Hasta</label>
+            <input type="date" name="hasta" class="form-control form-control-sm" value="{{ hasta }}">
+        </div>
+        {% endif %}
+        <div class="col-12 col-md-auto d-flex gap-2">
+            <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search me-1"></i>Consultar</button>
+            <a href="{{ url_for('products.product_kardex_list') }}" class="btn btn-outline-secondary btn-sm">Limpiar</a>
+            {% if product %}
+            <a href="{{ url_for('products.product_kardex_list', product_id=product.product_id) }}" class="btn btn-outline-secondary btn-sm">Ver todo</a>
+            {% endif %}
         </div>
     </div>
-    <div class="col-12 col-md-3">
-        <label class="form-label small text-muted mb-1">Proveedor</label>
-        <select name="supplier_id" class="form-select form-select-sm">
-            <option value="">Todos los proveedores</option>
-            {% for su in suppliers %}
-            <option value="{{ su.supplier_id }}" {% if selected_supplier == su.supplier_id|string %}selected{% endif %}>{{ su.name }}</option>
-            {% endfor %}
-            <option value="sin" {% if selected_supplier == 'sin' %}selected{% endif %}>Sin proveedor asignado</option>
-        </select>
+    {% if product %}
+    <div class="form-text mt-2">
+        Fecha de inicio del producto: <strong>{{ fecha_inicio.strftime("%d/%m/%Y") }}</strong> ·
+        Fecha actual: <strong>{{ hoy.strftime("%d/%m/%Y") }}</strong> ·
+        Si cambias Desde/Hasta se recalcula el saldo inicial y se muestran los movimientos del rango.
     </div>
-    <div class="col-auto d-flex gap-2">
-        <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-search me-1"></i>Buscar</button>
-        {% if search or selected_supplier %}<a href="{{ url_for('products.product_kardex_list') }}" class="btn btn-outline-secondary btn-sm">Limpiar</a>{% endif %}
-    </div>
+    {% else %}
+    <div class="form-text mt-2">Puedes buscar por código de barras, SKU, nombre o marca, o filtrar por proveedor.</div>
+    {% endif %}
 </form>
 
-{% if selected_supplier %}
-<div class="alert alert-info py-2 small">
-    <i class="bi bi-truck me-1"></i>
-    Mostrando <strong>{{ paginacion.total }}</strong> producto(s) del proveedor seleccionado, con stock y sin stock.
+{% if product %}
+<div id="printable-area">
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body py-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                <div>
+                    <h5 class="mb-1">{{ product.name }}</h5>
+                    <div class="small text-muted">
+                        Código: <code>{{ product.sku or ('PROD-' ~ product.product_id) }}</code>
+                        {% if product.barcode %} · Código de barras: <code>{{ product.barcode }}</code>{% endif %}
+                        {% if product.brand %} · Marca: <strong>{{ product.brand }}</strong>{% endif %}
+                        {% if product.category %} · Categoría: {{ product.category.name }}{% endif %}
+                        {% if product.supplier %} · Proveedor: {{ product.supplier.name }}{% endif %}
+                        · {% if product.active %}<span class="badge bg-success">Activo</span>{% else %}<span class="badge bg-secondary">Inactivo</span>{% endif %}
+                    </div>
+                </div>
+                <div class="small text-end">
+                    <div>Fecha de inicio del producto: <strong>{{ fecha_inicio.strftime("%d/%m/%Y") }}</strong></div>
+                    <div>Fecha actual: <strong>{{ hoy.strftime("%d/%m/%Y") }}</strong></div>
+                    <div class="text-muted">Generado: {{ generated_at }} por {{ current_user.full_name }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-lg-2">
+            <div class="card border-0 shadow-sm text-center h-100"><div class="card-body py-2 px-2">
+                <div class="text-muted small">Stock Local</div>
+                <div class="fs-5 fw-bold">{{ product.current_stock or 0 }}</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-2">
+            <div class="card border-0 shadow-sm text-center h-100"><div class="card-body py-2 px-2">
+                <div class="text-muted small">Stock Matriz</div>
+                <div class="fs-5 fw-bold">{{ product.stock_matriz or 0 }}</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-2">
+            <div class="card border-0 shadow-sm text-center h-100"><div class="card-body py-2 px-2">
+                <div class="text-muted small">Stock Total</div>
+                <div class="fs-5 fw-bold text-primary">{{ total_actual }}</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-2">
+            <div class="card border-0 shadow-sm text-center h-100"><div class="card-body py-2 px-2">
+                <div class="text-muted small">Entradas</div>
+                <div class="fs-5 fw-bold text-success">{{ total_ingresos }}</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-2">
+            <div class="card border-0 shadow-sm text-center h-100"><div class="card-body py-2 px-2">
+                <div class="text-muted small">Salidas</div>
+                <div class="fs-5 fw-bold text-danger">{{ total_egresos }}</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-2">
+            <div class="card border-0 shadow-sm text-center h-100"><div class="card-body py-2 px-2">
+                <div class="text-muted small">Saldo final</div>
+                <div class="fs-5 fw-bold">{{ saldo_final }}</div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="table-responsive bg-white rounded shadow-sm">
+        <table class="table table-sm table-bordered align-middle mb-0">
+            <thead class="table-dark">
+                <tr>
+                    <th style="width:60px;">#</th>
+                    <th>Fecha</th>
+                    <th>Tipo</th>
+                    <th>Referencia / Documento</th>
+                    <th>Detalle / Motivo</th>
+                    <th class="text-end">Ingreso</th>
+                    <th class="text-end">Egreso</th>
+                    <th class="text-end">Saldo</th>
+                    <th>Usuario</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr class="table-secondary">
+                    <td colspan="5" class="text-end fw-bold">Saldo inicial (antes de {{ desde[8:10] }}/{{ desde[5:7] }}/{{ desde[0:4] }})</td>
+                    <td class="text-end"></td>
+                    <td class="text-end"></td>
+                    <td class="text-end fw-bold">{{ saldo_inicial }}</td>
+                    <td></td>
+                </tr>
+                {% for f in filas %}
+                <tr>
+                    <td class="small text-muted">{{ f.mov.movement_id }}</td>
+                    <td class="text-nowrap">{{ f.mov.movement_date.strftime("%d/%m/%Y %H:%M") }}</td>
+                    <td>
+                        {% if f.mov.movement_type == "entrada" %}<span class="badge bg-success">Entrada</span>
+                        {% elif f.mov.movement_type == "salida" %}<span class="badge bg-danger">Salida</span>
+                        {% else %}<span class="badge bg-warning text-dark">Ajuste</span>{% endif %}
+                    </td>
+                    <td class="small">
+                        {{ f.ref_label }}{% if f.mov.reference_id %} #{{ f.mov.reference_id }}{% endif %}
+                    </td>
+                    <td class="small">{{ f.mov.notes or "—" }}</td>
+                    <td class="text-end text-success fw-semibold">{% if f.ingreso > 0 %}+{{ f.ingreso }}{% endif %}</td>
+                    <td class="text-end text-danger fw-semibold">{% if f.egreso > 0 %}-{{ f.egreso }}{% endif %}</td>
+                    <td class="text-end fw-bold">{{ f.saldo }}</td>
+                    <td class="small">{{ f.mov.user.full_name if f.mov.user else "—" }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="9" class="text-center text-muted py-3">No hay movimientos en el período seleccionado.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="small text-muted mt-2">
+        Ajustes netos del período: {% if total_ajustes > 0 %}+{% endif %}{{ total_ajustes }}.
+        Stock actual total del producto: {{ total_actual }}.
+    </div>
 </div>
+
+{% else %}
+    {% if productos %}
+    <div class="alert alert-info py-2 small">
+        <i class="bi bi-info-circle me-1"></i>
+        Se encontraron <strong>{{ paginacion.total }}</strong> producto(s). Selecciona uno para ver su Kardex en esta misma página.
+    </div>
+    <div class="table-responsive bg-white rounded shadow-sm">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-dark">
+                <tr>
+                    <th>SKU / Código</th>
+                    <th>Producto</th>
+                    <th>Marca</th>
+                    <th>Categoría</th>
+                    <th>Proveedor</th>
+                    <th class="text-center">Local</th>
+                    <th class="text-center">Matriz</th>
+                    <th class="text-center">Estado</th>
+                    <th class="text-end">Acción</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in productos %}
+                <tr>
+                    <td><code>{{ p.sku or p.barcode or ('PROD-' ~ p.product_id) }}</code>{% if p.barcode and p.sku and p.barcode != p.sku %}<div class="small text-muted">{{ p.barcode }}</div>{% endif %}</td>
+                    <td>{{ p.name }}</td>
+                    <td>{{ p.brand or '—' }}</td>
+                    <td>{{ p.category.name if p.category else '—' }}</td>
+                    <td>{{ p.supplier.name if p.supplier else '—' }}</td>
+                    <td class="text-center">{{ p.current_stock or 0 }}</td>
+                    <td class="text-center">{{ p.stock_matriz or 0 }}</td>
+                    <td class="text-center">
+                        {% if p.active %}<span class="badge bg-success">Activo</span>
+                        {% else %}<span class="badge bg-secondary">Inactivo</span>{% endif %}
+                    </td>
+                    <td class="text-end">
+                        <a href="{{ url_for('products.product_kardex_list', product_id=p.product_id, codigo=p.barcode or p.sku or p.product_id, nombre=p.name, supplier_id=selected_supplier or None, estado=estado) }}" class="btn btn-sm btn-primary">
+                            <i class="bi bi-journal-text me-1"></i>Ver Kardex
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if paginacion and paginacion.pages > 1 %}
+    <nav class="mt-3" aria-label="Paginación de kardex">
+        <ul class="pagination pagination-sm mb-0">
+            <li class="page-item {% if not paginacion.has_prev %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for('products.product_kardex_list', page=paginacion.prev_num or 1, codigo=codigo, nombre=nombre, supplier_id=selected_supplier or None, estado=estado) }}">Anterior</a>
+            </li>
+            <li class="page-item disabled"><span class="page-link">{{ paginacion.page }} de {{ paginacion.pages }}</span></li>
+            <li class="page-item {% if not paginacion.has_next %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for('products.product_kardex_list', page=paginacion.next_num or paginacion.page, codigo=codigo, nombre=nombre, supplier_id=selected_supplier or None, estado=estado) }}">Siguiente</a>
+            </li>
+        </ul>
+    </nav>
+    {% endif %}
+    {% else %}
+    <div class="alert alert-warning">
+        {% if codigo or nombre or selected_supplier %}
+        No se encontró ningún producto con esos filtros. Revisa el código o el nombre e inténtalo de nuevo.
+        {% else %}
+        Escribe o escanea un código de barras, SKU o nombre para comenzar.
+        {% endif %}
+    </div>
+    {% endif %}
 {% endif %}
 
-<div class="table-responsive bg-white rounded shadow-sm">
-    <table class="table table-hover align-middle mb-0">
-        <thead class="table-dark">
-            <tr>
-                <th>SKU</th>
-                <th>Producto</th>
-                <th>Marca</th>
-                <th>Categoría</th>
-                <th>Proveedor</th>
-                <th class="text-center">Local</th>
-                <th class="text-center">Matriz</th>
-                <th class="text-center">Estado</th>
-                <th class="text-end">Acción</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for p in products %}
-            <tr>
-                <td><code>{{ p.sku or p.barcode or ('PROD-' ~ p.product_id) }}</code></td>
-                <td>{{ p.name }}</td>
-                <td>{{ p.brand or '—' }}</td>
-                <td>{{ p.category.name if p.category else '—' }}</td>
-                <td>{{ p.supplier.name if p.supplier else '—' }}</td>
-                <td class="text-center">{{ p.current_stock or 0 }}</td>
-                <td class="text-center">{{ p.stock_matriz or 0 }}</td>
-                <td class="text-center">
-                    {% if p.active %}<span class="badge bg-success">Activo</span>
-                    {% else %}<span class="badge bg-secondary">Inactivo</span>{% endif %}
-                </td>
-                <td class="text-end">
-                    <a href="{{ url_for('products.product_kardex', product_id=p.product_id) }}" class="btn btn-sm btn-primary">
-                        <i class="bi bi-journal-text me-1"></i>Ver Kardex
-                    </a>
-                </td>
-            </tr>
-            {% else %}
-            <tr><td colspan="9" class="text-center text-muted py-4">
-                {% if search %}No se encontraron productos para "{{ search }}".{% else %}No hay productos registrados.{% endif %}
-            </td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</div>
-
-{% if paginacion and paginacion.pages > 1 %}
-<nav class="mt-3" aria-label="Paginación de kardex">
-    <ul class="pagination pagination-sm mb-0">
-        <li class="page-item {% if not paginacion.has_prev %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('products.product_kardex_list', page=paginacion.prev_num or 1, q=search, supplier_id=selected_supplier or None) }}">Anterior</a>
-        </li>
-        <li class="page-item disabled"><span class="page-link">{{ paginacion.page }} de {{ paginacion.pages }}</span></li>
-        <li class="page-item {% if not paginacion.has_next %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('products.product_kardex_list', page=paginacion.next_num or paginacion.page, q=search, supplier_id=selected_supplier or None) }}">Siguiente</a>
-        </li>
-    </ul>
-</nav>
-{% endif %}
+<script>
+(function () {
+    const input = document.getElementById('kardex-codigo');
+    if (input) input.focus();
+})();
+</script>
 
 {% endblock %}
