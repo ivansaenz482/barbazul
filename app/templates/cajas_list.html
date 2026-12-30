@@ -91,7 +91,7 @@
 
 <div class="alert alert-info d-flex flex-wrap justify-content-between gap-2 align-items-center">
     <span><i class="bi bi-calendar3 me-1"></i>Fecha: <strong>{{ fecha }}</strong></span>
-    <span class="small">Apertura total: <strong>${{ "%.2f"|format(tot_apertura) }}</strong> · Cobros efectivo: <strong>${{ "%.2f"|format(tot_cobros) }}</strong> · No efectivo (tarjeta/DeUna/transf.): <strong>${{ "%.2f"|format(tot_no_efectivo) }}</strong> · Total general: <strong>${{ "%.2f"|format(tot_general) }}</strong> · Gastos: <strong>${{ "%.2f"|format(tot_gastos) }}</strong></span>
+    <span class="small">Apertura total: <strong>${{ "%.2f"|format(tot_apertura) }}</strong> · Cobros efectivo: <strong>${{ "%.2f"|format(tot_cobros) }}</strong> · No efectivo (tarjeta/DeUna/transf.): <strong>${{ "%.2f"|format(tot_no_efectivo) }}</strong> · Total general: <strong>${{ "%.2f"|format(tot_general) }}</strong> · Gastos: <strong>${{ "%.2f"|format(tot_gastos) }}</strong> · Devoluciones efectivo: <strong>${{ "%.2f"|format(tot_devoluciones) }}</strong></span>
 </div>
 
 {% for f in filas %}
@@ -121,7 +121,8 @@
         <form method="POST" action="{{ url_for('cajas.caja_guardar') }}" class="caja-form"
               data-esperado="{{ '%.2f'|format(f.esperado) }}"
               data-cobros="{{ '%.2f'|format(f.cobros) }}"
-              data-gastos="{{ '%.2f'|format(f.gastos) }}">
+              data-gastos="{{ '%.2f'|format(f.gastos) }}"
+              data-devoluciones="{{ '%.2f'|format(f.devoluciones) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="user_id" value="{{ f.user.user_id }}">
             <input type="hidden" name="fecha" value="{{ fecha }}">
@@ -238,6 +239,15 @@
         </div>
         {% endif %}
 
+        {% if f.devoluciones_lista %}
+        <div class="mt-3 small text-danger">
+            <i class="bi bi-arrow-return-left me-1"></i><strong>Devoluciones en efectivo (salida de caja):</strong>
+            {% for n in f.devoluciones_lista %}
+                <span class="badge bg-light text-danger border me-1">NC #{{ n.nc_id }} · ${{ "%.2f"|format(n.reembolso_efectivo) }}{% if n.seller %} · Vendedor: {{ n.seller.name }}{% endif %}{% if n.sale_id %} · Venta #{{ n.sale_id }}{% endif %}</span>
+            {% endfor %}
+            <span class="badge bg-danger ms-1">Total devuelto: ${{ "%.2f"|format(f.devoluciones) }}</span>
+        </div>
+        {% endif %}
         {% if f.gastos_lista %}
         <div class="mt-3 small text-muted">
             <i class="bi bi-receipt me-1"></i><strong>Gastos cargados:</strong>
@@ -269,13 +279,14 @@
         var esperadoBox = form.querySelector('.esperado-box');
         var cobros = parseFloat(form.dataset.cobros || '0') || 0;
         var gastos = parseFloat(form.dataset.gastos || '0') || 0;
+        var devoluciones = parseFloat(form.dataset.devoluciones || '0') || 0;
         var esperado = parseFloat(form.dataset.esperado || '0') || 0;
 
         function recalcularEsperado() {
             if (aperturaInput) {
                 var ap = parseFloat(aperturaInput.value);
                 if (isNaN(ap)) ap = 0;
-                esperado = Math.round((ap + cobros - gastos) * 100) / 100;
+                esperado = Math.round((ap + cobros - gastos - devoluciones) * 100) / 100;
             }
             if (esperadoBox) { esperadoBox.value = '$' + fmt(esperado); }
             if (typeof recalc === 'function' && inputs.length && inputs[0].value) { recalc(); }

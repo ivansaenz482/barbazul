@@ -54,7 +54,8 @@
         <tbody>
             <tr><td>Apertura / fondo inicial</td><td class="text-end">${{ "%.2f"|format(apertura) }}</td></tr>
             <tr><td>(+) Cobros en efectivo del día</td><td class="text-end">${{ "%.2f"|format(cobros) }}</td></tr>
-            <tr><td>(−) Gastos pagados de esta caja</td><td class="text-end">${{ "%.2f"|format(gastos) }}</td></tr>
+            <tr><td>(-) Gastos pagados de esta caja</td><td class="text-end">${{ "%.2f"|format(gastos) }}</td></tr>
+            <tr><td>(-) Devoluciones en efectivo</td><td class="text-end">${{ "%.2f"|format(devoluciones) }}</td></tr>
             <tr class="table-light fw-bold"><td>Efectivo esperado</td><td class="text-end">${{ "%.2f"|format(esperado) }}</td></tr>
             <tr class="fw-bold"><td>Efectivo contado (arqueo)</td><td class="text-end">${{ "%.2f"|format(cierre) }}</td></tr>
             {% if caja.suelto_manana is not none %}
@@ -152,6 +153,27 @@
             </tr>
             {% endfor %}
         </tbody>
+    </table>
+    {% endif %}
+
+    {% if devoluciones_lista %}
+    <h6 class="fw-bold">Devoluciones en efectivo (salidas de esta caja)</h6>
+    <table class="table table-sm table-bordered mb-4">
+        <thead class="table-light"><tr><th>Fecha</th><th>NC</th><th>Venta</th><th>Motivo</th><th>Vendedor</th><th>Observación</th><th class="text-end">Salida</th></tr></thead>
+        <tbody>
+            {% for n in devoluciones_lista %}
+            <tr>
+                <td>{{ n.fecha.strftime("%d/%m/%Y") }}</td>
+                <td>#{{ n.nc_id }}</td>
+                <td>#{{ n.sale_id }}</td>
+                <td>{{ n.motivo_label() }}</td>
+                <td>{{ n.seller.name if n.seller else "—" }}</td>
+                <td>{{ n.observaciones or "—" }}</td>
+                <td class="text-end">${{ "%.2f"|format(n.reembolso_efectivo) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot class="table-light fw-bold"><tr><td colspan="6">Total devuelto en efectivo</td><td class="text-end">${{ "%.2f"|format(devoluciones) }}</td></tr></tfoot>
     </table>
     {% endif %}
 

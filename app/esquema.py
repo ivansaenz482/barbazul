@@ -119,6 +119,15 @@ COLUMNAS_GASTOS = {
     "expenses": [("seller_id", "INT NULL")],
 }
 
+# Reembolso en efectivo / caja / vendedor en notas de credito y devoluciones
+COLUMNAS_NOTAS_CREDITO = {
+    "notas_credito": [
+        ("reembolso_efectivo", "DECIMAL(12,2) NULL DEFAULT 0"),
+        ("caja_user_id", "INT NULL"),
+        ("seller_id", "INT NULL"),
+    ],
+}
+
 
 def _columnas_existentes(tabla):
     try:
@@ -356,6 +365,30 @@ def _ampliar_categoria_gastos(log=print):
         log(f"  ! no se pudo ampliar expenses.category: {error}")
 
 
+def _ampliar_motivo_notas_credito(log=print):
+    """Pasa notas_credito.motivo de ENUM a VARCHAR(30) para permitir 'cambio' y otros motivos."""
+    if db.engine.dialect.name != "mysql":
+        return
+    try:
+        columnas = {c["name"]: c for c in inspect(db.engine).get_columns("notas_credito")}
+        columna = columnas.get("motivo")
+        if not columna:
+            return
+        tipo = columna["type"]
+        clase = tipo.__class__.__name__.lower()
+        longitud = getattr(tipo, "length", None)
+        if "enum" not in clase and longitud and longitud >= 30:
+            return
+        db.session.execute(text(
+            "ALTER TABLE notas_credito MODIFY motivo VARCHAR(30) NOT NULL DEFAULT 'devolucion'"
+        ))
+        db.session.commit()
+        log("  + notas_credito.motivo -> VARCHAR(30)")
+    except Exception as error:  # noqa: BLE001
+        db.session.rollback()
+        log(f"  ! no se pudo ampliar notas_credito.motivo: {error}")
+
+
 def crear_indice_unico(log=print):
     """Un solo registro de asistencia por empleado y dia."""
     try:
@@ -400,7 +433,9 @@ def aplicar_ajustes_al_arrancar(app):
             agregadas += asegurar_columnas_cajas(log=log)
             agregadas += asegurar_columnas_licencia(log=log)
             agregadas += _agregar_columnas(COLUMNAS_GASTOS, log)
+            agregadas += _agregar_columnas(COLUMNAS_NOTAS_CREDITO, log)
             _ampliar_categoria_gastos(log=log)
+            _ampliar_motivo_notas_credito(log=log)
             if agregadas:
                 app.logger.warning("Esquema: %s columna(s) agregadas", agregadas)
         except Exception as error:  # noqa: BLE001

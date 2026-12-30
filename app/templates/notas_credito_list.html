@@ -12,7 +12,7 @@
 <div class="table-responsive">
     <table class="table table-hover bg-white align-middle">
         <thead class="table-dark">
-            <tr><th>#</th><th>Fecha</th><th>Venta</th><th>Cliente</th><th>Motivo</th><th class="text-center">Unid.</th><th class="text-end">Total</th><th>Estado SRI</th><th class="text-end">Acciones</th></tr>
+            <tr><th>#</th><th>Fecha</th><th>Venta</th><th>Cliente</th><th>Motivo</th><th class="text-center">Unid.</th><th class="text-end">Total / salida</th><th>Vendedor</th><th>Estado SRI</th><th class="text-end">Acciones</th></tr>
         </thead>
         <tbody>
             {% for n in notas %}
@@ -21,9 +21,10 @@
                 <td>{{ n.fecha.strftime("%d/%m/%Y") }}</td>
                 <td><a href="{{ url_for('sales.sale_detail', sale_id=n.sale_id) }}">#{{ n.sale_id }}</a></td>
                 <td>{{ n.customer.full_name if n.customer else "—" }}</td>
-                <td>{{ n.motivo_label() }}</td>
+                <td>{{ n.motivo_label() }}{% if n.observaciones %}<div class="small text-muted">{{ n.observaciones }}</div>{% endif %}</td>
                 <td class="text-center">{{ n.total_unidades() }}</td>
-                <td class="text-end fw-bold">${{ "%.2f"|format(n.total) }}</td>
+                <td class="text-end fw-bold">${{ "%.2f"|format(n.total) }}{% if n.reembolso_efectivo and n.reembolso_efectivo > 0 %}<div class="small text-danger fw-normal">Salida efectivo: ${{ "%.2f"|format(n.reembolso_efectivo) }}{% if n.caja_user %} · Caja de {{ n.caja_user.full_name }}{% endif %}</div>{% endif %}</td>
+                <td>{{ n.seller.name if n.seller else "—" }}</td>
                 <td>
                     {% if n.sri_status == "autorizada" %}<span class="badge bg-success">Autorizada</span>
                     {% elif n.sri_status == "rechazada" %}<span class="badge bg-danger">Rechazada</span>
@@ -38,11 +39,11 @@
                 </td>
             </tr>
             {% else %}
-            <tr><td colspan="9" class="text-center text-muted py-4">No hay notas de crédito registradas.</td></tr>
+            <tr><td colspan="10" class="text-center text-muted py-4">No hay notas de crédito registradas.</td></tr>
             {% endfor %}
         </tbody>
         <tfoot>
-            <tr class="table-light fw-bold"><td colspan="6" class="text-end">TOTAL</td><td class="text-end">${{ "%.2f"|format(total) }}</td><td></td><td></td></tr>
+            <tr class="table-light fw-bold"><td colspan="6" class="text-end">TOTAL</td><td class="text-end">${{ "%.2f"|format(total) }}</td><td colspan="3"></td></tr>
         </tfoot>
     </table>
 </div>

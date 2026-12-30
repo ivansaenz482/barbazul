@@ -30,7 +30,7 @@
                 <label class="form-label small">Tamaño de etiqueta</label>
                 <select id="opt-size" class="form-select form-select-sm">
                     {% for clave, t in tamanos.items() %}
-                    <option value="{{ clave }}" {% if clave == tamano_default %}selected{% endif %}>{{ t.etiqueta }}</option>
+                    <option value="{{ clave }}" data-ancho="{{ t.ancho }}" data-alto="{{ t.alto }}" {% if clave == tamano_default %}selected{% endif %}>{{ t.etiqueta }}</option>
                     {% endfor %}
                 </select>
             </div>
@@ -57,11 +57,30 @@
                 </div>
             </div>
         </div>
+        <div class="row g-3 align-items-end mt-1">
+            <div class="col-md-3">
+                <label class="form-label small">Presentación del rollo</label>
+                <select id="opt-columnas" class="form-select form-select-sm">
+                    <option value="1">1 columna</option>
+                    <option value="2">2 columnas (2 por fila)</option>
+                    <option value="3" selected>3 columnas (hileras de 3)</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">Separación (mm)</label>
+                <input type="number" id="opt-separacion" class="form-control form-control-sm" min="0" max="10" step="0.1" value="2">
+            </div>
+            <div class="col-md-4">
+                <div class="small" id="ancho-total-info"></div>
+            </div>
+        </div>
         <div class="form-text mt-2">
             <i class="bi bi-printer me-1"></i>
             En el diálogo de impresión elige la <strong>Zebra ZD220</strong>, papel del mismo tamaño y escala
             <strong>100 %</strong>. El tamaño del sistema debe coincidir con el del rollo físico y con el papel configurado en el driver;
             si no coincide, las etiquetas salen corridas o en blanco unas sí y otras no.
+            <br><i class="bi bi-grid-3x3-gap me-1"></i>
+            Para rollo de <strong>3 etiquetas por fila</strong> elige <strong>3 columnas</strong>, el tamaño de cada etiqueta y la separación (ej. 32×25 mm, separación 2 mm = papel total 100×25 mm).
             <button type="button" class="btn btn-link btn-sm p-0 align-baseline" onclick="abrirCalibracionCompra()">Probar calibraci&oacute;n</button>
         </div>
     </div>
@@ -146,11 +165,32 @@ function modo(tipo) {
     actualizarResumen();
 }
 
+function paramsPresentacionCompra() {
+    return {
+        columnas: document.getElementById('opt-columnas').value,
+        separacion: document.getElementById('opt-separacion').value || '0',
+    };
+}
+function actualizarAnchoTotalCompra() {
+    const sel = document.getElementById('opt-size');
+    const opt = sel.options[sel.selectedIndex];
+    const w = parseFloat(opt.getAttribute('data-ancho') || '0') || 0;
+    const h = parseFloat(opt.getAttribute('data-alto') || '0') || 0;
+    const cols = parseInt(document.getElementById('opt-columnas').value || '1', 10) || 1;
+    const sep = parseFloat(document.getElementById('opt-separacion').value || '0') || 0;
+    const total = Math.round((w * cols + (cols > 1 ? sep * (cols - 1) : 0)) * 100) / 100;
+    const info = document.getElementById('ancho-total-info');
+    if (info) info.innerHTML = 'Papel total: <strong>' + total + ' × ' + h + ' mm</strong> (' + cols + ' × ' + w + ' mm' + (cols > 1 ? ' + separación ' + sep + ' mm' : '') + ')' + (total > 104 ? ' <span class="text-danger fw-bold">Revisa: supera 104 mm (Zebra ZD220)</span>' : '');
+}
+document.getElementById('opt-size').addEventListener('change', actualizarAnchoTotalCompra);
+document.getElementById('opt-columnas').addEventListener('change', actualizarAnchoTotalCompra);
+document.getElementById('opt-separacion').addEventListener('input', actualizarAnchoTotalCompra);
+
 function abrirCalibracionCompra() {
-    const params = new URLSearchParams({
+    const params = new URLSearchParams(Object.assign({
         prueba: '1',
         size: document.getElementById('opt-size').value,
-    });
+    }, paramsPresentacionCompra()));
     window.open("{{ url_for('caja.caja_etiquetas_imprimir') }}?" + params.toString(), '_blank');
 }
 
@@ -162,16 +202,17 @@ function imprimir() {
         items.push(cb.value + ':' + qty);
     });
     if (!items.length) { alert('Selecciona al menos un producto.'); return; }
-    const params = new URLSearchParams({
+    const params = new URLSearchParams(Object.assign({
         items: items.join(','),
         size: document.getElementById('opt-size').value,
         lista: document.getElementById('opt-lista').value,
         precio: document.getElementById('opt-precio').checked ? '1' : '0',
-    });
+    }, paramsPresentacionCompra()));
     window.open("{{ url_for('caja.caja_etiquetas_imprimir') }}?" + params.toString(), '_blank');
 }
 
 actualizarResumen();
+actualizarAnchoTotalCompra();
 </script>
 
 {% endblock %}

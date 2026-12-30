@@ -14,7 +14,7 @@ from flask_login import login_required, current_user
 from sqlalchemy import func
 
 from app.extensions import db
-from app.models import User, Payment, Sale, Expense, CajaDia, CompanySetting
+from app.models import User, Payment, Sale, Expense, CajaDia, CompanySetting, NotaCredito
 from app.models.sales import ETIQUETAS_METODO_PAGO
 from app.utils import role_required, normalizar_color, fecha_local, ahora_local
 from app.audit import registrar
@@ -223,10 +223,25 @@ def _leer_arqueo(form):
     return detalle, total
 
 
+def _devoluciones_efectivo_caja(user_id, fecha):
+    """Notas de credito/devoluciones con salida de efectivo desde la caja indicada."""
+    return (NotaCredito.query
+            .filter(NotaCredito.caja_user_id == user_id,
+                    NotaCredito.fecha == fecha,
+                    NotaCredito.reembolso_efectivo > 0,
+                    db.or_(NotaCredito.sri_status != "rechazada", NotaCredito.sri_status.is_(None)))
+            .order_by(NotaCredito.fecha.desc(), NotaCredito.nc_id.desc()).all())
+
+
+def _total_devoluciones_efectivo(user_id, fecha):
+    return round(sum(float(n.reembolso_efectivo or 0) for n in _devoluciones_efectivo_caja(user_id, fecha)), 2)
+
+
 def _resumen_dia(user_id, fecha, apertura):
     cobros = _cobros_efectivo(user_id, fecha)
     gastos, lista_gastos = _gastos_caja(user_id, fecha)
-    esperado = round(apertura + cobros - gastos, 2)
+    devoluciones = _total_devoluciones_efectivo(user_id, fecha)
+    esperado = round(apertura + cobros - gastos - devoluciones, 2)
     return cobros, gastos, lista_gastos, esperado
 
 
@@ -239,7 +254,7 @@ def cajas_list():
     usuarios = User.query.filter(User.active.is_(True)).order_by(User.full_name).all()
     filas = []
     tot_apertura = tot_cobros = tot_gastos = tot_esperado = tot_cierre = tot_diferencia = 0.0
-    tot_no_efectivo = tot_general = 0.0
+    tot_no_efectivo = tot_general = tot_devoluciones = 0.0
     cerradas = pendientes = 0
 
     for u in usuarios:
@@ -248,6 +263,8 @@ def cajas_list():
         cierre = float(caja.monto_cierre) if (caja and caja.monto_cierre is not None) else None
         cobros, gastos, lista_gastos, esperado = _resumen_dia(u.user_id, fecha, apertura)
         resumen_pagos = _resumen_metodos(u.user_id, fecha)
+        lista_devoluciones = _devoluciones_efectivo_caja(u.user_id, fecha)
+        total_dev = round(sum(float(n.reembolso_efectivo or 0) for n in lista_devoluciones), 2)
         diferencia = round(cierre - esperado, 2) if cierre is not None else None
         filas.append({
             "user": u,
@@ -258,6 +275,8 @@ def cajas_list():
             "total_no_efectivo": resumen_pagos["total_no_efectivo"],
             "total_general": resumen_pagos["total_general"],
             "por_vendedor": resumen_pagos["por_vendedor"],
+            "devoluciones": total_dev,
+            "devoluciones_lista": lista_devoluciones,
             "gastos": gastos,
             "gastos_lista": lista_gastos,
             "esperado": esperado,
@@ -275,6 +294,7 @@ def cajas_list():
         tot_cobros += cobros
         tot_no_efectivo += resumen_pagos["total_no_efectivo"]
         tot_general += resumen_pagos["total_general"]
+        tot_devoluciones += total_dev
         tot_gastos += gastos
         tot_esperado += esperado
         if cierre is not None:
@@ -289,6 +309,7 @@ def cajas_list():
         denominaciones=DENOMINACIONES, etiquetas_metodo=ETIQUETAS_METODO_PAGO,
         tot_apertura=round(tot_apertura, 2), tot_cobros=round(tot_cobros, 2),
         tot_no_efectivo=round(tot_no_efectivo, 2), tot_general=round(tot_general, 2),
+        tot_devoluciones=round(tot_devoluciones, 2),
         tot_gastos=round(tot_gastos, 2), tot_esperado=round(tot_esperado, 2),
         tot_cierre=round(tot_cierre, 2), tot_diferencia=round(tot_diferencia, 2),
         cerradas=cerradas, pendientes=pendientes,
@@ -457,10 +478,13 @@ def mi_caja():
     detalle = _cargar_arqueo(caja)
     lineas, total_arqueo = _lineas_arqueo(detalle)
     resumen_pagos = _resumen_metodos(current_user.user_id, fecha)
+    devoluciones_lista = _devoluciones_efectivo_caja(current_user.user_id, fecha)
+    devoluciones = round(sum(float(n.reembolso_efectivo or 0) for n in devoluciones_lista), 2)
 
     return render_template(
         "mi_caja.html", fecha=fecha, apertura=apertura, cobros=cobros,
         gastos=gastos, gastos_lista=lista_gastos, esperado=esperado, caja=caja,
+        devoluciones=devoluciones, devoluciones_lista=devoluciones_lista,
         cierre=cierre, diferencia=diferencia, lineas_arqueo=lineas,
         total_arqueo=total_arqueo, denominaciones=DENOMINACIONES,
         pagos=_pagos_efectivo(current_user.user_id, fecha),
@@ -494,10 +518,13 @@ def caja_cierre_acta(user_id, fecha):
     detalle = _cargar_arqueo(caja)
     lineas, total_arqueo = _lineas_arqueo(detalle)
     resumen_pagos = _resumen_metodos(user_id, dia)
+    devoluciones_lista = _devoluciones_efectivo_caja(user_id, dia)
+    devoluciones = round(sum(float(n.reembolso_efectivo or 0) for n in devoluciones_lista), 2)
 
     return render_template(
         "caja_cierre_acta.html", user=user, caja=caja, fecha=dia,
         apertura=apertura, cobros=cobros, gastos=gastos, gastos_lista=lista_gastos,
+        devoluciones=devoluciones, devoluciones_lista=devoluciones_lista,
         esperado=esperado, cierre=cierre, diferencia=round(cierre - esperado, 2),
         lineas_arqueo=lineas, total_arqueo=total_arqueo,
         pagos=_pagos_efectivo(user_id, dia), por_metodo=resumen_pagos["por_metodo"],

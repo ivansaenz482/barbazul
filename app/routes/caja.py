@@ -648,6 +648,22 @@ def caja_etiquetas_imprimir():
     calibracion = request.args.get("prueba") == "1"
     mostrar_precio = request.args.get("precio", "1") != "0"
     lista = request.args.get("lista", "contado")
+    try:
+        columnas = int(request.args.get("columnas", "3") or 1)
+    except (TypeError, ValueError):
+        columnas = 1
+    columnas = max(1, min(columnas, 4))
+    sep_raw = request.args.get("separacion")
+    if sep_raw is None:
+        sep_raw = "2" if columnas > 1 else "0"
+    try:
+        separacion = float(str(sep_raw).replace(",", "."))
+    except (TypeError, ValueError):
+        separacion = 0.0
+    separacion = max(0.0, min(separacion, 10.0))
+    if columnas == 1:
+        separacion = 0.0
+    ancho_total = round(float(tamano["ancho"]) * columnas + separacion * (columnas - 1), 2)
     alto_barras = 8 if tamano["alto"] <= 25 else 12
 
     items = []
@@ -689,12 +705,16 @@ def caja_etiquetas_imprimir():
             it["nombre_font_pt"] = calcular_fuente_nombre(it["product"].name, tamano, estilo, mostrar_logo)
     if not modo_simple:
         alto_barras = alto_barras_etiqueta(tamano, mostrar_logo)
+    etiquetas_flat = []
+    for it in items:
+        etiquetas_flat.extend([it] * int(it["qty"]))
     return render_template(
-        "etiquetas_print.html", items=items, tamano=tamano,
+        "etiquetas_print.html", items=items, etiquetas=etiquetas_flat, tamano=tamano,
         mostrar_precio=mostrar_precio, lista=lista, estilo=estilo,
         logo_etiqueta_url=logo_etiqueta_url, modo_simple=modo_simple,
         alto_barras=alto_barras,
         calibracion=calibracion,
-        total_etiquetas=1 if calibracion else sum(i["qty"] for i in items),
+        columnas=columnas, separacion=separacion, ancho_total=ancho_total,
+        total_etiquetas=1 if calibracion else len(etiquetas_flat),
         auto=request.args.get("auto", "1") != "0",
     )

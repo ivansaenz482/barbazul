@@ -9,11 +9,12 @@ from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
 from app.extensions import db
-from app.models import (Sale, SriConfig, PurchaseInvoice, Retencion, Supplier, Customer,
+from app.models import (Sale, SriConfig, PurchaseInvoice, Retencion, Supplier, Customer, User, Seller,
                         NotaCredito, NotaCreditoDetail, InventoryMovement)
 from app.utils import role_required
 from app.routes.sales import _sumar_stock_bodega, _restar_stock_bodega
 from app.audit import registrar
+from app.dinero import parsear_monto, redondear, como_float
 from app.sri_utils import (generar_xml_factura, firmar_xml, generar_clave_acceso,
                            enviar_al_sri, consultar_autorizacion,
                            generar_xml_retencion, generar_xml_ats, dia_vencimiento,
@@ -954,6 +955,31 @@ def notas_credito_list():
     return render_template("notas_credito_list.html", notas=ncs, total=total)
 
 
+def _contexto_nota_credito(sale, form_data=None):
+    usuarios = User.query.filter_by(active=True).order_by(User.full_name).all()
+    sellers = Seller.query.filter_by(active=True).order_by(Seller.name).all()
+    pre_caja = ""
+    pre_seller = ""
+    if form_data is not None:
+        pre_caja = form_data.get("caja_user_id", "")
+        pre_seller = form_data.get("seller_id", "")
+    else:
+        pre_caja = sale.user_id or current_user.user_id
+        pre_seller = sale.vendedor_id or ""
+        if not pre_seller:
+            objetivo = "Administrador" if current_user.is_admin() else (current_user.full_name or "")
+            for v in sellers:
+                if (v.name or "").strip().lower() == objetivo.strip().lower():
+                    pre_seller = v.seller_id
+                    break
+    return {
+        "sale": sale, "cfg": SriConfig.actual(),
+        "usuarios": usuarios, "sellers": sellers,
+        "pre_caja": pre_caja, "pre_seller": pre_seller,
+        "form_data": form_data,
+    }
+
+
 @sri_bp.route("/notas-credito/nueva/<int:sale_id>", methods=["GET", "POST"])
 @login_required
 @role_required("administrador")
@@ -967,7 +993,7 @@ def nota_credito_nueva(sale_id):
         except (ValueError, TypeError):
             fecha = date.today()
         motivo = request.form.get("motivo", "devolucion")
-        if motivo not in ("devolucion", "descuento", "error", "otro"):
+        if motivo not in ("devolucion", "cambio", "descuento", "error", "otro"):
             motivo = "devolucion"
 
         lineas = []
@@ -981,20 +1007,64 @@ def nota_credito_nueva(sale_id):
 
         if not lineas:
             flash("Selecciona al menos una cantidad a devolver.", "danger")
-            return render_template("nota_credito_form.html", sale=sale, cfg=cfg)
+            return render_template("nota_credito_form.html",
+                                   **_contexto_nota_credito(sale, request.form))
+
+        total = round(sum(float(d.unit_price) * q for d, q in lineas), 2)
+
+        # Reembolso / salida de efectivo: solo registra la salida de caja, no es venta ni ingreso.
+        reembolso = 0.0
+        reembolso_txt = (request.form.get("reembolso_efectivo") or "").strip()
+        if reembolso_txt:
+            monto_reemb = parsear_monto(reembolso_txt)
+            reembolso = como_float(redondear(monto_reemb or 0))
+        if reembolso < 0:
+            flash("El reembolso en efectivo no puede ser negativo.", "danger")
+            return render_template("nota_credito_form.html",
+                                   **_contexto_nota_credito(sale, request.form))
+        if reembolso > total + 0.009:
+            flash(f"El reembolso en efectivo (${reembolso:.2f}) no puede superar el total de la nota de crédito (${total:.2f}).", "danger")
+            return render_template("nota_credito_form.html",
+                                   **_contexto_nota_credito(sale, request.form))
+
+        caja_user_id = None
+        raw_caja = (request.form.get("caja_user_id") or "").strip()
+        if raw_caja.isdigit():
+            u = db.session.get(User, int(raw_caja))
+            if u and u.active:
+                caja_user_id = u.user_id
+        if reembolso > 0 and not caja_user_id:
+            flash("Selecciona la caja de donde sale el efectivo a devolver.", "danger")
+            return render_template("nota_credito_form.html",
+                                   **_contexto_nota_credito(sale, request.form))
+
+        seller_id = None
+        raw_seller = (request.form.get("seller_id") or "").strip()
+        if raw_seller.isdigit():
+            v = db.session.get(Seller, int(raw_seller))
+            if v:
+                seller_id = v.seller_id
+        if not seller_id:
+            seller_id = sale.vendedor_id
+        if not seller_id and Seller.query.filter_by(active=True).first():
+            flash("Selecciona el vendedor responsable de la devolución / salida.", "danger")
+            return render_template("nota_credito_form.html",
+                                   **_contexto_nota_credito(sale, request.form))
 
         bodega = sale.bodega or "local"
         nc = NotaCredito(
             numero=f"{fecha.strftime('%Y%m%d')}-NC",
             fecha=fecha, sale_id=sale.sale_id, customer_id=sale.customer_id,
             motivo=motivo, bodega=bodega,
+            reembolso_efectivo=reembolso,
+            caja_user_id=caja_user_id,
+            seller_id=seller_id,
             observaciones=request.form.get("observaciones", "").strip() or None,
             created_by=current_user.user_id,
         )
         db.session.add(nc)
         db.session.flush()
 
-        total = 0.0
         for d, q in lineas:
             db.session.add(NotaCreditoDetail(
                 nc_id=nc.nc_id, product_id=d.product_id, quantity=q,
@@ -1008,18 +1078,22 @@ def nota_credito_nueva(sale_id):
                 user_id=current_user.user_id,
                 notes=f"Nota de crédito #{nc.nc_id} (venta #{sale.sale_id}) — {bodega}",
             ))
-            total += float(d.unit_price) * q
 
         iva = int(cfg.iva_porcentaje) if cfg and cfg.iva_porcentaje else 15
-        nc.total = round(total, 2)
+        nc.total = total
         nc.subtotal = round(total / (1 + iva / 100.0), 2)
         nc.valor_iva = round(nc.total - nc.subtotal, 2)
         db.session.commit()
-        flash(f"Nota de crédito #{nc.nc_id} emitida por ${nc.total:.2f}. Stock devuelto.", "success")
-        registrar("nota_credito_creada", detalle=f"Nota de crédito #{nc.nc_id} por ${nc.total:.2f} (venta #{sale.sale_id}, {motivo})", entidad="nota_credito", entidad_id=nc.nc_id)
+        msg = f"Nota de crédito #{nc.nc_id} emitida por ${nc.total:.2f}. Stock devuelto."
+        if reembolso > 0:
+            msg += f" Salida de efectivo registrada: ${reembolso:.2f}."
+        flash(msg, "success")
+        registrar("nota_credito_creada",
+                  detalle=f"Nota de crédito #{nc.nc_id} por ${nc.total:.2f} (venta #{sale.sale_id}, {motivo}, reembolso ${reembolso:.2f})",
+                  entidad="nota_credito", entidad_id=nc.nc_id)
         return redirect(url_for("sri.nota_credito_ride", nc_id=nc.nc_id))
 
-    return render_template("nota_credito_form.html", sale=sale, cfg=cfg)
+    return render_template("nota_credito_form.html", **_contexto_nota_credito(sale))
 
 
 @sri_bp.route("/notas-credito/<int:nc_id>")

@@ -2,35 +2,45 @@
 {% block title %}Nota de Crédito — Venta #{{ sale.sale_id }}{% endblock %}
 {% block content %}
 
-<h2 class="mb-3"><i class="bi bi-file-earmark-minus me-2 text-primary"></i>Nota de Crédito / Devolución — Venta #{{ sale.sale_id }}</h2>
+<h2 class="mb-3"><i class="bi bi-file-earmark-minus me-2 text-primary"></i>Nota de Crédito / Devolución / Cambio — Venta #{{ sale.sale_id }}</h2>
+
+{% set fd = form_data if form_data is defined and form_data else none %}
+{% set fdate = (fd.get('fecha') if fd else sale.sale_date.strftime('%Y-%m-%d')) %}
+{% set fmotivo = (fd.get('motivo') if fd else 'devolucion') %}
+{% set fobs = (fd.get('observaciones') if fd else '') %}
+{% set fcaja = (fd.get('caja_user_id') if fd else pre_caja) %}
+{% set fseller = (fd.get('seller_id') if fd else pre_seller) %}
+{% set freembolso = (fd.get('reembolso_efectivo') if fd else '') %}
 
 <div class="alert alert-info py-2">
     Cliente: <strong>{{ sale.customer.full_name }}</strong> · Bodega: <strong>{{ ubicacion_label(sale.bodega) }}</strong>
+    {% if sale.vendedor %} · Vendedor de la venta: <strong>{{ sale.vendedor.name }}</strong>{% endif %}
 </div>
 
 <form method="POST" class="bg-white p-4 rounded shadow-sm">
     <div class="row g-3 mb-3">
         <div class="col-md-4">
             <label class="form-label">Fecha *</label>
-            <input type="date" name="fecha" class="form-control" value="{{ sale.sale_date.strftime('%Y-%m-%d') }}" required>
+            <input type="date" name="fecha" class="form-control" value="{{ fdate }}" required>
         </div>
         <div class="col-md-4">
             <label class="form-label">Motivo *</label>
             <select name="motivo" class="form-select">
-                <option value="devolucion">Devolución de mercadería</option>
-                <option value="descuento">Descuento posterior</option>
-                <option value="error">Corrección por error</option>
-                <option value="otro">Otro</option>
+                <option value="devolucion" {% if fmotivo == 'devolucion' %}selected{% endif %}>Devolución de mercadería</option>
+                <option value="cambio" {% if fmotivo == 'cambio' %}selected{% endif %}>Cambio de producto</option>
+                <option value="descuento" {% if fmotivo == 'descuento' %}selected{% endif %}>Descuento posterior</option>
+                <option value="error" {% if fmotivo == 'error' %}selected{% endif %}>Corrección por error</option>
+                <option value="otro" {% if fmotivo == 'otro' %}selected{% endif %}>Otro</option>
             </select>
         </div>
         <div class="col-md-4">
             <label class="form-label">Observaciones</label>
-            <input type="text" name="observaciones" class="form-control">
+            <input type="text" name="observaciones" class="form-control" value="{{ fobs }}">
         </div>
     </div>
 
     <h5>Productos a devolver</h5>
-    <p class="text-muted small">Indica cuántas unidades devolver (0 = no devolver).</p>
+    <p class="text-muted small">Indica cuántas unidades devolver (0 = no devolver). El stock regresa a la bodega de la venta.</p>
     <table class="table table-bordered">
         <thead class="table-light">
             <tr><th>Código</th><th>Producto</th><th class="text-center">Vendidos</th><th style="width:160px;">A devolver</th><th class="text-end">P. Unit.</th></tr>
@@ -41,17 +51,66 @@
                 <td>{{ d.product.sku if d.product else "—" }}</td>
                 <td>{{ d.product.name if d.product else "—" }}</td>
                 <td class="text-center">{{ d.quantity }}</td>
-                <td><input type="number" min="0" max="{{ d.quantity }}" name="qty_{{ d.detail_id }}" class="form-control" value="0"></td>
+                <td><input type="number" min="0" max="{{ d.quantity }}" name="qty_{{ d.detail_id }}" class="form-control"
+                           value="{{ fd.get('qty_' ~ d.detail_id, 0) if fd else 0 }}"></td>
                 <td class="text-end">${{ "%.2f"|format(d.unit_price) }}</td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
 
+    <hr>
+    <h5>Salida de efectivo (devolución)</h5>
+    <div class="alert alert-warning py-2 small">
+        <i class="bi bi-info-circle me-1"></i>
+        Si al cliente se le devuelve dinero en efectivo, aquí se registra <strong>solo la salida</strong> de la caja;
+        no crea una venta ni un ingreso. Si es cambio de producto o queda a favor/nota de crédito, deja el monto en 0.
+    </div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <label class="form-label">Reembolso en efectivo ($)</label>
+            <input type="number" step="0.01" min="0" name="reembolso_efectivo" id="reembolso_efectivo"
+                   class="form-control" value="{{ freembolso }}" placeholder="0.00">
+            <div class="form-text">Sale de la caja seleccionada y se descuenta en el cierre.</div>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Caja de donde sale el efectivo *</label>
+            <select name="caja_user_id" class="form-select">
+                <option value="">-- Seleccionar caja --</option>
+                {% for u in usuarios %}
+                <option value="{{ u.user_id }}" {% if fcaja and fcaja|string == u.user_id|string %}selected{% endif %}>Caja de {{ u.full_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Vendedor / responsable *</label>
+            <select name="seller_id" class="form-select">
+                <option value="">-- Seleccionar vendedor --</option>
+                {% for v in sellers %}
+                <option value="{{ v.seller_id }}" {% if fseller and fseller|string == v.seller_id|string %}selected{% endif %}>{{ v.name }}</option>
+                {% endfor %}
+            </select>
+            <div class="form-text">Vendedor que registra/atiende la devolución o salida.</div>
+        </div>
+    </div>
+
     <div class="d-flex gap-2">
         <button type="submit" class="btn btn-primary">Emitir Nota de Crédito</button>
         <a href="{{ url_for('sales.sale_detail', sale_id=sale.sale_id) }}" class="btn btn-secondary">Cancelar</a>
     </div>
 </form>
+
+<script>
+(function () {
+    const reemb = document.getElementById('reembolso_efectivo');
+    const caja = document.querySelector('select[name="caja_user_id"]');
+    function validar() {
+        const monto = parseFloat(reemb.value || '0') || 0;
+        if (caja) caja.required = monto > 0;
+    }
+    if (reemb) reemb.addEventListener('input', validar);
+    validar();
+})();
+</script>
 
 {% endblock %}

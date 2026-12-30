@@ -4,6 +4,9 @@
 {% set compacta = estilo == 'compacta' %}
 {% set modo_simple = (modo_simple if modo_simple is defined else False) or (estilo == 'solo_codigo_precio') or (tamano.ancho == 30 and tamano.alto == 30) %}
 {% set mostrar_logo = (not modo_simple) and logo_etiqueta_url is defined and logo_etiqueta_url %}
+{% set columnas = columnas if columnas is defined else 1 %}
+{% set separacion = separacion if separacion is defined else 0 %}
+{% set ancho_total = ancho_total if ancho_total is defined else tamano.ancho %}
 {% set logo_alto = 9.2 if tamano.alto <= 25 else (12.0 if tamano.alto <= 30 else (15.0 if tamano.alto <= 40 else 20.0)) %}
 {% set logo_ancho = [(tamano.ancho * 0.34)|round(1), (logo_alto * 1.2)|round(1)]|min %}
 {% set alto_barras_mm = (10.5 if tamano.alto <= 25 else (11.0 if tamano.alto <= 30 else (14.0 if tamano.alto <= 40 else (18.0 if tamano.alto <= 50 else 18.0)))) if mostrar_logo else (11.0 if tamano.alto <= 25 else (13.0 if tamano.alto <= 30 else (17.0 if tamano.alto <= 40 else 20.0))) %}
@@ -15,14 +18,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Etiquetas — {{ tamano.etiqueta }}</title>
     <style>
-        :root { --w: {{ tamano.ancho }}mm; --h: {{ tamano.alto }}mm; }
-        @page { size: {{ tamano.ancho }}mm {{ tamano.alto }}mm; margin: 0; }
+        :root { --w: {{ tamano.ancho }}mm; --h: {{ tamano.alto }}mm; --gap: {{ separacion }}mm; }
+        @page { size: {{ ancho_total }}mm {{ tamano.alto }}mm; margin: 0; }
         html, body { margin: 0; padding: 0; background: #fff; }
         body {
             font-family: "Arial", "Helvetica", sans-serif;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
         }
+        .fila-etiquetas {
+            display: grid;
+            grid-template-columns: repeat({{ columnas }}, var(--w));
+            column-gap: var(--gap);
+            width: {{ ancho_total }}mm;
+            align-items: start;
+            page-break-after: always;
+            break-after: page;
+        }
+        .fila-etiquetas:last-child { page-break-after: auto; break-after: auto; }
         .etiqueta {
             width: var(--w);
             height: var(--h);
@@ -34,10 +47,7 @@
             justify-content: flex-start;
             overflow: hidden;
             background: #fff;
-            page-break-after: always;
-            break-after: page;
         }
-        .etiqueta:last-child { page-break-after: auto; break-after: auto; }
         .etiqueta.etiqueta-simple {
             justify-content: center;
             gap: .7mm;
@@ -103,7 +113,6 @@
             padding: .2mm 0;
         }
         .barras { width: 100%; display: flex; justify-content: center; align-items: center; min-height: 0; }
-        /* El SVG ya incluye los numeros justo debajo de las barras, alineados a su ancho */
         .barras svg {
             width: 100%;
             height: {{ alto_svg_barras }}mm;
@@ -154,17 +163,18 @@
         .acciones .btn.sec { background: rgba(255,255,255,.14); color: #fff; }
         @media screen {
             body { background: #e9eef2; padding: 6mm; }
+            .fila-etiquetas { margin: 0 auto 4mm; align-items: stretch; }
             .etiqueta {
                 background: #fff;
                 border: 1px dashed #b9c4cf;
-                margin: 0 auto 4mm;
                 box-shadow: 0 3px 10px rgba(0,0,0,.08);
             }
         }
         @media print {
             .acciones { display: none !important; }
             html, body { background: #fff; margin: 0; padding: 0; }
-            /* Restar 0.3 mm evita que el redondeo de mm a px de Chrome genere una pagina en blanco entre etiquetas */
+            .fila-etiquetas { margin: 0; }
+            /* Restar 0.3 mm evita que el redondeo de mm a px de Chrome genere una pagina en blanco */
             .etiqueta {
                 border: 0; margin: 0; box-shadow: none;
                 height: calc(var(--h) - 0.3mm);
@@ -177,6 +187,7 @@
             border: .3mm solid #000; display: flex; flex-direction: column;
             align-items: center; justify-content: center; text-align: center;
             line-height: 1.15; font-weight: 700; color: #000;
+            overflow: hidden;
         }
         .etiqueta-calibracion .caja-cal small { font-weight: 400; font-size: 5.5pt; }
     </style>
@@ -185,23 +196,29 @@
 
 <div class="acciones no-print">
     <strong>{{ total_etiquetas }} etiqueta(s)</strong>
-    <span class="opacity-75 small">{{ tamano.etiqueta }} &middot; {{ estilo }} &middot; {{ lista|capitalize }}</span>
+    <span class="opacity-75 small">{{ tamano.etiqueta }} &middot; {{ estilo }} &middot; {{ lista|capitalize }} &middot; {{ columnas }} por fila{% if columnas > 1 %} (separación {{ separacion }} mm, ancho total {{ ancho_total }} mm){% endif %}</span>
     <span class="ms-auto"></span>
-    <button type="button" class="btn" onclick="window.print()">🖨️ Imprimir</button>
+    <button type="button" class="btn" onclick="window.print()">Imprimir</button>
     <button type="button" class="btn sec" onclick="window.close()">Cerrar</button>
 </div>
 
 {% if calibracion %}
-    <div class="etiqueta etiqueta-calibracion">
-        <div class="caja-cal" style="font-size: {{ '9pt' if tamano.ancho >= 38 and tamano.alto >= 25 else '6.5pt' }};">
-            <div>PRUEBA</div>
-            <div>{{ tamano.ancho }} &times; {{ tamano.alto }} mm</div>
-            <small>Si sale cortada, corrida o en blanco: revisa el tama&ntilde;o de papel del driver y calibra la Zebra.</small>
+    <div class="fila-etiquetas">
+        {% for _ in range(columnas) %}
+        <div class="etiqueta etiqueta-calibracion">
+            <div class="caja-cal" style="font-size: {{ '9pt' if tamano.ancho >= 38 and tamano.alto >= 25 else '6.5pt' }};">
+                <div>PRUEBA</div>
+                <div>{{ tamano.ancho }} &times; {{ tamano.alto }} mm</div>
+                <small>Columna {{ loop.index }} de {{ columnas }}</small>
+            </div>
         </div>
+        {% endfor %}
     </div>
 {% elif items %}
-    {% for item in items %}
-        {% for _ in range(item.qty) %}
+    {% for fila in etiquetas|batch(columnas) %}
+    <div class="fila-etiquetas">
+        {% for item in fila %}
+        {% if item %}
         {% set nombre = item.product.name or '' %}
         <div class="etiqueta{% if modo_simple %} etiqueta-simple{% endif %}">
             {% if not modo_simple %}
@@ -235,7 +252,9 @@
             </div>
             {% endif %}
         </div>
+        {% endif %}
         {% endfor %}
+    </div>
     {% endfor %}
 
 {% else %}

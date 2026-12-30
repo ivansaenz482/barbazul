@@ -25,7 +25,7 @@ ESTILOS = {
 
 ESTILO_DEFAULT = "estandar"
 
-TAMANO_DEFAULT = "50x25"
+TAMANO_DEFAULT = "32x25"
 
 
 import math

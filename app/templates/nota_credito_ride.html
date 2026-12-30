@@ -31,6 +31,10 @@
                 <tr><th>Fecha</th><td>{{ nc.fecha.strftime("%d/%m/%Y") }}</td></tr>
                 <tr><th>Documento sustento</th><td>Factura #{{ nc.sale_id }}</td></tr>
                 <tr><th>Motivo</th><td>{{ nc.motivo_label() }}</td></tr>
+                <tr><th>Vendedor</th><td>{{ nc.seller.name if nc.seller else "—" }}</td></tr>
+                {% if nc.reembolso_efectivo and nc.reembolso_efectivo > 0 %}
+                <tr><th>Salida de efectivo</th><td>${{ "%.2f"|format(nc.reembolso_efectivo) }}{% if nc.caja_user %} (Caja de {{ nc.caja_user.full_name }}){% endif %}</td></tr>
+                {% endif %}
             </table>
         </div>
     </div>

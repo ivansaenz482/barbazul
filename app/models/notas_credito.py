@@ -14,11 +14,15 @@ class NotaCredito(db.Model):
     fecha = db.Column(db.Date, nullable=False)
     sale_id = db.Column(db.Integer, db.ForeignKey("sales.sale_id"), nullable=False)
     customer_id = db.Column(db.Integer, db.ForeignKey("customers.customer_id"))
-    motivo = db.Column(db.Enum("devolucion", "descuento", "error", "otro"), default="devolucion")
+    motivo = db.Column(db.String(30), default="devolucion")
     bodega = db.Column(db.String(30), default="local")
     subtotal = db.Column(db.Numeric(12, 2), default=0)
     valor_iva = db.Column(db.Numeric(12, 2), default=0)
     total = db.Column(db.Numeric(12, 2), default=0)
+    # Salida de efectivo real por devolución (0 si es cambio, crédito o no hubo reembolso en efectivo)
+    reembolso_efectivo = db.Column(db.Numeric(12, 2), default=0)
+    caja_user_id = db.Column(db.Integer, db.ForeignKey("users.user_id"))
+    seller_id = db.Column(db.Integer, db.ForeignKey("sellers.seller_id"))
     observaciones = db.Column(db.String(255))
     sri_clave_acceso = db.Column(db.String(80))
     sri_xml = db.Column(db.Text)
@@ -29,6 +33,8 @@ class NotaCredito(db.Model):
     sale = db.relationship("Sale")
     customer = db.relationship("Customer")
     creator = db.relationship("User", foreign_keys=[created_by])
+    caja_user = db.relationship("User", foreign_keys=[caja_user_id])
+    seller = db.relationship("Seller", foreign_keys=[seller_id])
     details = db.relationship("NotaCreditoDetail", backref="nota", cascade="all, delete-orphan")
 
     def total_unidades(self):
@@ -37,6 +43,7 @@ class NotaCredito(db.Model):
     def motivo_label(self):
         return {
             "devolucion": "Devolución de mercadería",
+            "cambio": "Cambio de producto",
             "descuento": "Descuento posterior",
             "error": "Corrección por error",
             "otro": "Otro",
