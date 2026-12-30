@@ -8,7 +8,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
-from app.models import Sale, SaleDetail, Customer, User, DeliveryGuide, Payment, Product, Category, Supplier, PurchaseInvoice, SupplierPayment, Seller, Expense, Employee, CommissionPayment, MechanicPayment, SalesGoal, AuditLog, InventoryMovement, HistorialVenta, HistorialVentaDetalle, HistorialArticuloMarca
+from app.models import Sale, SaleDetail, Customer, User, DeliveryGuide, Payment, Product, Category, Supplier, PurchaseInvoice, SupplierPayment, Seller, Expense, Employee, CommissionPayment, MechanicPayment, SalesGoal, AuditLog, InventoryMovement, HistorialVenta, HistorialVentaDetalle, HistorialArticuloMarca, SriConfig
 from app.extensions import db
 from app.utils import role_required, perm_required
 from app.dinero import parsear_monto, como_float
@@ -2303,18 +2303,14 @@ def _etiqueta_periodo_marca(clave, agrupacion):
         return clave
 
 
-@reports_bp.route("/ventas-por-marca")
-@login_required
-@role_required("administrador")
-def ventas_por_marca():
-    """Ventas por marca (historial SISCOM + ventas nuevas), por día, mes o año."""
+def _datos_ventas_por_marca(agrupacion="mes", marca_sel="", desde=None, hasta=None):
     hoy = date.today()
-    agrupacion = (request.args.get("agrupacion") or "mes").strip().lower()
     if agrupacion not in ("dia", "mes", "anio"):
         agrupacion = "mes"
-    marca_sel = (request.args.get("marca") or "").strip()
-    desde = _fecha_marca(request.args.get("desde"), date(hoy.year, 1, 1))
-    hasta = _fecha_marca(request.args.get("hasta"), hoy)
+    if not isinstance(desde, date):
+        desde = date(hoy.year, 1, 1)
+    if not isinstance(hasta, date):
+        hasta = hoy
     if hasta < desde:
         desde, hasta = hasta, desde
     inicio_dt = datetime.combine(desde, datetime.min.time())
@@ -2322,6 +2318,7 @@ def ventas_por_marca():
 
     marcas_data = {}
     periodos = set()
+    detalles = {}
 
     def _acumular(marca, fecha, cantidad, neto, total):
         marca = (marca or "Sin marca").strip() or "Sin marca"
@@ -2339,19 +2336,44 @@ def ventas_por_marca():
         d["total"] += total
         d["periodos"][clave] = d["periodos"].get(clave, 0.0) + total
 
+    def _reg_detalle(key, fecha, comprobante, tipo_doc, cliente, marca, medio, vendedor,
+                     unidades, total, producto="", codigo=""):
+        d = detalles.get(key)
+        if d is None:
+            d = {
+                "fecha": fecha, "comprobante": comprobante or "", "tipo_doc": tipo_doc or "",
+                "cliente": cliente or "Consumidor Final", "marca": marca or "Sin marca",
+                "medio": medio or "No registrado", "vendedor": vendedor or "",
+                "unidades": 0.0, "total": 0.0, "productos": [],
+            }
+            detalles[key] = d
+        d["unidades"] += float(unidades or 0)
+        d["total"] += float(total or 0)
+        label = (producto or "").strip()
+        if codigo and label and str(codigo).lower() not in label.lower():
+            label = f"{label} ({codigo})"
+        if not label:
+            label = str(codigo or "").strip()
+        if label and label not in d["productos"]:
+            d["productos"].append(label)
+
     # 1) Historial SISCOM (tablas separadas): se distribuye el total de cada
     #    factura/nota entre sus lineas/marcas de forma proporcional.
     HV, HD, HAM = HistorialVenta, HistorialVentaDetalle, HistorialArticuloMarca
-    cabeceras = {
-        hid: (fecha, documento, float(total or 0))
-        for hid, fecha, documento, total in db.session.query(
-            HV.id, HV.fecha, HV.documento, HV.total
-        ).filter(HV.estado == "activa", HV.fecha >= inicio_dt, HV.fecha < fin_dt).all()
-    }
+    cabeceras = {}
+    for (hid, fecha, documento, doc_label, numero, numero_doc, est, pto, sec,
+         forma, forma_lbl, vend, cliente, total) in db.session.query(
+            HV.id, HV.fecha, HV.documento, HV.documento_label, HV.numero,
+            HV.numero_documento, HV.establecimiento, HV.punto_emision, HV.secuencial,
+            HV.forma_pago, HV.forma_pago_label, HV.vendedor_nombre, HV.cliente_nombre, HV.total,
+    ).filter(HV.estado == "activa", HV.fecha >= inicio_dt, HV.fecha < fin_dt).all():
+        cabeceras[hid] = (fecha, documento, total, doc_label, numero, numero_doc,
+                          est, pto, sec, forma, forma_lbl, vend, cliente)
+
     lineas_hist = (
         db.session.query(
             HD.venta_id, HD.cantidad, HD.total_linea, HD.iva_pct,
-            Product.brand, HAM.marca,
+            Product.brand, HAM.marca, HD.nombre, HD.codigo, Product.name,
         )
         .join(HV, HV.id == HD.venta_id)
         .outerjoin(Product, Product.product_id == HD.product_id)
@@ -2360,15 +2382,29 @@ def ventas_por_marca():
         .all()
     )
     por_venta = {}
-    for vid, cantidad, total_linea, iva_pct, brand_prod, brand_hist in lineas_hist:
+    for vid, cantidad, total_linea, iva_pct, brand_prod, brand_hist, h_nombre, h_codigo, p_nombre in lineas_hist:
         if vid not in cabeceras:
             continue
-        por_venta.setdefault(vid, []).append((cantidad, total_linea, iva_pct, brand_prod, brand_hist))
+        por_venta.setdefault(vid, []).append((cantidad, total_linea, iva_pct, brand_prod, brand_hist, h_nombre, h_codigo, p_nombre))
     for vid, filas in por_venta.items():
-        fecha, documento, total_cab = cabeceras[vid]
-        suma_lineas = sum(float(t or 0) for _c, t, _iv, _bp, _bh in filas)
-        factor = (total_cab / suma_lineas) if suma_lineas > 0 and total_cab > 0 else 1.0
-        for cantidad, total_linea, iva_pct, brand_prod, brand_hist in filas:
+        fecha, documento, total_cab, doc_label, numero, numero_doc, est, pto, sec, forma, forma_lbl, vend, cliente = cabeceras[vid]
+        tipo_doc = (doc_label or "").strip()
+        if not tipo_doc:
+            tipo_doc = {"factura": "Factura", "nota_venta": "Nota de Venta"}.get(documento, (documento or "Comprobante").capitalize())
+        if numero_doc:
+            comprobante = str(numero_doc)
+        elif est and pto and sec:
+            comprobante = f"{est}-{pto}-{sec}"
+        elif numero is not None:
+            comprobante = f"{tipo_doc} #{numero}"
+        else:
+            comprobante = f"Hist?rico #{vid}"
+        medio = (forma_lbl or forma or "").strip() or "No registrado"
+        cliente_txt = (cliente or "").strip() or "Consumidor Final"
+        vendedor_txt = (vend or "").strip()
+        suma_lineas = sum(float(t or 0) for _c, t, _iv, _bp, _bh, _hn, _hc, _pn in filas)
+        factor = (float(total_cab or 0) / suma_lineas) if suma_lineas > 0 and float(total_cab or 0) > 0 else 1.0
+        for cantidad, total_linea, iva_pct, brand_prod, brand_hist, h_nombre, h_codigo, p_nombre in filas:
             marca = brand_prod or brand_hist or "Sin marca"
             cant = float(cantidad or 0)
             total = float(total_linea or 0) * factor
@@ -2377,15 +2413,30 @@ def ventas_por_marca():
             else:
                 neto = total
             _acumular(marca, fecha, cant, neto, total)
+            if not marca_sel or marca.lower() == marca_sel.lower():
+                _reg_detalle(
+                    ("h", vid, marca.lower()), fecha, comprobante, tipo_doc,
+                    cliente_txt, marca, medio, vendedor_txt, cant, total,
+                    producto=(p_nombre or h_nombre or ""), codigo=(h_codigo or ""),
+                )
 
     # 2) Ventas nuevas de NovaSysT (operativas)
     filas_nuevas = (
         db.session.query(
-            Sale.sale_date, SaleDetail.quantity, SaleDetail.unit_price,
+            Sale.sale_id, Sale.sale_date, SaleDetail.quantity, SaleDetail.unit_price,
             Sale.document_type, Sale.iva_porcentaje, Product.brand,
+            Product.name, Product.sku, Product.barcode,
+            Customer.full_name, Sale.payment_type, Sale.sri_secuencial,
+            SriConfig.establecimiento, SriConfig.punto_emision,
+            Seller.name, User.full_name,
         )
+        .select_from(Sale)
         .join(SaleDetail, SaleDetail.sale_id == Sale.sale_id)
         .join(Product, Product.product_id == SaleDetail.product_id)
+        .join(Customer, Customer.customer_id == Sale.customer_id)
+        .outerjoin(SriConfig, SriConfig.id == Sale.sri_emisor_id)
+        .outerjoin(Seller, Seller.seller_id == Sale.vendedor_id)
+        .outerjoin(User, User.user_id == Sale.user_id)
         .filter(
             Sale.liquidada.is_(True),
             Sale.document_type != "proforma",
@@ -2394,17 +2445,64 @@ def ventas_por_marca():
         )
         .all()
     )
-    for fecha, cantidad, precio, documento, iva_pct, brand_prod in filas_nuevas:
+    pagos_por_venta = {}
+    try:
+        pagos = (
+            Payment.query
+            .join(Sale, Sale.sale_id == Payment.sale_id)
+            .filter(
+                Sale.liquidada.is_(True),
+                Sale.document_type != "proforma",
+                Sale.sale_date >= inicio_dt,
+                Sale.sale_date < fin_dt,
+            )
+            .order_by(Payment.payment_id)
+            .all()
+        )
+        for pg in pagos:
+            pagos_por_venta.setdefault(pg.sale_id, []).append(pg.metodo_label())
+    except Exception:
+        pagos_por_venta = {}
+
+    for (sid, sale_date, cantidad, precio, documento, iva_pct, brand_prod,
+         pname, psku, pbarcode, cliente, payment_type, sri_sec,
+         est, pto, vend_name, user_name) in filas_nuevas:
         marca = brand_prod or "Sin marca"
         cant = float(cantidad or 0)
         bruto = float(precio or 0) * cant
         if documento == "factura" and float(iva_pct or 0) > 0:
-            neto = bruto / (1 + float(iva_pct) / 100.0)
+            neto = bruto / (1 + float(iva_pct or 0) / 100.0)
             total = bruto
         else:
             neto = bruto
             total = bruto
-        _acumular(marca, fecha, cant, neto, total)
+        _acumular(marca, sale_date, cant, neto, total)
+        if marca_sel and marca.lower() != marca_sel.lower():
+            continue
+        tipo_doc = {
+            "factura": "Factura", "nota_venta_autorizada": "Nota de Venta",
+            "nota_pedido": "Nota de Pedido", "proforma": "Proforma",
+        }.get(documento, (documento or "Comprobante").capitalize())
+        if documento == "factura":
+            if est and pto and sri_sec:
+                comprobante = f"{est}-{pto}-{int(sri_sec):09d}"
+            else:
+                comprobante = f"Factura #{sid}"
+        else:
+            comprobante = f"{tipo_doc} #{sid}"
+        labels = list(dict.fromkeys(pagos_por_venta.get(sid) or []))
+        if labels:
+            medio = " + ".join(labels)
+        elif payment_type == "credito":
+            medio = "Crédito (pendiente)"
+        else:
+            medio = "Efectivo"
+        vendedor = (vend_name or user_name or "").strip()
+        _reg_detalle(
+            ("n", sid, marca.lower()), sale_date, comprobante, tipo_doc,
+            cliente or "Consumidor Final", marca, medio, vendedor, cant, total,
+            producto=pname or "", codigo=psku or pbarcode or "",
+        )
 
     totales_marcas = sorted(marcas_data.values(), key=lambda x: (-x["total"], x["marca"]))
     gran_total = sum(m["total"] for m in totales_marcas)
@@ -2444,19 +2542,993 @@ def ventas_por_marca():
         pass
     marcas_opciones = sorted(marcas_opciones, key=lambda x: x.lower())
 
+    detalle = []
+    for d in detalles.values():
+        productos_txt = ", ".join(d["productos"][:4]) + (" ..." if len(d["productos"]) > 4 else "")
+        fecha_dt = d["fecha"]
+        detalle.append({
+            "fecha": fecha_dt.strftime("%d/%m/%Y %H:%M") if fecha_dt else "",
+            "fecha_orden": fecha_dt or datetime.min,
+            "comprobante": d["comprobante"],
+            "tipo_doc": d["tipo_doc"],
+            "cliente": d["cliente"],
+            "marca": d["marca"],
+            "productos": productos_txt,
+            "unidades": round(d["unidades"], 2),
+            "total": round(d["total"], 2),
+            "medio": d["medio"],
+            "vendedor": d["vendedor"],
+        })
+    detalle.sort(key=lambda x: x["fecha_orden"], reverse=True)
+
+    return {
+        "agrupacion": agrupacion,
+        "agrupacion_label": {"dia": "Día", "mes": "Mes", "anio": "Año"}.get(agrupacion, "Mes"),
+        "marca_sel": marca_sel,
+        "desde": desde.isoformat(),
+        "hasta": hasta.isoformat(),
+        "desde_obj": desde,
+        "hasta_obj": hasta,
+        "resumen_marcas": resumen_marcas,
+        "matriz_filas": matriz_filas,
+        "etiquetas_periodos": etiquetas_periodos,
+        "totales_periodo": totales_periodo,
+        "gran_total": round(gran_total, 2),
+        "gran_unidades": round(gran_unidades, 2),
+        "total_marcas": len(resumen_marcas),
+        "marcas_opciones": marcas_opciones,
+        "detalle": detalle,
+        "total_detalle": len(detalle),
+    }
+
+
+def _args_ventas_por_marca():
+    hoy = date.today()
+    agrupacion = (request.args.get("agrupacion") or "mes").strip().lower()
+    if agrupacion not in ("dia", "mes", "anio"):
+        agrupacion = "mes"
+    marca_sel = (request.args.get("marca") or "").strip()
+    desde = _fecha_marca(request.args.get("desde"), date(hoy.year, 1, 1))
+    hasta = _fecha_marca(request.args.get("hasta"), hoy)
+    return agrupacion, marca_sel, desde, hasta
+
+
+@reports_bp.route("/ventas-por-marca")
+@login_required
+@role_required("administrador")
+def ventas_por_marca():
+    """Ventas por marca (historial SISCOM + ventas nuevas), por día, mes o año."""
+    agrupacion, marca_sel, desde, hasta = _args_ventas_por_marca()
+    contexto = _datos_ventas_por_marca(agrupacion, marca_sel, desde, hasta)
+    detalle = contexto["detalle"]
+    q = (request.args.get("q") or "").strip()
+    if q:
+        ql = q.lower()
+        detalle = [
+            d for d in detalle
+            if ql in (d["comprobante"] + " " + d["cliente"] + " " + d["productos"] + " " +
+                      d["marca"] + " " + d["medio"] + " " + d["vendedor"]).lower()
+        ]
+    total_detalle = len(detalle)
+    try:
+        page = max(1, int(request.args.get("page") or 1))
+    except (TypeError, ValueError):
+        page = 1
+    per_page = 50
+    pages = max(1, (total_detalle + per_page - 1) // per_page)
+    if page > pages:
+        page = pages
+    detalle_pagina = detalle[(page - 1) * per_page: page * per_page]
+    contexto.update({
+        "detalle": detalle,
+        "detalle_pagina": detalle_pagina,
+        "detalle_total": total_detalle,
+        "q": q,
+        "page": page,
+        "pages": pages,
+        "per_page": per_page,
+        "generado": datetime.now().strftime("%d/%m/%Y %H:%M"),
+    })
+    return render_template("reports_ventas_por_marca.html", **contexto)
+
+
+@reports_bp.route("/ventas-por-marca/excel")
+@login_required
+@role_required("administrador")
+def ventas_por_marca_excel():
+    agrupacion, marca_sel, desde, hasta = _args_ventas_por_marca()
+    d = _datos_ventas_por_marca(agrupacion, marca_sel, desde, hasta)
+    wb = Workbook()
+    fill = PatternFill(start_color="145369", end_color="145369", fill_type="solid")
+    font = Font(bold=True, color="FFFFFF")
+
+    ws = wb.active
+    ws.title = "Resumen"
+    ws["A1"] = "Reporte de Ventas por Marca"
+    ws["A1"].font = Font(size=14, bold=True, color="145369")
+    ws["A2"] = (f"Del {d['desde']} al {d['hasta']} | Agrupado por {d['agrupacion_label']}"
+                + (f" | Marca: {marca_sel}" if marca_sel else "")
+                + f" | Generado: {datetime.now().strftime('%d/%m/%Y %H:%M')}")
+    ws["A2"].font = Font(size=9, italic=True, color="6b7c85")
+    ws.append([])
+    ws.append(["Marca", "Unidades", "Venta neta", "Venta total", "% participación"])
+    for c in ws[4]:
+        c.font = font
+        c.fill = fill
+        c.alignment = Alignment(horizontal="center")
+    for m in d["resumen_marcas"]:
+        ws.append([m["marca"], m["unidades"], m["neto"], m["total"], m["participacion"]])
+    ws.append(["TOTAL", d["gran_unidades"], round(sum(m["neto"] for m in d["resumen_marcas"]), 2),
+               d["gran_total"], 100.00])
+    for c in ws[ws.max_row]:
+        c.font = Font(bold=True)
+    for col, ancho in zip("ABCDE", [32, 12, 14, 14, 16]):
+        ws.column_dimensions[col].width = ancho
+
+    ws2 = wb.create_sheet("Evolucion")
+    ws2.append(["Marca"] + list(d["etiquetas_periodos"]) + ["Total"])
+    for c in ws2[1]:
+        c.font = font
+        c.fill = fill
+        c.alignment = Alignment(horizontal="center")
+    for f in d["matriz_filas"]:
+        ws2.append([f["marca"]] + list(f["valores"]) + [f["total"]])
+    ws2.append(["Total"] + list(d["totales_periodo"]) + [d["gran_total"]])
+    for c in ws2[ws2.max_row]:
+        c.font = Font(bold=True)
+    ws2.column_dimensions["A"].width = 28
+
+    ws3 = wb.create_sheet("Detalle")
+    headers = ["Fecha", "Comprobante", "Tipo documento", "Cliente", "Marca", "Producto(s)",
+               "Unidades", "Total", "Medio de venta", "Vendedor"]
+    for col, titulo in enumerate(headers, start=1):
+        c = ws3.cell(row=1, column=col, value=titulo)
+        c.font = font
+        c.fill = fill
+        c.alignment = Alignment(horizontal="center")
+    for i, r in enumerate(d["detalle"], start=2):
+        valores = [r["fecha"], r["comprobante"], r["tipo_doc"], r["cliente"], r["marca"],
+                   r["productos"], r["unidades"], r["total"], r["medio"], r["vendedor"]]
+        for col, valor in enumerate(valores, start=1):
+            ws3.cell(row=i, column=col, value=valor)
+    for i, ancho in enumerate([18, 20, 16, 30, 20, 38, 10, 12, 30, 22], start=1):
+        ws3.column_dimensions[get_column_letter(i)].width = ancho
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    return send_file(
+        buffer, as_attachment=True,
+        download_name=f"ventas_por_marca_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+@reports_bp.route("/ventas-por-marca/pdf")
+@login_required
+@role_required("administrador")
+def ventas_por_marca_pdf():
+    agrupacion, marca_sel, desde, hasta = _args_ventas_por_marca()
+    d = _datos_ventas_por_marca(agrupacion, marca_sel, desde, hasta)
+    lineas = [
+        f"Del {d['desde']} al {d['hasta']} | Agrupado por: {d['agrupacion_label']}"
+        + (f" | Marca: {marca_sel}" if marca_sel else "")
+        + f" | Generado: {datetime.now().strftime('%d/%m/%Y %H:%M')}",
+        f"Venta total: ${d['gran_total']:.2f} | Unidades: {d['gran_unidades']:.0f} | Marcas con ventas: {d['total_marcas']}",
+        "Incluye historial SISCOM y ventas nuevas de NovaSysT. La venta total suma IVA en facturas; la venta neta no incluye IVA.",
+    ]
+    filas_marcas = [
+        [m["marca"], f"{m['unidades']:.0f}", f"${m['neto']:.2f}", f"${m['total']:.2f}", f"{m['participacion']:.2f}%"]
+        for m in d["resumen_marcas"]
+    ]
+    filas_matriz = [
+        [f["marca"]] + [f"${v:.2f}" if v else "-" for v in f["valores"]] + [f"${f['total']:.2f}"]
+        for f in d["matriz_filas"]
+    ]
+    filas_detalle = [
+        [r["fecha"], r["comprobante"], r["tipo_doc"], r["cliente"], r["marca"], r["productos"],
+         f"{r['unidades']:.0f}", f"${r['total']:.2f}", r["medio"], r["vendedor"]]
+        for r in d["detalle"]
+    ]
+    n_per = len(d["etiquetas_periodos"])
+    tablas = [
+        {
+            "titulo": "Resumen por marca",
+            "headers": ["Marca", "Unidades", "Venta neta", "Venta total", "% participación"],
+            "widths": [28, 12, 14, 14, 14],
+            "align": ["l", "r", "r", "r", "r"],
+            "filas": filas_marcas,
+        },
+        {
+            "titulo": "Evolución por periodo (venta total $)",
+            "headers": ["Marca"] + list(d["etiquetas_periodos"]) + ["Total"],
+            "widths": [24] + [max(2.5, 10 / max(n_per, 1))] * n_per + [10],
+            "align": ["l"] + ["r"] * (n_per + 1),
+            "filas": filas_matriz,
+            "size": 6.5 if n_per > 12 else 7.2,
+        },
+        {
+            "titulo": "Detalle de ventas por marca (comprobante y medio de venta)",
+            "headers": ["Fecha", "Comprobante", "Documento", "Cliente", "Marca", "Producto(s)",
+                        "Und.", "Total", "Medio de venta", "Vendedor"],
+            "widths": [10, 15, 10, 20, 14, 26, 6, 9, 20, 16],
+            "align": ["l", "l", "l", "l", "l", "l", "r", "r", "l", "l"],
+            "filas": filas_detalle,
+            "size": 6.6,
+        },
+    ]
+    pdf = _pdf_reporte("Ventas por Marca", "Historial SISCOM + ventas nuevas de NovaSysT", lineas, tablas, landscape=True)
+    nombre = f"ventas_por_marca_{datetime.now().strftime('%Y%m%d_%H%M')}.pdf"
+    return send_file(io.BytesIO(pdf), as_attachment=True, download_name=nombre, mimetype="application/pdf")
+
+
+# =====================================================================
+# PRODUCTOS MAS VENDIDOS (analisis por mes o anio)
+# Historial SISCOM + ventas nuevas de NovaSysT
+# =====================================================================
+
+def _fmt_unidades(valor):
+    valor = round(float(valor or 0), 2)
+    if abs(valor - round(valor)) < 0.005:
+        return f"{int(round(valor)):,}".replace(",", ".")
+    return f"{valor:,.2f}".replace(",", ".")
+
+
+def _totales_ventas_periodo(desde, hasta):
+    ini_dt = datetime.combine(desde, datetime.min.time())
+    fin_dt = datetime.combine(hasta + timedelta(days=1), datetime.min.time())
+    hist = (
+        db.session.query(
+            db.func.coalesce(db.func.sum(HistorialVentaDetalle.cantidad), 0),
+            db.func.coalesce(db.func.sum(HistorialVentaDetalle.total_linea), 0),
+        )
+        .join(HistorialVenta, HistorialVenta.id == HistorialVentaDetalle.venta_id)
+        .filter(
+            HistorialVenta.estado == "activa",
+            HistorialVenta.fecha >= ini_dt,
+            HistorialVenta.fecha < fin_dt,
+        )
+        .first()
+    )
+    nuevas = (
+        db.session.query(
+            db.func.coalesce(db.func.sum(SaleDetail.quantity), 0),
+            db.func.coalesce(db.func.sum(SaleDetail.quantity * SaleDetail.unit_price), 0),
+        )
+        .join(Sale, Sale.sale_id == SaleDetail.sale_id)
+        .filter(
+            Sale.liquidada.is_(True),
+            Sale.document_type != "proforma",
+            Sale.sale_date >= ini_dt,
+            Sale.sale_date < fin_dt,
+        )
+        .first()
+    )
+    unidades = float(hist[0] or 0) + float(nuevas[0] or 0)
+    total = float(hist[1] or 0) + float(nuevas[1] or 0)
+    return round(unidades, 2), round(total, 2)
+
+
+def _datos_productos_mas_vendidos(modo="anio", anio=None, mes=None, todos=False):
+    hoy = date.today()
+    try:
+        anio = int(anio)
+    except (TypeError, ValueError):
+        anio = hoy.year
+    try:
+        mes = int(mes)
+    except (TypeError, ValueError):
+        mes = hoy.month
+    if anio < 2000 or anio > 2100:
+        anio = hoy.year
+    if mes < 1 or mes > 12:
+        mes = hoy.month
+    modo = (modo or "anio").strip().lower()
+    if modo not in ("anio", "mes"):
+        modo = "anio"
+
+    if modo == "anio":
+        desde = date(anio, 1, 1)
+        hasta = date(anio, 12, 31)
+        claves = [f"{m:02d}" for m in range(1, 13)]
+        etiquetas = list(_MESES_CORTOS)
+        periodo_label = f"Año {anio}"
+        prev_desde = date(anio - 1, 1, 1)
+        prev_hasta = date(anio - 1, 12, 31)
+        prev_label = f"Año {anio - 1}"
+        nombre_mejor = "mes"
+
+        def clave_de(fecha):
+            return f"{fecha.month:02d}"
+    else:
+        ultimo = monthrange(anio, mes)[1]
+        desde = date(anio, mes, 1)
+        hasta = date(anio, mes, ultimo)
+        claves = [f"{d:02d}" for d in range(1, ultimo + 1)]
+        etiquetas = [str(d) for d in range(1, ultimo + 1)]
+        periodo_label = f"{_MESES_CORTOS[mes - 1]} {anio}"
+        if mes == 1:
+            prev_anio, prev_mes = anio - 1, 12
+        else:
+            prev_anio, prev_mes = anio, mes - 1
+        prev_desde = date(prev_anio, prev_mes, 1)
+        prev_hasta = date(prev_anio, prev_mes, monthrange(prev_anio, prev_mes)[1])
+        prev_label = f"{_MESES_CORTOS[prev_mes - 1]} {prev_anio}"
+        nombre_mejor = "día"
+
+        def clave_de(fecha):
+            return f"{fecha.day:02d}"
+
+    inicio_dt = datetime.combine(desde, datetime.min.time())
+    fin_dt = datetime.combine(hasta + timedelta(days=1), datetime.min.time())
+
+    productos = {}
+    periodos_unidades = {k: 0.0 for k in claves}
+    periodos_ingresos = {k: 0.0 for k in claves}
+    transacciones = set()
+    categorias_unidades = {}
+    marcas_unidades = {}
+
+    def agregar(clave, product_id, nombre, codigo, categoria, marca, fecha,
+                venta_ref, cantidad, total, neto, activo=True):
+        if isinstance(fecha, datetime):
+            fecha = fecha.date()
+        cantidad = float(cantidad or 0)
+        if cantidad <= 0:
+            return
+        total = float(total or 0)
+        neto = float(neto or 0)
+        prod = productos.get(clave)
+        if prod is None:
+            prod = {
+                "clave": clave,
+                "product_id": product_id,
+                "nombre": (nombre or "Sin nombre").strip() or "Sin nombre",
+                "codigo": (codigo or "").strip(),
+                "categoria": (categoria or "Sin categoría").strip() or "Sin categoría",
+                "marca": (marca or "Sin marca").strip() or "Sin marca",
+                "activo": bool(activo),
+                "unidades": 0.0,
+                "total": 0.0,
+                "neto": 0.0,
+                "transacciones": set(),
+                "periodos": {},
+                "primera": fecha,
+                "ultima": fecha,
+            }
+            productos[clave] = prod
+        prod["unidades"] += cantidad
+        prod["total"] += total
+        prod["neto"] += neto
+        prod["transacciones"].add(venta_ref)
+        if fecha < prod["primera"]:
+            prod["primera"] = fecha
+        if fecha > prod["ultima"]:
+            prod["ultima"] = fecha
+        k = clave_de(fecha)
+        prod["periodos"][k] = prod["periodos"].get(k, 0.0) + cantidad
+        if k not in periodos_unidades:
+            periodos_unidades[k] = 0.0
+            periodos_ingresos[k] = 0.0
+        periodos_unidades[k] += cantidad
+        periodos_ingresos[k] += total
+        transacciones.add(venta_ref)
+        categorias_unidades[prod["categoria"]] = categorias_unidades.get(prod["categoria"], 0.0) + cantidad
+        marcas_unidades[prod["marca"]] = marcas_unidades.get(prod["marca"], 0.0) + cantidad
+
+    # 1) Historial SISCOM (solo ventas activas)
+    cabeceras = {
+        hid: (fecha, documento)
+        for hid, fecha, documento in db.session.query(
+            HistorialVenta.id, HistorialVenta.fecha, HistorialVenta.documento
+        ).filter(
+            HistorialVenta.estado == "activa",
+            HistorialVenta.fecha >= inicio_dt,
+            HistorialVenta.fecha < fin_dt,
+        ).all()
+    }
+    filas_hist = (
+        db.session.query(
+            HistorialVentaDetalle.venta_id,
+            HistorialVentaDetalle.product_id,
+            HistorialVentaDetalle.legacy_articulo_id,
+            HistorialVentaDetalle.codigo,
+            HistorialVentaDetalle.nombre,
+            HistorialVentaDetalle.cantidad,
+            HistorialVentaDetalle.total_linea,
+            HistorialVentaDetalle.iva_pct,
+            Product.name,
+            Product.sku,
+            Product.barcode,
+            Product.brand,
+            Category.name,
+            HistorialArticuloMarca.marca,
+        )
+        .join(HistorialVenta, HistorialVenta.id == HistorialVentaDetalle.venta_id)
+        .outerjoin(Product, Product.product_id == HistorialVentaDetalle.product_id)
+        .outerjoin(Category, Category.category_id == Product.category_id)
+        .outerjoin(HistorialArticuloMarca,
+                   HistorialArticuloMarca.legacy_articulo_id == HistorialVentaDetalle.legacy_articulo_id)
+        .filter(
+            HistorialVenta.estado == "activa",
+            HistorialVenta.fecha >= inicio_dt,
+            HistorialVenta.fecha < fin_dt,
+        )
+        .all()
+    )
+    for (vid, pid, legacy_id, codigo_h, nombre_h, cantidad, total_linea, iva_pct,
+         pname, psku, pbarcode, pbrand, catname, hmarca) in filas_hist:
+        if vid not in cabeceras:
+            continue
+        fecha, documento = cabeceras[vid]
+        total = float(total_linea or 0)
+        iva = float(iva_pct or 0)
+        if documento == "factura" and iva > 0:
+            neto = total / (1 + iva / 100.0)
+        else:
+            neto = total
+        if pid:
+            clave = f"p{pid}"
+            nombre = pname or nombre_h or "Sin nombre"
+            codigo = psku or pbarcode or codigo_h or ""
+            categoria = catname or "Sin categoría"
+            marca = pbrand or hmarca or "Sin marca"
+        else:
+            base = legacy_id if legacy_id is not None else (codigo_h or nombre_h or "sin-id")
+            clave = f"h{base}"
+            nombre = nombre_h or "Sin nombre"
+            codigo = codigo_h or ""
+            categoria = "Sin categoría"
+            marca = hmarca or "Sin marca"
+        agregar(clave, pid, nombre, codigo, categoria, marca, fecha,
+                f"h{vid}", cantidad, total, neto, activo=True)
+
+    # 2) Ventas nuevas de NovaSysT (operativas, sin proformas)
+    filas_nuevas = (
+        db.session.query(
+            Sale.sale_id,
+            Sale.sale_date,
+            SaleDetail.quantity,
+            SaleDetail.unit_price,
+            Sale.document_type,
+            Sale.iva_porcentaje,
+            Product.product_id,
+            Product.name,
+            Product.sku,
+            Product.barcode,
+            Product.brand,
+            Product.active,
+            Category.name,
+        )
+        .join(SaleDetail, SaleDetail.sale_id == Sale.sale_id)
+        .join(Product, Product.product_id == SaleDetail.product_id)
+        .outerjoin(Category, Category.category_id == Product.category_id)
+        .filter(
+            Sale.liquidada.is_(True),
+            Sale.document_type != "proforma",
+            Sale.sale_date >= inicio_dt,
+            Sale.sale_date < fin_dt,
+        )
+        .all()
+    )
+    for (sid, sale_date, cantidad, precio, documento, iva_pct,
+         pid, pname, psku, pbarcode, pbrand, activo, catname) in filas_nuevas:
+        cantidad = float(cantidad or 0)
+        total = round(float(precio or 0) * cantidad, 2)
+        iva = float(iva_pct or 0)
+        if documento == "factura" and iva > 0:
+            neto = total / (1 + iva / 100.0)
+        else:
+            neto = total
+        codigo = psku or pbarcode or ""
+        agregar(f"p{pid}", pid, pname, codigo, catname or "Sin categoría",
+                pbrand or "Sin marca", sale_date.date(),
+                f"n{sid}", cantidad, total, neto, activo=bool(activo))
+
+    total_unidades = round(sum(p["unidades"] for p in productos.values()), 2)
+    total_ingresos = round(sum(p["total"] for p in productos.values()), 2)
+    total_neto = round(sum(p["neto"] for p in productos.values()), 2)
+
+    ranking = []
+    for idx, pdata in enumerate(sorted(
+        productos.values(),
+        key=lambda x: (-x["unidades"], -x["total"], x["nombre"].lower()),
+    ), start=1):
+        uds = round(pdata["unidades"], 2)
+        ranking.append({
+            "pos": idx,
+            "product_id": pdata["product_id"],
+            "nombre": pdata["nombre"],
+            "codigo": pdata["codigo"],
+            "categoria": pdata["categoria"],
+            "marca": pdata["marca"],
+            "activo": pdata["activo"],
+            "unidades": uds,
+            "unidades_txt": _fmt_unidades(uds),
+            "transacciones": len(pdata["transacciones"]),
+            "total": round(pdata["total"], 2),
+            "neto": round(pdata["neto"], 2),
+            "participacion_unidades": round((uds / total_unidades * 100.0) if total_unidades else 0.0, 2),
+            "participacion_ingresos": round((pdata["total"] / total_ingresos * 100.0) if total_ingresos else 0.0, 2),
+            "ultima_venta": pdata["ultima"].strftime("%d/%m/%Y"),
+            "periodos": pdata["periodos"],
+        })
+
+    top = ranking[0] if ranking else None
+    top3 = ranking[:3]
+
+    mejor_label = None
+    mejor_unidades = 0.0
+    mejor_ingresos = 0.0
+    if total_unidades > 0:
+        idx_mejor = max(
+            range(len(claves)),
+            key=lambda i: (periodos_unidades.get(claves[i], 0.0), periodos_ingresos.get(claves[i], 0.0)),
+        )
+        mejor_clave = claves[idx_mejor]
+        mejor_unidades = round(periodos_unidades.get(mejor_clave, 0.0), 2)
+        mejor_ingresos = round(periodos_ingresos.get(mejor_clave, 0.0), 2)
+        if modo == "mes":
+            mejor_label = f"Día {etiquetas[idx_mejor]}"
+        else:
+            mejor_label = etiquetas[idx_mejor]
+
+    limite_matriz = len(ranking) if todos else min(20, len(ranking))
+    matriz_filas = []
+    for r in ranking[:limite_matriz]:
+        vals = [round(r["periodos"].get(k, 0.0), 2) for k in claves]
+        matriz_filas.append({
+            "pos": r["pos"],
+            "nombre": r["nombre"],
+            "codigo": r["codigo"],
+            "valores": vals,
+            "valores_txt": [_fmt_unidades(v) if v else "·" for v in vals],
+            "total": r["unidades"],
+            "total_txt": r["unidades_txt"],
+        })
+    totales_periodo = [round(periodos_unidades.get(k, 0.0), 2) for k in claves]
+    totales_periodo_txt = [_fmt_unidades(v) if v else "·" for v in totales_periodo]
+
+    prev_unidades, prev_ingresos = _totales_ventas_periodo(prev_desde, prev_hasta)
+
+    def _crecimiento(actual, anterior):
+        if anterior <= 0:
+            return None
+        return round((actual - anterior) / anterior * 100.0, 1)
+
+    crec_unidades = _crecimiento(total_unidades, prev_unidades)
+    crec_ingresos = _crecimiento(total_ingresos, prev_ingresos)
+
+    ids_activos = {
+        pid for (pid,) in db.session.query(Product.product_id).filter(Product.active.is_(True)).all()
+    }
+    ids_vendidos = {pdata["product_id"] for pdata in productos.values() if pdata["product_id"]}
+    sin_ventas = len(ids_activos - ids_vendidos)
+
+    categoria_lider = "-"
+    if categorias_unidades:
+        categoria_lider = max(categorias_unidades.items(), key=lambda kv: (kv[1], kv[0]))[0]
+    marca_lider = "-"
+    if marcas_unidades:
+        marca_lider = max(marcas_unidades.items(), key=lambda kv: (kv[1], kv[0]))[0]
+
+    analisis = []
+    if top:
+        cod = f" (código {top['codigo']})" if top["codigo"] else ""
+        analisis.append(
+            f"Producto estrella de {periodo_label}: {top['nombre']}{cod} con "
+            f"{top['unidades_txt']} unidades vendidas, {top['transacciones']} venta(s), "
+            f"ingresos por ${top['total']:.2f} y {top['participacion_unidades']:.1f}% del total de unidades."
+        )
+        if len(ranking) >= 3:
+            top3_uds = sum(r["unidades"] for r in ranking[:3])
+            top3_pct = (top3_uds / total_unidades * 100.0) if total_unidades else 0.0
+            acumulado = 0.0
+            pareto = 0
+            for r in ranking:
+                acumulado += r["unidades"]
+                pareto += 1
+                if total_unidades and acumulado / total_unidades >= 0.80:
+                    break
+            analisis.append(
+                f"Concentración: los 3 productos más vendidos reúnen el {top3_pct:.1f}% de las unidades; "
+                f"{pareto} producto(s) explican el 80% de las unidades vendidas (regla de Pareto)."
+            )
+        if mejor_label:
+            analisis.append(
+                f"Mejor {nombre_mejor} del periodo: {mejor_label}, con {_fmt_unidades(mejor_unidades)} "
+                f"unidades e ingresos por ${mejor_ingresos:.2f}."
+            )
+        if prev_unidades > 0 or prev_ingresos > 0:
+            partes = []
+            if crec_unidades is not None:
+                partes.append(f"{crec_unidades:+.1f}% en unidades")
+            if crec_ingresos is not None:
+                partes.append(f"{crec_ingresos:+.1f}% en ingresos")
+            analisis.append(f"Evolución frente a {prev_label}: " + ", ".join(partes) + ".")
+        else:
+            analisis.append(f"No hay ventas registradas en {prev_label} para comparar la evolución.")
+        if transacciones:
+            analisis.append(
+                f"Ticket promedio: {total_unidades / len(transacciones):.2f} unidades por venta en "
+                f"{len(transacciones)} venta(s) del periodo; se vendieron {len(ranking)} producto(s) distinto(s)."
+            )
+        analisis.append(
+            f"Diversidad: {sin_ventas} producto(s) activo(s) no tuvieron ventas en el periodo. "
+            f"Categoría líder: {categoria_lider} ({_fmt_unidades(categorias_unidades.get(categoria_lider, 0))} unidades); "
+            f"marca líder: {marca_lider} ({_fmt_unidades(marcas_unidades.get(marca_lider, 0))} unidades)."
+        )
+        nombres_top = ", ".join(r["nombre"] for r in top3)
+        analisis.append(
+            f"Recomendación: prioriza stock, exhibición y disponibilidad de {nombres_top}; "
+            "revisa los productos activos sin ventas para promociones o ajuste de precio y usa este ranking "
+            "para armar pedidos sugeridos."
+        )
+    else:
+        analisis.append(f"No hay ventas registradas en {periodo_label}.")
+        if prev_unidades > 0 or prev_ingresos > 0:
+            analisis.append(
+                f"En {prev_label} se vendieron {_fmt_unidades(prev_unidades)} unidades por ${prev_ingresos:.2f}; "
+                "revisa la caída de ventas del periodo actual."
+            )
+        analisis.append(f"Actualmente hay {sin_ventas} producto(s) activo(s) sin ventas en el periodo.")
+
+    h_min, h_max = db.session.query(
+        db.func.min(HistorialVenta.anio), db.func.max(HistorialVenta.anio)
+    ).first()
+    s_min, s_max = db.session.query(
+        db.func.min(Sale.sale_date), db.func.max(Sale.sale_date)
+    ).first()
+    anios_set = {hoy.year, anio}
+    if h_min:
+        anios_set.add(int(h_min))
+    if h_max:
+        anios_set.add(int(h_max))
+    if s_min:
+        anios_set.add(s_min.year)
+    if s_max:
+        anios_set.add(s_max.year)
+    anios = list(range(min(anios_set), max(anios_set) + 1))
+    meses = [(m, _MESES_CORTOS[m - 1]) for m in range(1, 13)]
+
+    return {
+        "modo": modo,
+        "anio": anio,
+        "mes": mes,
+        "periodo_label": periodo_label,
+        "desde": desde.isoformat(),
+        "hasta": hasta.isoformat(),
+        "prev_label": prev_label,
+        "prev_unidades": prev_unidades,
+        "prev_ingresos": prev_ingresos,
+        "crecimiento_unidades": crec_unidades,
+        "crecimiento_ingresos": crec_ingresos,
+        "claves_periodo": claves,
+        "etiquetas_periodos": etiquetas,
+        "matriz_filas": matriz_filas,
+        "matriz_limite": limite_matriz,
+        "matriz_total": len(ranking),
+        "ver_todos": bool(todos),
+        "totales_periodo": totales_periodo,
+        "totales_periodo_txt": totales_periodo_txt,
+        "ranking": ranking,
+        "top": top,
+        "top3": top3,
+        "total_unidades": total_unidades,
+        "total_unidades_txt": _fmt_unidades(total_unidades),
+        "total_ingresos": total_ingresos,
+        "total_neto": total_neto,
+        "num_transacciones": len(transacciones),
+        "num_productos": len(ranking),
+        "sin_ventas": sin_ventas,
+        "categoria_lider": categoria_lider,
+        "marca_lider": marca_lider,
+        "mejor_label": mejor_label,
+        "mejor_unidades": mejor_unidades,
+        "mejor_ingresos": mejor_ingresos,
+        "analisis": analisis,
+        "anios": anios,
+        "meses": meses,
+        "nombre_mejor": nombre_mejor,
+    }
+
+
+@reports_bp.route("/productos-mas-vendidos")
+@login_required
+@role_required("administrador")
+def productos_mas_vendidos():
+    modo = (request.args.get("modo") or "anio").strip().lower()
+    datos = _datos_productos_mas_vendidos(
+        modo=modo,
+        anio=request.args.get("anio"),
+        mes=request.args.get("mes"),
+        todos=(request.args.get("todos") == "1"),
+    )
     return render_template(
-        "reports_ventas_por_marca.html",
-        agrupacion=agrupacion,
-        agrupacion_label={"dia": "Día", "mes": "Mes", "anio": "Año"}.get(agrupacion, "Mes"),
-        marca_sel=marca_sel,
-        desde=desde.isoformat(), hasta=hasta.isoformat(),
-        resumen_marcas=resumen_marcas,
-        matriz_filas=matriz_filas,
-        etiquetas_periodos=etiquetas_periodos,
-        totales_periodo=totales_periodo,
-        gran_total=round(gran_total, 2),
-        gran_unidades=round(gran_unidades, 2),
-        total_marcas=len(resumen_marcas),
-        marcas_opciones=marcas_opciones,
+        "reports_productos_mas_vendidos.html",
+        **datos,
         generado=datetime.now().strftime("%d/%m/%Y %H:%M"),
     )
+
+
+@reports_bp.route("/productos-mas-vendidos/excel")
+@login_required
+@role_required("administrador")
+def productos_mas_vendidos_excel():
+    modo = (request.args.get("modo") or "anio").strip().lower()
+    datos = _datos_productos_mas_vendidos(
+        modo=modo,
+        anio=request.args.get("anio"),
+        mes=request.args.get("mes"),
+        todos=True,
+    )
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Análisis"
+    ws["A1"] = "Productos Más Vendidos - Análisis"
+    ws["A1"].font = Font(size=14, bold=True, color="145369")
+    ws["A2"] = f"Periodo: {datos['periodo_label']} | Generado: {datetime.now().strftime('%d/%m/%Y %H:%M')}"
+    ws["A2"].font = Font(size=9, italic=True, color="6b7c85")
+    fila = 4
+    kpis = [
+        ("Unidades vendidas", datos["total_unidades"]),
+        ("Ingresos totales", datos["total_ingresos"]),
+        ("Venta neta", datos["total_neto"]),
+        ("Productos vendidos", datos["num_productos"]),
+        ("Transacciones", datos["num_transacciones"]),
+        ("Productos activos sin ventas", datos["sin_ventas"]),
+        ("Producto más vendido", datos["top"]["nombre"] if datos["top"] else "-"),
+        ("Unidades del más vendido", datos["top"]["unidades_txt"] if datos["top"] else "0"),
+        ("Categoría líder", datos["categoria_lider"]),
+        ("Marca líder", datos["marca_lider"]),
+    ]
+    for nombre, valor in kpis:
+        ws.cell(row=fila, column=1, value=nombre).font = Font(bold=True)
+        ws.cell(row=fila, column=2, value=valor)
+        fila += 1
+    fila += 1
+    ws.cell(row=fila, column=1, value="Análisis").font = Font(bold=True, size=11)
+    fila += 1
+    for linea in datos["analisis"]:
+        ws.cell(row=fila, column=1, value=linea)
+        fila += 1
+    ws.column_dimensions["A"].width = 110
+
+    ws2 = wb.create_sheet("Ranking")
+    headers = ["#", "Código", "Producto", "Categoría", "Marca", "Unidades", "Veces vendido",
+               "Ingreso total", "Venta neta", "% unidades", "% ingresos", "Última venta"]
+    fill = PatternFill(start_color="145369", end_color="145369", fill_type="solid")
+    font = Font(bold=True, color="FFFFFF")
+    for col, titulo in enumerate(headers, start=1):
+        c = ws2.cell(row=1, column=col, value=titulo)
+        c.font = font
+        c.fill = fill
+        c.alignment = Alignment(horizontal="center")
+    for i, r in enumerate(datos["ranking"], start=2):
+        valores = [r["pos"], r["codigo"], r["nombre"], r["categoria"], r["marca"], r["unidades"],
+                   r["transacciones"], r["total"], r["neto"], r["participacion_unidades"],
+                   r["participacion_ingresos"], r["ultima_venta"]]
+        for col, valor in enumerate(valores, start=1):
+            ws2.cell(row=i, column=col, value=valor)
+    anchos = [6, 16, 42, 20, 18, 12, 14, 14, 14, 12, 12, 14]
+    for i, ancho in enumerate(anchos, start=1):
+        ws2.column_dimensions[get_column_letter(i)].width = ancho
+
+    ws3 = wb.create_sheet("Historial")
+    enc = ["#", "Código", "Producto"] + list(datos["etiquetas_periodos"]) + ["Total"]
+    for col, titulo in enumerate(enc, start=1):
+        c = ws3.cell(row=1, column=col, value=titulo)
+        c.font = font
+        c.fill = fill
+        c.alignment = Alignment(horizontal="center")
+    for i, r in enumerate(datos["matriz_filas"], start=2):
+        ws3.cell(row=i, column=1, value=r["pos"])
+        ws3.cell(row=i, column=2, value=r["codigo"])
+        ws3.cell(row=i, column=3, value=r["nombre"])
+        for j, v in enumerate(r["valores"], start=4):
+            ws3.cell(row=i, column=j, value=v)
+        ws3.cell(row=i, column=4 + len(r["valores"]), value=r["total"])
+    ws3.column_dimensions["A"].width = 6
+    ws3.column_dimensions["B"].width = 16
+    ws3.column_dimensions["C"].width = 42
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    nombre_archivo = f"productos_mas_vendidos_{datos['modo']}_{datos['anio']}_{datos['mes']}.xlsx"
+    return send_file(
+        buffer,
+        as_attachment=True,
+        download_name=nombre_archivo,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+# =====================================================================
+# EXPORTACION PDF GENERICA PARA REPORTES (PyMuPDF)
+# =====================================================================
+
+def _pdf_reporte(titulo, subtitulo, lineas_resumen, tablas, landscape=True):
+    import fitz
+
+    ancho, alto = (842, 595) if landscape else (595, 842)
+    margen = 28
+    usable = ancho - 2 * margen
+    doc = fitz.open()
+    estado = {"page": doc.new_page(width=ancho, height=alto), "y": margen}
+
+    def nueva_pagina():
+        estado["page"] = doc.new_page(width=ancho, height=alto)
+        estado["y"] = margen
+
+    def asegurar(espacio):
+        if estado["y"] + espacio > alto - margen - 10:
+            nueva_pagina()
+
+    def envolver(texto, size, width, fontname="helv"):
+        texto = str(texto if texto is not None else "")
+        palabras = texto.split()
+        if not palabras:
+            return [""]
+        lineas = []
+        actual = ""
+        for palabra in palabras:
+            cand = (actual + " " + palabra).strip()
+            try:
+                w = fitz.get_text_length(cand, fontname=fontname, fontsize=size)
+            except Exception:
+                w = len(cand) * size * 0.5
+            if w <= width or not actual:
+                actual = cand
+            else:
+                lineas.append(actual)
+                actual = palabra
+        if actual:
+            lineas.append(actual)
+        return lineas
+
+    # Encabezado
+    estado["page"].insert_text((margen, estado["y"] + 12), str(titulo), fontsize=14,
+                               fontname="hebo", color=(0.04, 0.23, 0.31))
+    estado["y"] += 24
+    for lin in envolver(subtitulo, 8.5, usable):
+        estado["page"].insert_text((margen, estado["y"] + 7), lin, fontsize=8.5, fontname="helv",
+                                   color=(0.35, 0.4, 0.45))
+        estado["y"] += 11
+    estado["y"] += 6
+    for lin in lineas_resumen:
+        for sub in envolver(lin, 8, usable):
+            asegurar(12)
+            estado["page"].insert_text((margen, estado["y"] + 7), sub, fontsize=8, fontname="helv",
+                                       color=(0.1, 0.12, 0.15))
+            estado["y"] += 10.5
+    estado["y"] += 4
+
+    def dibujar_tabla(tabla):
+        titulo_t = tabla.get("titulo") or ""
+        if titulo_t:
+            asegurar(24)
+            estado["y"] += 4
+            estado["page"].insert_text((margen, estado["y"] + 9), str(titulo_t), fontsize=10,
+                                       fontname="hebo", color=(0.04, 0.23, 0.31))
+            estado["y"] += 15
+        headers = tabla.get("headers") or []
+        filas = tabla.get("filas") or []
+        pesos = tabla.get("widths") or [1] * len(headers)
+        alineaciones = tabla.get("align") or ["l"] * len(headers)
+        total_peso = sum(pesos) or 1
+        anchos = [usable * p / total_peso for p in pesos]
+        size = tabla.get("size", 7.2)
+        line_h = size + 2.4
+        pad = 3.0
+
+        def dibujar_header():
+            estado["page"].draw_rect(fitz.Rect(margen, estado["y"], ancho - margen, estado["y"] + 14),
+                                     color=(0.72, 0.76, 0.8), fill=(0.9, 0.93, 0.95), width=0.4)
+            x = margen
+            for i, h in enumerate(headers):
+                txt = envolver(h, size, anchos[i] - 2 * pad, "hebo")[0]
+                estado["page"].insert_text((x + pad, estado["y"] + 9.5), txt, fontsize=size,
+                                           fontname="hebo", color=(0.1, 0.15, 0.2))
+                x += anchos[i]
+            estado["y"] += 14
+
+        asegurar(28)
+        dibujar_header()
+        for fila in filas:
+            celdas = [""] * len(headers)
+            for i in range(min(len(headers), len(fila))):
+                celdas[i] = fila[i]
+            envueltas = []
+            max_lineas = 0
+            for i, valor in enumerate(celdas):
+                lineas = envolver(valor, size, anchos[i] - 2 * pad)
+                if len(lineas) > 3:
+                    extra = " ".join(lineas[2:])
+                    while len(extra) > 3 and fitz.get_text_length(extra + "...", fontname="helv", fontsize=size) > (anchos[i] - 2 * pad):
+                        extra = extra[:-1]
+                    lineas = lineas[:2] + [extra + "..."]
+                envueltas.append(lineas)
+                max_lineas = max(max_lineas, len(lineas))
+            alto_fila = max(11.0, max_lineas * line_h + 2 * pad)
+            if estado["y"] + alto_fila > alto - margen - 10:
+                nueva_pagina()
+                dibujar_header()
+            estado["page"].draw_rect(fitz.Rect(margen, estado["y"], ancho - margen, estado["y"] + alto_fila),
+                                     color=(0.82, 0.85, 0.88), width=0.3)
+            x = margen
+            for i, lineas in enumerate(envueltas):
+                for j, lin in enumerate(lineas):
+                    wlin = fitz.get_text_length(lin, fontname="helv", fontsize=size)
+                    al = alineaciones[i] if i < len(alineaciones) else "l"
+                    if al == "r":
+                        tx = x + anchos[i] - pad - wlin
+                    elif al == "c":
+                        tx = x + (anchos[i] - wlin) / 2
+                    else:
+                        tx = x + pad
+                    estado["page"].insert_text((tx, estado["y"] + pad + (j + 1) * line_h - 1.5),
+                                               lin, fontsize=size, fontname="helv", color=(0.12, 0.14, 0.17))
+                x += anchos[i]
+            estado["y"] += alto_fila
+        estado["y"] += 8
+
+    for tabla in tablas:
+        if tabla.get("filas"):
+            dibujar_tabla(tabla)
+
+    total_paginas = len(doc)
+    for i, pagina in enumerate(doc):
+        pagina.insert_text((ancho - margen - 70, alto - 12), f"Pagina {i + 1} de {total_paginas}",
+                           fontsize=7, fontname="helv", color=(0.45, 0.5, 0.55))
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+@reports_bp.route("/productos-mas-vendidos/pdf")
+@login_required
+@role_required("administrador")
+def productos_mas_vendidos_pdf():
+    modo = (request.args.get("modo") or "anio").strip().lower()
+    datos = _datos_productos_mas_vendidos(
+        modo=modo,
+        anio=request.args.get("anio"),
+        mes=request.args.get("mes"),
+        todos=True,
+    )
+    lineas = [
+        f"Periodo: {datos['periodo_label']} ({datos['desde']} a {datos['hasta']}) | Generado: {datetime.now().strftime('%d/%m/%Y %H:%M')}",
+        f"Unidades vendidas: {datos['total_unidades_txt']} | Ingresos: ${datos['total_ingresos']:.2f} | Venta neta: ${datos['total_neto']:.2f}",
+        f"Productos vendidos: {datos['num_productos']} | Ventas: {datos['num_transacciones']} | Productos activos sin ventas: {datos['sin_ventas']}",
+    ] + list(datos["analisis"])
+    filas_ranking = [
+        [r["pos"], r["codigo"], r["nombre"], r["categoria"], r["marca"], r["unidades_txt"],
+         r["transacciones"], f"${r['total']:.2f}", f"{r['participacion_unidades']:.1f}%"]
+        for r in datos["ranking"]
+    ]
+    filas_hist = [
+        [f["pos"], f["nombre"]] + list(f["valores_txt"]) + [f["total_txt"]]
+        for f in datos["matriz_filas"]
+    ]
+    n_per = len(datos["etiquetas_periodos"])
+    tablas = [
+        {
+            "titulo": "Ranking de productos vendidos",
+            "headers": ["#", "Codigo", "Producto", "Categoria", "Marca", "Unidades", "Ventas", "Ingresos", "% und."],
+            "widths": [5, 12, 34, 15, 14, 10, 8, 12, 8],
+            "align": ["c", "l", "l", "l", "l", "r", "r", "r", "r"],
+            "filas": filas_ranking,
+        },
+        {
+            "titulo": "Historial por periodo (unidades)",
+            "headers": ["#", "Producto"] + list(datos["etiquetas_periodos"]) + ["Total"],
+            "widths": [5, 26] + [max(2.5, 12 / max(n_per, 1))] * n_per + [7],
+            "align": ["c", "l"] + ["r"] * n_per + ["r"],
+            "filas": filas_hist,
+            "size": 6.5 if n_per > 12 else 7.2,
+        },
+    ]
+    pdf = _pdf_reporte("Productos Mas Vendidos", f"{datos['periodo_label']} - Analisis de rotacion y ventas", lineas, tablas, landscape=True)
+    nombre = f"productos_mas_vendidos_{datos['modo']}_{datos['anio']}_{datos['mes']}.pdf"
+    return send_file(io.BytesIO(pdf), as_attachment=True, download_name=nombre, mimetype="application/pdf")
+

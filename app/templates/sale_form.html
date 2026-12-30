@@ -171,16 +171,17 @@
     {% endif %}
 
     <hr>
-    <h5>Productos</h5>
-    <p class="text-muted small">El precio se completa automáticamente con el precio de lista, pero puedes editarlo antes de confirmar la venta.</p>
+    <h5>Productos <span class="badge bg-info text-dark align-middle">IVA fijo 15 %</span></h5>
+    <p class="text-muted small">El precio se completa automáticamente con el precio de lista, pero puedes editarlo antes de confirmar la venta. El IVA es siempre del 15 %.</p>
 
     <table class="table" id="products-table">
         <thead>
             <tr>
-                <th style="width: 38%;">Producto</th>
-                <th style="width: 14%;">Cantidad</th>
-                <th style="width: 18%;">Precio final</th>
-                <th style="width: 18%;">Stock disponible</th>
+                <th style="width: 36%;">Producto</th>
+                <th style="width: 12%;">Cantidad</th>
+                <th style="width: 16%;">Precio final</th>
+                <th style="width: 16%;">Stock disponible</th>
+                <th style="width: 10%;">% IVA</th>
                 <th></th>
             </tr>
         </thead>
@@ -210,6 +211,7 @@
                     <td><input type="number" name="quantity[]" min="1" class="form-control" value="{{ d.quantity }}" required></td>
                     <td><input type="number" step="0.01" min="0" name="unit_price[]" class="form-control price-input" value="{{ "%.2f"|format(d.unit_price) }}"></td>
                     <td class="stock-label text-muted">{{ d.product.current_stock if d.product else "—" }} disponibles</td>
+                    <td class="iva-fija fw-semibold text-muted">15.00</td>
                     <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)">✕</button></td>
                 </tr>
                 {% endfor %}
@@ -227,6 +229,7 @@
                 <td><input type="number" name="quantity[]" min="1" class="form-control" required></td>
                 <td><input type="number" step="0.01" min="0" name="unit_price[]" class="form-control price-input"></td>
                 <td class="stock-label text-muted">—</td>
+                <td class="iva-fija fw-semibold text-muted">15.00</td>
                 <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)">✕</button></td>
             </tr>
             {% endif %}

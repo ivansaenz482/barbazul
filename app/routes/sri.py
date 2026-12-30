@@ -124,10 +124,8 @@ def sri_config():
         cfg.regimen = request.form.get("regimen", "").strip() or None
         cfg.contribuyente_especial = request.form.get("contribuyente_especial", "").strip() or None
         cfg.obligado_contabilidad = request.form.get("obligado_contabilidad") == "on"
-        try:
-            cfg.iva_porcentaje = int(request.form.get("iva_porcentaje") or 15)
-        except (TypeError, ValueError):
-            cfg.iva_porcentaje = 15
+        # IVA fijo del sistema: siempre 15 % (no editable).
+        cfg.iva_porcentaje = 15
         cfg.ambiente = request.form.get("ambiente", "1") if request.form.get("ambiente") in ("1", "2") else "1"
         sec_txt = (request.form.get("secuencial_sri") or "").strip()
         if sec_txt:
@@ -558,7 +556,7 @@ def factura_ride(sale_id):
     """RIDE imprimible de la factura (con clave de acceso y código de barras)."""
     sale = Sale.query.get_or_404(sale_id)
     cfg = _config_para_venta(sale)
-    iva = int(cfg.iva_porcentaje) if cfg and cfg.iva_porcentaje else 15
+    iva = 15
     base = round(float(sale.total_amount or 0) / (1 + iva / 100.0), 2)
     secuencial = (sale.sri_secuencial or _secuencial_desde_clave(sale.sri_clave_acceso)
                   or sale.sale_id)
@@ -581,7 +579,7 @@ def declaraciones():
         anio = date.today().year
 
     cfg = SriConfig.actual()
-    iva_pct = int(cfg.iva_porcentaje) if cfg and cfg.iva_porcentaje else 15
+    iva_pct = 15
     factor = 1 + iva_pct / 100.0
 
     meses = []
@@ -892,7 +890,7 @@ def vencimientos():
     cfg = SriConfig.actual()
     ruc = cfg.ruc if cfg else ""
     dia = dia_vencimiento(ruc)
-    iva_pct = int(cfg.iva_porcentaje) if cfg and cfg.iva_porcentaje else 15
+    iva_pct = 15
     factor = 1 + iva_pct / 100.0
     hoy = date.today()
 
@@ -1079,7 +1077,7 @@ def nota_credito_nueva(sale_id):
                 notes=f"Nota de crédito #{nc.nc_id} (venta #{sale.sale_id}) — {bodega}",
             ))
 
-        iva = int(cfg.iva_porcentaje) if cfg and cfg.iva_porcentaje else 15
+        iva = 15
         nc.total = total
         nc.subtotal = round(total / (1 + iva / 100.0), 2)
         nc.valor_iva = round(nc.total - nc.subtotal, 2)

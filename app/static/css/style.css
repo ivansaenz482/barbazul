@@ -653,6 +653,56 @@ body {
 }
 
 /* ============================================================
+   Compra rapida: tabla compacta para ver mas productos
+   ============================================================ */
+.compact-purchase .form-label { margin-bottom: 0.2rem; font-size: 0.84rem; }
+.compact-purchase .mb-3 { margin-bottom: 0.65rem !important; }
+.compact-purchase .form-control,
+.compact-purchase .form-select { padding-top: 0.3rem; padding-bottom: 0.3rem; font-size: 0.88rem; }
+.compact-purchase .card.p-3 { padding: 0.65rem !important; }
+.compact-purchase-table {
+    width: 100%;
+    margin-bottom: 0.45rem;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+    --bs-table-border-color: #dfe3e8;
+}
+.compact-purchase-table > :not(caption) > * > * {
+    padding: 0.14rem 0.22rem !important;
+    vertical-align: middle !important;
+    background-color: transparent;
+    border-color: #dfe3e8;
+}
+.compact-purchase-table thead th {
+    font-size: 0.68rem !important;
+    line-height: 1.05;
+    color: #334155;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    background: #f1f5f9 !important;
+    white-space: normal;
+}
+.compact-purchase-table tbody tr:nth-child(even) td { background-color: #f8fafc; }
+.compact-purchase-table tbody tr:hover td { background-color: #eef6ff; }
+.compact-purchase-table .form-control,
+.compact-purchase-table .form-select {
+    height: 27px;
+    padding: 0.1rem 0.3rem;
+    font-size: 0.79rem;
+    line-height: 1.1;
+    border-radius: 4px;
+}
+.compact-purchase-table .picker-input { height: 27px; }
+.compact-purchase-table .input-group-text { padding: 0.1rem 0.25rem; font-size: 0.72rem; }
+.compact-purchase-table .btn { padding: 0.08rem 0.35rem; font-size: 0.78rem; line-height: 1.2; }
+.compact-purchase-table .row-num { text-align: center; font-weight: 700; color: #64748b; font-size: 0.76rem; }
+.compact-purchase-table .stock-cell,
+.compact-purchase-table .iva-cell,
+.compact-purchase-table .subtotal-linea { font-size: 0.76rem; white-space: nowrap; color: #475569; }
+.compact-purchase-table .iva-cell { font-weight: 600; color: #0f766e; }
+
+/* ============================================================
    Asistente IA (chat lateral)
    ============================================================ */
 .ia-fab {

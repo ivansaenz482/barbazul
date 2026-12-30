@@ -3,17 +3,13 @@ from decimal import Decimal
 
 from app.dinero import a_decimal, redondear
 
+# IVA fijo del Ecuador para compras y ventas: siempre 15 %.
+IVA_PORCENTAJE = 15
+
 
 def iva_porcentaje_actual():
-    """IVA configurado en el SRI (15 por defecto)."""
-    try:
-        from app.models import SriConfig
-        config = SriConfig.actual()
-        if config and config.iva_porcentaje:
-            return float(config.iva_porcentaje)
-    except Exception:  # noqa: BLE001
-        pass
-    return 15.0
+    """IVA fijo del 15 % (siempre 15 en compras y ventas)."""
+    return float(IVA_PORCENTAJE)
 
 
 def desglose_iva(total, porcentaje=None):

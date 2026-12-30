@@ -5,7 +5,7 @@
 <h2>📥 Nueva Factura de Compra</h2>
 <p class="text-muted">Ingresa los datos manualmente, o sube una foto/PDF de la factura para extraer el texto automáticamente.</p>
 
-<div class="bg-white p-4 rounded shadow-sm">
+<div class="bg-white p-3 rounded shadow-sm compact-purchase">
 
     {% if stage == "upload" %}
     {# ================== PASO 1: subir archivo ================== #}
@@ -157,13 +157,14 @@
             (con su código) y se suma su stock. A los productos nuevos se les asigna el precio de venta
             en el siguiente paso.
         </div>
-        <table class="table">
+        <table class="table compact-purchase-table">
             <thead>
-                <tr><th style="width:26%;">Descripción</th><th style="width:11%;">Código</th><th style="width:8%;">Cantidad</th><th style="width:11%;">Costo unit. sin IVA</th><th style="width:10%;">Costo con IVA</th><th style="width:9%;">Ganancia %</th><th style="width:11%;">Precio venta</th><th>Estado</th></tr>
+                <tr><th style="width:3%;">#</th><th style="width:23%;">Descripción</th><th style="width:10%;">Código</th><th style="width:7%;">Cantidad</th><th style="width:10%;">Costo unit. sin IVA</th><th style="width:9%;">Costo con IVA</th><th style="width:8%;">Ganancia %</th><th style="width:10%;">Precio venta</th><th style="width:6%;">% IVA</th><th>Estado</th></tr>
             </thead>
             <tbody>
                 {% for it in items_prev %}
                 <tr>
+                    <td class="row-num">{{ loop.index }}</td>
                     <td><input type="text" name="it_desc[]" class="form-control form-control-sm" value="{{ it.descripcion }}"></td>
                     <td><input type="text" name="it_codigo[]" class="form-control form-control-sm" value="{{ it.codigo }}"></td>
                     <td><input type="number" name="it_cant[]" class="form-control form-control-sm tot-qty" value="{{ it.cantidad }}" min="1"></td>
@@ -171,6 +172,7 @@
                     <td><input type="text" inputmode="decimal" class="form-control form-control-sm cost-con-iva" value="0.00" aria-label="Costo con IVA"></td>
                     <td><input type="number" step="0.1" min="0" name="it_profit[]" class="form-control form-control-sm" value="30"></td>
                     <td><input type="number" step="0.01" min="0" name="it_precio[]" class="form-control form-control-sm" value=""></td>
+                    <td class="text-center iva-cell">15.00</td>
                     <td>
                         {% if it.match_nombre %}<span class="badge bg-success">Existe: {{ it.match_nombre }}</span>
                         {% else %}<span class="badge bg-warning text-dark">Nuevo</span>{% endif %}
@@ -195,25 +197,30 @@
             asignarle el precio de venta.
         </div>
 
-        <table class="table align-middle" id="products-table">
+        <table class="table compact-purchase-table" id="products-table">
             <thead>
                 <tr>
-                    <th style="width: 30%;">Producto</th>
-                    <th style="width: 9%;">Cantidad</th>
-                    <th style="width: 13%;">Costo unit. sin IVA</th>
-                    <th style="width: 12%;">Costo con IVA</th>
-                    <th style="width: 10%;">Ganancia %</th>
-                    <th style="width: 12%;">Precio venta</th>
-                    <th></th>
+                    <th class="text-center" style="width: 3%;">#</th>
+                    <th style="width: 28%;">Producto</th>
+                    <th style="width: 7%;">Cant.</th>
+                    <th style="width: 10%;">Costo sin IVA</th>
+                    <th style="width: 10%;">Costo con IVA</th>
+                    <th style="width: 7%;">Gan. %</th>
+                    <th style="width: 9%;">Precio venta</th>
+                    <th style="width: 8%;">Total</th>
+                    <th style="width: 6%;" title="Stock en Bodega Local / Bodega Matriz">Stock L/M</th>
+                    <th style="width: 6%;">% IVA</th>
+                    <th style="width: 3%;"></th>
                 </tr>
             </thead>
             <tbody id="products-body">
                 <tr>
+                    <td class="row-num">1</td>
                     <td>
                         <div class="prod-picker searchable-select" data-api="{{ url_for('purchases.api_buscar_productos_compra') }}">
                             <input type="hidden" name="product_id[]" class="picker-id" value="">
                             <input type="hidden" name="nuevo_nombre[]" class="nuevo-nombre" value="">
-                            <input type="text" class="form-control form-control-sm picker-input" placeholder="Busca por nombre, SKU, marca o código..." autocomplete="off">
+                            <input type="text" class="form-control form-control-sm picker-input" placeholder="Busca por nombre, SKU, marca o c?digo..." autocomplete="off">
                             <div class="searchable-list d-none picker-list"></div>
                         </div>
                     </td>
@@ -227,17 +234,18 @@
                         </div>
                     </td>
                     <td><input type="number" step="0.01" min="0" name="sale_price[]" class="form-control sale-price" placeholder="Precio venta"></td>
-                    <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)">✕</button></td>
+                    <td class="text-end subtotal-linea">$0.00</td>
+                    <td class="stock-cell" title="Stock en Bodega Local / Bodega Matriz">--</td>
+                    <td class="text-center iva-cell" title="IVA fijo 15 %">15.00</td>
+                    <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)" title="Quitar fila">&times;</button></td>
                 </tr>
             </tbody>
         </table>
 
         <div class="form-text mb-2">
-            Al elegir un producto se carga su <strong>costo registrado (migración SISCOM / últimas compras)</strong> como inicio
-            (editable) y su <strong>% de ganancia</strong> para calcular el <strong>precio de venta</strong> (también editable).
-            El costo y el precio de venta se guardan en el producto al confirmar la compra.
+            Al elegir un producto se carga su <strong>costo registrado</strong> y su <strong>% de ganancia</strong> para calcular el <strong>precio de venta</strong> (ambos editables). El IVA es fijo del <strong>15 %</strong>.
         </div>
-        <button type="button" class="btn btn-outline-secondary btn-sm mb-3" onclick="addRow()">+ Agregar producto</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm mb-2" onclick="addRow()">+ Agregar producto</button>
 
         {% include "_totales_compra.html" %}
 
@@ -260,14 +268,23 @@
 .searchable-item.ss-empty { color:#6c757d; cursor:default; }
 </style>
 <script>
+function renumerarFilas() {
+    document.querySelectorAll('#products-body tr').forEach(function (tr, i) {
+        const celda = tr.querySelector('.row-num');
+        if (celda) celda.textContent = String(i + 1);
+    });
+}
 function addRow() {
     const tbody = document.getElementById('products-body');
     const newRow = tbody.rows[0].cloneNode(true);
     newRow.querySelectorAll('input').forEach(el => { el.value = el.classList.contains('profit-pct') ? '30' : ''; });
     newRow.querySelectorAll('.cost-con-iva').forEach(el => { el.value = '0.00'; });
+    newRow.querySelectorAll('.subtotal-linea').forEach(el => { el.textContent = '$0.00'; });
+    newRow.querySelectorAll('.stock-cell').forEach(el => { el.textContent = '--'; });
     newRow.querySelectorAll('.picker-list').forEach(l => { l.innerHTML = ''; l.classList.add('d-none'); });
     delete newRow.querySelectorAll('.prod-picker')[0].dataset.bound;
     tbody.appendChild(newRow);
+    renumerarFilas();
     initProdPicker(newRow.querySelector('.prod-picker'));
     const inp = newRow.querySelector('.picker-input');
     if (inp) inp.focus();
@@ -276,6 +293,7 @@ function removeRow(btn) {
     const tbody = document.getElementById('products-body');
     if (tbody.rows.length > 1) {
         btn.closest('tr').remove();
+        renumerarFilas();
     } else {
         alert('Debe haber al menos un producto.');
     }
@@ -517,6 +535,14 @@ function aplicarProductoCompraPicker(fila, p) {
         const venta = costo > 0 ? Math.round(costo * (1 + pct / 100) * 100) / 100 : precio;
         ventaInput.value = venta.toFixed(2);
     }
+    const stockCell = fila.querySelector('.stock-cell');
+    if (stockCell) stockCell.textContent = (Number(p.stock_local) || 0) + ' / ' + (Number(p.stock_matriz) || 0);
+    const totalCell = fila.querySelector('.subtotal-linea');
+    const qtyInput = fila.querySelector('input[name="quantity[]"]');
+    if (totalCell && qtyInput) {
+        const q = parseInt(qtyInput.value || '0', 10) || 0;
+        totalCell.textContent = '$' + (costo * q).toFixed(2);
+    }
 }
 document.addEventListener('input', function (e) {
     if (!e.target || !e.target.closest) return;
@@ -536,6 +562,7 @@ document.addEventListener('input', function (e) {
     }
 });
 document.querySelectorAll('.prod-picker').forEach(initProdPicker);
+renumerarFilas();
 </script>
 
 {% endblock %}

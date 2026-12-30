@@ -88,8 +88,8 @@ def _totales_factura(subtotal, form):
     Devuelve (iva_porcentaje, iva, total, ajustado).
     """
     subtotal = redondear(subtotal)
-    pct = redondear(parsear_monto(form.get("iva_porcentaje"), 0), 2)
-    pct = min(max(pct, redondear(0)), redondear(50))
+    # El IVA de compras es siempre el 15 % designado por el sistema.
+    pct = redondear(iva_porcentaje_actual())
 
     total_txt = (form.get("total_factura") or "").strip()
     total_escrito = parsear_monto(total_txt) if total_txt else None
@@ -887,9 +887,9 @@ def purchase_edit(invoice_id):
         if request.form.get("total_factura") or request.form.get("iva_porcentaje"):
             iva_pct, iva, total, _ajustado = _totales_factura(subtotal, request.form)
         else:
-            # Sin campos de IVA en el formulario: se conserva el IVA ya registrado.
-            iva_pct = redondear(invoice.iva_porcentaje or 0)
-            iva = redondear(invoice.iva_amount or 0)
+            # Sin campos de IVA en el formulario: se aplica igualmente el IVA fijo del 15 %.
+            iva_pct = redondear(iva_porcentaje_actual())
+            iva = redondear(subtotal * iva_pct / 100)
             total = redondear(subtotal + iva)
         error_totales = _validar_totales(subtotal, iva, total)
         if error_totales:

@@ -11,9 +11,9 @@
             </div>
         </div>
         <div class="col-6 col-md-2">
-            <label class="form-label small mb-1">IVA %</label>
+            <label class="form-label small mb-1">IVA % (fijo)</label>
             <input type="number" step="0.01" min="0" max="50" name="iva_porcentaje" id="tot_iva_pct"
-                   class="form-control form-control-sm" value="{{ '%.2f'|format(pct_ini) }}">
+                   class="form-control form-control-sm bg-light" value="15.00" readonly>
         </div>
         <div class="col-6 col-md-3">
             <label class="form-label small mb-1">IVA $</label>
@@ -33,10 +33,9 @@
         </div>
     </div>
     <div class="small mt-2 text-muted" id="tot_aviso">
-        Escribe el <strong>total impreso en la factura del proveedor</strong> y el IVA se calcula solo.
-        El <strong>costo con IVA</strong> de cada producto se calcula autom&aacute;ticamente con el IVA %;
+        El IVA es fijo del <strong>15 %</strong>. Escribe el <strong>total impreso en la factura del proveedor</strong>
+        y el IVA se calcula solo. El <strong>costo con IVA</strong> de cada producto se calcula autom&aacute;ticamente;
         tambi&eacute;n puedes escribir el costo con IVA y se calcula el costo sin IVA.
-        Si tus costos ya incluyen IVA, deja el IVA en 0 %.
     </div>
 </div>
 
@@ -88,8 +87,8 @@
         }
         subEl.value = fmt(cents);
 
-        var pct = parseFloat(pctEl.value || '0');
-        if (isNaN(pct) || pct < 0) pct = 0;
+        pctEl.value = '15.00';
+        var pct = 15;
         var activo = document.activeElement;
         form.querySelectorAll('.cost-con-iva').forEach(function (el) {
             var tr = el.closest('tr');
@@ -136,9 +135,7 @@
             var ci = tr ? tr.querySelector('.tot-cost') : null;
             if (ci) {
                 var conIva = centavosDe(t.value) / 100;
-                var pctActual = parseFloat(pctEl.value || '0');
-                if (isNaN(pctActual) || pctActual < 0) pctActual = 0;
-                var sinIva = conIva / (1 + pctActual / 100);
+                var sinIva = conIva / (1 + 15 / 100);
                 ci.value = (Math.round(sinIva * 10000) / 10000).toFixed(4);
             }
             totalManual = false;
@@ -151,7 +148,6 @@
             recalcular();
         }
     });
-    pctEl.addEventListener('input', function () { totalManual = false; recalcular(); });
     totEl.addEventListener('input', function () { totalManual = true; recalcular(); });
     var btnRecal = document.getElementById('tot_recalcular');
     if (btnRecal) btnRecal.addEventListener('click', function () {

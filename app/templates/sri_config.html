@@ -135,8 +135,9 @@
             </select>
         </div>
         <div class="col-md-3">
-            <label class="form-label">% IVA</label>
-            <input type="number" min="0" max="30" name="iva_porcentaje" class="form-control" value="{{ cfg.iva_porcentaje if cfg else 15 }}">
+            <label class="form-label">% IVA (fijo)</label>
+            <input type="number" name="iva_porcentaje" class="form-control" value="15" readonly>
+            <div class="form-text">IVA fijo del 15 % para compras y ventas.</div>
         </div>
         <div class="col-md-3">
             <label class="form-label">Ambiente</label>

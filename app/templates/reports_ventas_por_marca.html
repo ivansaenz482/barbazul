@@ -5,11 +5,17 @@
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3 no-print">
     <div>
         <h2 class="mb-1"><i class="bi bi-graph-up me-2 text-primary"></i>Reporte de Ventas por Marca</h2>
-        <p class="text-muted mb-0">Historial SISCOM + ventas nuevas de NovaSysT · de fecha a fecha · por día, mes o año.</p>
+        <p class="text-muted mb-0">Historial SISCOM + ventas nuevas de NovaSysT · de fecha a fecha · por día, mes o año · incluye N° de factura/comprobante y medio de venta.</p>
     </div>
-    <div class="d-flex gap-2">
-        <button type="button" class="btn btn-dark" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimir</button>
-        <a href="{{ url_for('reports.ventas_por_cliente') }}" class="btn btn-outline-secondary">Reportes</a>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('reports.ventas_por_marca_excel', agrupacion=agrupacion, marca=marca_sel, desde=desde, hasta=hasta) }}" class="btn btn-success btn-sm">
+            <i class="bi bi-file-earmark-excel me-1"></i>Exportar Excel
+        </a>
+        <a href="{{ url_for('reports.ventas_por_marca_pdf', agrupacion=agrupacion, marca=marca_sel, desde=desde, hasta=hasta) }}" class="btn btn-danger btn-sm">
+            <i class="bi bi-file-earmark-pdf me-1"></i>Exportar PDF
+        </a>
+        <button type="button" class="btn btn-dark btn-sm" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimir</button>
+        <a href="{{ url_for('reports.ventas_por_cliente') }}" class="btn btn-outline-secondary btn-sm">Reportes</a>
     </div>
 </div>
 
@@ -171,6 +177,83 @@
         </table>
     </div>
 </div>
+
+{% if detalle is defined %}
+<div class="card border-0 shadow-sm mt-4" id="detalle-ventas">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <div class="fw-bold"><i class="bi bi-receipt me-1 text-primary"></i>Detalle de ventas · factura/comprobante y medio de venta ({{ detalle_total }})</div>
+            <div class="small text-muted">Cada fila muestra el número de comprobante/factura emitido y por qué medio se vendió (efectivo, transferencia, tarjeta, crédito, etc.).</div>
+        </div>
+        <form method="GET" class="d-flex flex-wrap gap-1 no-print align-items-center">
+            <input type="hidden" name="agrupacion" value="{{ agrupacion }}">
+            <input type="hidden" name="marca" value="{{ marca_sel }}">
+            <input type="hidden" name="desde" value="{{ desde }}">
+            <input type="hidden" name="hasta" value="{{ hasta }}">
+            <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" style="max-width:260px;"
+                   placeholder="Buscar comprobante, cliente, producto, medio...">
+            <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search"></i></button>
+            {% if q %}
+            <a href="{{ url_for('reports.ventas_por_marca', agrupacion=agrupacion, marca=marca_sel, desde=desde, hasta=hasta) }}" class="btn btn-sm btn-outline-secondary">Limpiar</a>
+            {% endif %}
+        </form>
+    </div>
+    <div class="table-responsive" style="overflow-x:auto !important;">
+        <table class="table table-sm table-hover align-middle mb-0" id="tabla-detalle-marca">
+            <thead class="table-light">
+                <tr>
+                    <th>Fecha</th>
+                    <th>N° Factura / Comprobante</th>
+                    <th>Documento</th>
+                    <th>Cliente</th>
+                    <th>Marca</th>
+                    <th>Producto(s)</th>
+                    <th class="text-end">Und.</th>
+                    <th class="text-end">Total</th>
+                    <th>Medio de venta / pago</th>
+                    <th>Vendedor / usuario</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in detalle_pagina %}
+                <tr>
+                    <td class="small text-nowrap">{{ r.fecha }}</td>
+                    <td class="fw-semibold text-nowrap">{{ r.comprobante }}</td>
+                    <td class="small text-nowrap">{{ r.tipo_doc }}</td>
+                    <td class="small">{{ r.cliente }}</td>
+                    <td class="small">{{ r.marca }}</td>
+                    <td class="small">{{ r.productos }}</td>
+                    <td class="text-end text-nowrap">{{ "%.0f"|format(r.unidades) if (r.unidades == r.unidades|round(0)) else "%.2f"|format(r.unidades) }}</td>
+                    <td class="text-end text-nowrap fw-semibold">${{ "%.2f"|format(r.total) }}</td>
+                    <td class="small">{{ r.medio }}</td>
+                    <td class="small">{{ r.vendedor }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="10" class="text-center text-muted py-3">No hay comprobantes que coincidan con la búsqueda.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if detalle_total > 0 %}
+    <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+        <span class="text-muted">
+            Mostrando {{ (page - 1) * per_page + 1 }}–{{ [page * per_page, detalle_total]|min }} de {{ detalle_total }} fila(s) · las exportaciones Excel y PDF incluyen todo el detalle.
+        </span>
+        {% if pages > 1 %}
+        <div class="d-flex gap-1 align-items-center">
+            {% if page > 1 %}
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('reports.ventas_por_marca', agrupacion=agrupacion, marca=marca_sel, desde=desde, hasta=hasta, q=q, page=page-1) }}">&laquo; Anterior</a>
+            {% endif %}
+            <span class="text-muted">Página {{ page }} de {{ pages }}</span>
+            {% if page < pages %}
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('reports.ventas_por_marca', agrupacion=agrupacion, marca=marca_sel, desde=desde, hasta=hasta, q=q, page=page+1) }}">Siguiente &raquo;</a>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endif %}
 
 {% endif %}
 

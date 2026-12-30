@@ -69,7 +69,7 @@ def generar_xml_factura(sale, config, secuencial, clave=None):
     Si se recibe ``clave`` se reutiliza esa clave de acceso (para reconstruir un
     comprobante ya autorizado sin cambiarsela).
     """
-    iva = int(config.iva_porcentaje or IVA_DEFAULT)
+    iva = IVA_DEFAULT
     factor = 1 + (iva / 100.0)
 
     importe_total = float(sale.total_amount or 0)
@@ -463,7 +463,7 @@ def generar_xml_ats(anio, mes, config, ventas, compras, ret_emitidas, ret_recibi
     det_ventas = []
     for v in ventas:
         tipo_id, num_id = tipo_id_cliente(v.customer)
-        base = round(float(v.total_amount or 0) / (1 + (int(config.iva_porcentaje or IVA_DEFAULT) / 100.0)), 2)
+        base = round(float(v.total_amount or 0) / (1 + (IVA_DEFAULT / 100.0)), 2)
         iva = round(float(v.total_amount or 0) - base, 2)
         det_ventas.append(
             "    <detalleVentas>\n"
@@ -491,7 +491,7 @@ def generar_xml_ats(anio, mes, config, ventas, compras, ret_emitidas, ret_recibi
 
     det_compras = []
     for p in compras:
-        base = round(float(p.total_amount or 0) / (1 + (int(config.iva_porcentaje or IVA_DEFAULT) / 100.0)), 2)
+        base = round(float(p.total_amount or 0) / (1 + (IVA_DEFAULT / 100.0)), 2)
         iva = round(float(p.total_amount or 0) - base, 2)
         det_compras.append(
             "    <detalleCompras>\n"
@@ -554,7 +554,7 @@ def dia_vencimiento(ruc):
 def generar_xml_nota_credito(nc, config, secuencial, clave=None):
     """Genera el XML de la Nota de Crédito (codDoc 04)."""
     sale = nc.sale
-    iva = int(config.iva_porcentaje or IVA_DEFAULT)
+    iva = IVA_DEFAULT
     factor = 1 + (iva / 100.0)
     total = float(nc.total or 0)
     total_sin_imp = round(total / factor, 2)

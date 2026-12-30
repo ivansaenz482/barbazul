@@ -717,9 +717,12 @@ def order_convert(order_id):
             total += redondear(redondear(detalle.unit_cost) * detalle.quantity)
 
         invoice.subtotal = total
-        invoice.iva_porcentaje = redondear(0)
-        invoice.iva_amount = redondear(0)
-        invoice.total_amount = total
+        from app.impuestos import iva_porcentaje_actual
+        iva_pct = redondear(iva_porcentaje_actual())
+        iva_monto = redondear(total * iva_pct / 100)
+        invoice.iva_porcentaje = iva_pct
+        invoice.iva_amount = iva_monto
+        invoice.total_amount = redondear(total + iva_monto)
         order.purchase_invoice_id = invoice.invoice_id
         order.status = "recibido"
 

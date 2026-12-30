@@ -1,0 +1,380 @@
+{% extends "base.html" %}
+{% block title %}Productos Más Vendidos{% endblock %}
+{% block content %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3 no-print">
+    <div>
+        <h2 class="mb-1"><i class="bi bi-trophy me-2 text-warning"></i>Productos Más Vendidos</h2>
+        <p class="text-muted mb-0">Historial SISCOM + ventas nuevas de NovaSysT · ranking, historial y análisis por mes o año.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('reports.productos_mas_vendidos_excel', modo=modo, anio=anio, mes=mes, todos=1 if ver_todos else 0) }}" class="btn btn-success btn-sm">
+            <i class="bi bi-file-earmark-excel me-1"></i>Exportar Excel
+        </a>
+        <a href="{{ url_for('reports.productos_mas_vendidos_pdf', modo=modo, anio=anio, mes=mes, todos=1 if ver_todos else 0) }}" class="btn btn-danger btn-sm">
+            <i class="bi bi-file-earmark-pdf me-1"></i>Exportar PDF
+        </a>
+        <button type="button" class="btn btn-dark btn-sm" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimir</button>
+        <a href="{{ url_for('reports.ventas_por_cliente') }}" class="btn btn-outline-secondary btn-sm">Reportes</a>
+    </div>
+</div>
+
+<form method="GET" class="card border-0 shadow-sm mb-3 no-print" id="form-mas-vendidos">
+    <div class="card-body py-3">
+        <div class="row g-2 align-items-end">
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1">Periodo</label>
+                <select name="modo" id="modo" class="form-select form-select-sm" onchange="cambiarModo()">
+                    <option value="anio" {% if modo == 'anio' %}selected{% endif %}>Todo el año</option>
+                    <option value="mes" {% if modo == 'mes' %}selected{% endif %}>Todo el mes</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1">Año</label>
+                <select name="anio" class="form-select form-select-sm">
+                    {% for a in anios|reverse %}
+                    <option value="{{ a }}" {% if a == anio %}selected{% endif %}>{{ a }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2" id="wrap-mes">
+                <label class="form-label small text-muted mb-1">Mes</label>
+                <select name="mes" class="form-select form-select-sm">
+                    {% for num, nom in meses %}
+                    <option value="{{ num }}" {% if num == mes %}selected{% endif %}>{{ nom }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-6 d-flex flex-wrap gap-1">
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search me-1"></i>Consultar</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="irRapido('anio')">Año actual</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="irRapido('mes')">Mes actual</button>
+                <span class="small text-muted ms-md-2 align-self-center">
+                    {{ periodo_label }} · {{ desde }} al {{ hasta }}
+                </span>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div class="d-none d-print-block mb-3">
+    <h3>Productos Más Vendidos</h3>
+    <div class="small text-muted">{{ periodo_label }} · {{ desde }} al {{ hasta }} · Generado {{ generado }}</div>
+</div>
+
+<div class="row g-2 mb-3">
+    <div class="col-6 col-lg-2">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+            <div class="small text-muted text-uppercase">Unidades vendidas</div>
+            <div class="fs-4 fw-bold text-primary">{{ total_unidades_txt }}</div>
+            <div class="small text-muted">{{ periodo_label }}</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+            <div class="small text-muted text-uppercase">Ingresos totales</div>
+            <div class="fs-4 fw-bold text-success">${{ "%.2f"|format(total_ingresos) }}</div>
+            <div class="small text-muted">Venta neta: ${{ "%.2f"|format(total_neto) }}</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+            <div class="small text-muted text-uppercase">Productos vendidos</div>
+            <div class="fs-4 fw-bold">{{ num_productos }}</div>
+            <div class="small text-muted">{{ num_transacciones }} venta(s) en el periodo</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+            <div class="small text-muted text-uppercase">Sin ventas</div>
+            <div class="fs-4 fw-bold text-secondary">{{ sin_ventas }}</div>
+            <div class="small text-muted">Producto(s) activo(s)</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+            <div class="small text-muted text-uppercase">Mejor {{ nombre_mejor }}</div>
+            <div class="fs-5 fw-bold">{{ mejor_label or '—' }}</div>
+            <div class="small text-muted">
+                {% if mejor_label %}{{ "%.0f"|format(mejor_unidades) }} und. · ${{ "%.2f"|format(mejor_ingresos) }}{% else %}Sin ventas{% endif %}
+            </div>
+        </div></div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+            <div class="small text-muted text-uppercase">vs. {{ prev_label }}</div>
+            <div class="fs-5 fw-bold">
+                {% if crecimiento_unidades is not none %}
+                <span class="{{ 'text-success' if crecimiento_unidades >= 0 else 'text-danger' }}">{{ "%+.1f"|format(crecimiento_unidades) }}%</span>
+                {% else %}—{% endif %}
+            </div>
+            <div class="small text-muted">
+                Unidades{% if crecimiento_ingresos is not none %} · Ingresos {{ "%+.1f"|format(crecimiento_ingresos) }}%{% endif %}
+            </div>
+        </div></div>
+    </div>
+</div>
+
+{% if top %}
+<div class="row g-2 mb-3">
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm h-100" style="background:linear-gradient(135deg,#0b3a4f,#0e7490);color:#fff;">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div class="text-uppercase small opacity-75">
+                        <i class="bi bi-trophy-fill me-1 text-warning"></i>Producto más vendido · {{ periodo_label }}
+                    </div>
+                    <span class="badge bg-warning text-dark">#1</span>
+                </div>
+                <h4 class="fw-bold mt-2 mb-1">{{ top.nombre }}</h4>
+                <div class="small opacity-75 mb-2">
+                    {% if top.codigo %}Código: {{ top.codigo }} · {% endif %}{{ top.categoria }} · {{ top.marca }}
+                </div>
+                <div class="row g-2 mt-2">
+                    <div class="col-6 col-md-4">
+                        <div class="fs-3 fw-bold">{{ top.unidades_txt }}</div>
+                        <div class="small opacity-75">unidades vendidas</div>
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <div class="fs-5 fw-bold">${{ "%.2f"|format(top.total) }}</div>
+                        <div class="small opacity-75">ingresos</div>
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <div class="fs-5 fw-bold">{{ top.transacciones }}</div>
+                        <div class="small opacity-75">venta(s)</div>
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <div class="fs-5 fw-bold">{{ "%.1f"|format(top.participacion_unidades) }}%</div>
+                        <div class="small opacity-75">de las unidades</div>
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <div class="fs-5 fw-bold">{{ "%.1f"|format(top.participacion_ingresos) }}%</div>
+                        <div class="small opacity-75">de los ingresos</div>
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <div class="fs-6 fw-bold">{{ top.ultima_venta }}</div>
+                        <div class="small opacity-75">última venta</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white fw-bold">
+                <i class="bi bi-graph-up-arrow me-1 text-primary"></i>Análisis del periodo
+            </div>
+            <div class="card-body py-2">
+                <ul class="mb-0 ps-3 small">
+                    {% for linea in analisis %}
+                    <li class="mb-1">{{ linea }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if top3|length > 1 %}
+<div class="row g-2 mb-3">
+    {% for r in top3 %}
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body py-2 px-3">
+                <div class="d-flex justify-content-between">
+                    <span class="badge bg-dark">#{{ r.pos }}</span>
+                    <span class="small text-muted">{{ "%.1f"|format(r.participacion_unidades) }}% unidades</span>
+                </div>
+                <div class="fw-semibold mt-1">{{ r.nombre }}</div>
+                <div class="small text-muted">{{ r.codigo or 'Sin código' }} · {{ r.categoria }}</div>
+                <div class="d-flex justify-content-between align-items-end mt-2">
+                    <div><span class="fs-5 fw-bold text-primary">{{ r.unidades_txt }}</span> <span class="small text-muted">und.</span></div>
+                    <div class="text-end small">${{ "%.2f"|format(r.total) }}<br><span class="text-muted">{{ r.transacciones }} venta(s)</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endif %}
+
+{% if ranking %}
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-bold">
+            Historial por {{ 'mes' if modo == 'anio' else 'día' }} · Top {{ matriz_limite }} de {{ matriz_total }} producto(s)
+        </span>
+        <div class="d-flex align-items-center gap-2 no-print">
+            <input type="text" id="filtro-historial" class="form-control form-control-sm" style="max-width:220px;" placeholder="Filtrar producto...">
+            {% if matriz_total > 20 %}
+                {% if ver_todos %}
+                <a href="{{ url_for('reports.productos_mas_vendidos', modo=modo, anio=anio, mes=mes) }}" class="btn btn-sm btn-outline-secondary">Ver top 20</a>
+                {% else %}
+                <a href="{{ url_for('reports.productos_mas_vendidos', modo=modo, anio=anio, mes=mes, todos=1) }}" class="btn btn-sm btn-outline-primary">Ver todos ({{ matriz_total }})</a>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+    <div class="table-responsive" style="overflow-x:auto !important;">
+        <table class="table table-sm table-bordered align-middle mb-0" id="tabla-historial">
+            <thead class="table-light">
+                <tr>
+                    <th class="text-center sticky-col-1">#</th>
+                    <th class="sticky-col-2">Producto</th>
+                    {% for etq in etiquetas_periodos %}
+                    <th class="text-end text-nowrap">{{ etq }}</th>
+                    {% endfor %}
+                    <th class="text-end text-nowrap table-dark">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in matriz_filas %}
+                <tr>
+                    <td class="text-center text-muted small sticky-col-1">{{ f.pos }}</td>
+                    <td class="sticky-col-2">
+                        <div class="fw-semibold small">{{ f.nombre }}</div>
+                        {% if f.codigo %}<div class="text-muted" style="font-size:.72rem;">{{ f.codigo }}</div>{% endif %}
+                    </td>
+                    {% for v in f.valores_txt %}
+                    <td class="text-end small text-nowrap">{{ v }}</td>
+                    {% endfor %}
+                    <td class="text-end fw-bold text-nowrap">{{ f.total_txt }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr class="table-light fw-bold">
+                    <td colspan="2" class="text-end">Total</td>
+                    {% for v in totales_periodo_txt %}
+                    <td class="text-end small text-nowrap">{{ v }}</td>
+                    {% endfor %}
+                    <td class="text-end text-nowrap">{{ total_unidades_txt }}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-bold">Ranking completo de productos vendidos ({{ ranking|length }})</span>
+        <div class="d-flex align-items-center gap-2 no-print">
+            <input type="text" id="filtro-ranking" class="form-control form-control-sm" style="max-width:280px;" placeholder="Buscar producto, código, marca o categoría...">
+            <a href="{{ url_for('reports.productos_mas_vendidos_excel', modo=modo, anio=anio, mes=mes, todos=1) }}" class="btn btn-sm btn-outline-success text-nowrap"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+            <a href="{{ url_for('reports.productos_mas_vendidos_pdf', modo=modo, anio=anio, mes=mes, todos=1) }}" class="btn btn-sm btn-outline-danger text-nowrap"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
+        </div>
+    </div>
+    <div style="max-height:620px; overflow:auto;">
+        <table class="table table-sm table-hover align-middle mb-0" id="tabla-ranking">
+            <thead class="table-dark" style="position:sticky; top:0; z-index:2;">
+                <tr>
+                    <th>#</th>
+                    <th>Producto</th>
+                    <th class="text-end">Unidades</th>
+                    <th class="text-end">Veces vendido</th>
+                    <th class="text-end">Ingresos</th>
+                    <th class="text-end">Venta neta</th>
+                    <th class="text-end">% unidades</th>
+                    <th class="text-end">% ingresos</th>
+                    <th class="text-end">Última venta</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in ranking %}
+                <tr data-texto="{{ (r.nombre ~ ' ' ~ r.codigo ~ ' ' ~ r.marca ~ ' ' ~ r.categoria)|lower }}">
+                    <td class="text-muted small">{{ r.pos }}</td>
+                    <td>
+                        <div class="fw-semibold">{{ r.nombre }}{% if not r.activo %} <span class="badge bg-secondary">Inactivo</span>{% endif %}</div>
+                        <div class="small text-muted">
+                            {% if r.codigo %}{{ r.codigo }} · {% endif %}{{ r.marca }} · {{ r.categoria }}
+                        </div>
+                    </td>
+                    <td class="text-end fw-bold">{{ r.unidades_txt }}</td>
+                    <td class="text-end">{{ r.transacciones }}</td>
+                    <td class="text-end">${{ "%.2f"|format(r.total) }}</td>
+                    <td class="text-end">${{ "%.2f"|format(r.neto) }}</td>
+                    <td class="text-end">{{ "%.2f"|format(r.participacion_unidades) }}%</td>
+                    <td class="text-end">{{ "%.2f"|format(r.participacion_ingresos) }}%</td>
+                    <td class="text-end small text-nowrap">{{ r.ultima_venta }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot class="table-light fw-bold">
+                <tr>
+                    <td colspan="2" class="text-end">Total</td>
+                    <td class="text-end">{{ total_unidades_txt }}</td>
+                    <td class="text-end">{{ num_transacciones }}</td>
+                    <td class="text-end">${{ "%.2f"|format(total_ingresos) }}</td>
+                    <td class="text-end">${{ "%.2f"|format(total_neto) }}</td>
+                    <td class="text-end">100.00%</td>
+                    <td class="text-end">100.00%</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="alert alert-warning">
+    <i class="bi bi-info-circle me-1"></i>No hay ventas registradas en <strong>{{ periodo_label }}</strong>.
+</div>
+{% endif %}
+
+<style>
+    .sticky-col-1 { position: sticky; left: 0; background: #fff; z-index: 2; min-width: 36px; }
+    .sticky-col-2 { position: sticky; left: 36px; background: #fff; z-index: 2; min-width: 210px; max-width: 300px; border-right: 1px solid #dee2e6; }
+    #tabla-historial thead .sticky-col-1, #tabla-historial thead .sticky-col-2 { background: #f8f9fa; z-index: 3; }
+    #tabla-historial tbody tr:hover td { background-color: #eef6ff; }
+    @media print {
+        .no-print { display: none !important; }
+        #tabla-ranking { max-height: none; }
+        div[style*="max-height"] { max-height: none !important; overflow: visible !important; }
+        .sticky-col-1, .sticky-col-2 { position: static; }
+    }
+</style>
+
+<script>
+function cambiarModo() {
+    const modo = document.getElementById('modo').value;
+    const wrap = document.getElementById('wrap-mes');
+    if (wrap) wrap.style.display = modo === 'mes' ? '' : 'none';
+    document.getElementById('form-mas-vendidos').submit();
+}
+document.addEventListener('DOMContentLoaded', function () {
+    const modo = document.getElementById('modo');
+    const wrap = document.getElementById('wrap-mes');
+    if (wrap) wrap.style.display = (modo && modo.value === 'mes') ? '' : 'none';
+});
+function irRapido(tipo) {
+    const hoy = new Date();
+    const modo = document.getElementById('modo');
+    const form = document.getElementById('form-mas-vendidos');
+    if (modo) modo.value = tipo;
+    const selAnio = form.querySelector('select[name="anio"]');
+    if (selAnio) selAnio.value = String(hoy.getFullYear());
+    const selMes = form.querySelector('select[name="mes"]');
+    if (selMes) selMes.value = String(hoy.getMonth() + 1);
+    form.submit();
+}
+(function () {
+    function filtrar(inputId, tablaId, attr) {
+        const inp = document.getElementById(inputId);
+        const tabla = document.getElementById(tablaId);
+        if (!inp || !tabla) return;
+        inp.addEventListener('input', function () {
+            const t = inp.value.trim().toLowerCase();
+            tabla.querySelectorAll('tbody tr').forEach(function (tr) {
+                let texto = '';
+                if (attr) texto = tr.dataset[attr] || '';
+                else texto = tr.textContent.toLowerCase();
+                tr.style.display = (!t || texto.indexOf(t) !== -1) ? '' : 'none';
+            });
+        });
+    }
+    filtrar('filtro-ranking', 'tabla-ranking', 'texto');
+    filtrar('filtro-historial', 'tabla-historial', null);
+})();
+</script>
+
+{% endblock %}
