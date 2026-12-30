@@ -66,6 +66,23 @@
             {% endif %}
         </div>
     </div>
+    <div class="row g-2 align-items-end mt-2 pt-2 border-top">
+        <div class="col-12 col-md-5">
+            <label class="form-label small text-muted mb-1">Buscar factura / comprobante</label>
+            <input type="text" name="factura" id="kardex-factura" class="form-control form-control-sm"
+                   value="{{ factura_busqueda or '' }}"
+                   placeholder="Ej. 001-002-00032032 (busca en SISCOM y ventas NovaSysT)">
+        </div>
+        <div class="col-12 col-md-auto d-flex gap-2">
+            <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-receipt me-1"></i>Buscar factura</button>
+            {% if factura_busqueda %}
+            <a href="{{ url_for('products.product_kardex_list', product_id=product.product_id) if product else url_for('products.product_kardex_list') }}" class="btn btn-outline-secondary btn-sm">Limpiar factura</a>
+            {% endif %}
+        </div>
+        <div class="col-12 col-md small text-muted">
+            Encuentra una factura o comprobante por su número en el historial SISCOM y en las ventas nuevas de NovaSysT.
+        </div>
+    </div>
     {% if product %}
     <div class="form-text mt-2">
         Fecha de inicio del producto: <strong>{{ fecha_inicio.strftime("%d/%m/%Y") }}</strong> ·
@@ -76,6 +93,54 @@
     <div class="form-text mt-2">Puedes buscar por código de barras, SKU, nombre o marca, o filtrar por proveedor.</div>
     {% endif %}
 </form>
+
+{% if factura_busqueda %}
+<div class="card border-0 shadow-sm mb-3" id="resultados-factura">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-bold"><i class="bi bi-receipt me-1 text-primary"></i>Resultados para factura / comprobante: {{ factura_busqueda }} ({{ resultados_factura|length }})</span>
+        <span class="small text-muted">Busca en historial SISCOM y ventas nuevas NovaSysT</span>
+    </div>
+    <div class="table-responsive" style="overflow-x:auto;">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Fecha</th>
+                    <th>Origen</th>
+                    <th>N° Factura / Comprobante</th>
+                    <th>Cliente / Proveedor</th>
+                    <th class="text-end">Total</th>
+                    <th>Estado</th>
+                    <th class="text-end">Acción</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in resultados_factura %}
+                <tr>
+                    <td class="small text-nowrap">{{ r.fecha }}</td>
+                    <td class="small text-nowrap">
+                        {% if 'SISCOM' in r.origen %}<span class="badge bg-secondary">{{ r.origen }}</span>
+                        {% else %}<span class="badge bg-primary">{{ r.origen }}</span>{% endif %}
+                    </td>
+                    <td class="small fw-semibold text-nowrap">{{ r.comprobante }}</td>
+                    <td class="small">{{ r.tercero }}</td>
+                    <td class="text-end text-nowrap">${{ "%.2f"|format(r.total) }}</td>
+                    <td class="small">{{ r.estado }}</td>
+                    <td class="text-end">
+                        {% if r.url %}
+                        <a href="{{ r.url }}" class="btn btn-sm btn-outline-primary">Ver detalle</a>
+                        {% else %}
+                        <span class="small text-muted">-</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="text-center text-muted py-3">No se encontró ninguna factura o comprobante con ese número.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
 
 {% if product %}
 <div id="printable-area">
@@ -200,7 +265,7 @@
         </div>
         <div class="card-body py-2">
             <div class="small text-muted mb-2">
-                Ventas (salidas) y compras (ingresos) migradas de SISCOM para este producto, con el <strong>saldo corrido</strong> para revisar el historial. Es informativo y no modifica el saldo operativo actual.
+                <strong>SISCOM</strong> es el sistema anterior: aquí se muestran las ventas (salidas) y compras (ingresos) históricas migradas de SISCOM para este producto, con el <strong>saldo corrido</strong>. Las ventas y compras nuevas de NovaSysT están en el Kardex operativo de arriba. Usa <strong>Buscar factura / comprobante</strong> para encontrar un comprobante de SISCOM o de NovaSysT.
             </div>
             <div class="table-responsive" style="overflow-x:auto;">
                 <table class="table table-sm table-bordered align-middle mb-0">
@@ -230,7 +295,10 @@
                                 {% else %}<span class="badge bg-danger">Venta</span>{% endif %}
                                 {% if not h.es_compra %}<span class="small text-muted ms-1">{{ h.tipo_doc }}</span>{% endif %}
                             </td>
-                            <td class="small fw-semibold text-nowrap">{{ h.comprobante }}</td>
+                            <td class="small fw-semibold text-nowrap">
+                                {% if h.url_detalle %}<a href="{{ h.url_detalle }}" title="Ver detalle de la factura/comprobante">{{ h.comprobante }}</a>
+                                {% else %}{{ h.comprobante }}{% endif %}
+                            </td>
                             <td class="small">{{ h.tercero }}</td>
                             <td class="text-end text-success fw-semibold text-nowrap">{% if h.ingreso > 0 %}+{{ "%.0f"|format(h.ingreso) if h.ingreso == h.ingreso|round(0) else "%.2f"|format(h.ingreso) }}{% endif %}</td>
                             <td class="text-end text-danger fw-semibold text-nowrap">{% if h.salida > 0 %}-{{ "%.0f"|format(h.salida) if h.salida == h.salida|round(0) else "%.2f"|format(h.salida) }}{% endif %}</td>

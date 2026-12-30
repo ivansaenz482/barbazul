@@ -6,7 +6,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 from app.extensions import db
-from app.models import (Product, Category, Supplier, InventoryMovement,
+from app.models import (Product, Category, Supplier, InventoryMovement, Sale,
                         HistorialVenta, HistorialVentaDetalle, HistorialCompra, HistorialCompraDetalle)
 from app.utils import role_required, perm_required, generar_ean13, resolver_ruta_upload
 from app.audit import registrar
@@ -710,6 +710,7 @@ def product_kardex_list():
     product_id = (args.get("product_id") or "").strip()
     codigo = (args.get("codigo") or args.get("q") or "").strip()[:100]
     nombre = (args.get("nombre") or "").strip()[:100]
+    factura = (args.get("factura") or "").strip()[:80]
     supplier_id = (args.get("supplier_id") or "").strip()
     estado = (args.get("estado") or "activos").strip().lower()
     if estado not in ("activos", "inactivos", "todos"):
@@ -866,6 +867,8 @@ def product_kardex_list():
                 "tercero": (cliente or "").strip() or "Consumidor Final",
                 "ingreso": 0.0, "salida": cantidad, "efecto": -cantidad,
                 "orden": (fecha, 0, vid or 0),
+                "url_detalle": (url_for("historial.historial_venta_detalle", venta_id=vid)
+                                if current_user.is_admin() else None),
             })
         for (fecha, num_fact, serie, prov, cid, cant, _precio, _total) in hist_compras_raw:
             if not fecha:
@@ -881,6 +884,8 @@ def product_kardex_list():
                 "tercero": (prov or "").strip() or "Proveedor",
                 "ingreso": cantidad, "salida": 0.0, "efecto": cantidad,
                 "orden": (fecha, 1, cid or 0),
+                "url_detalle": (url_for("historial.historial_compra_detalle", compra_id=cid)
+                                if current_user.is_admin() else None),
             })
         hist_eventos.sort(key=lambda x: x["orden"])
 
@@ -908,6 +913,7 @@ def product_kardex_list():
                 "salida": ev["salida"],
                 "saldo": round(saldo_hist, 2),
                 "es_compra": ev["movimiento"] == "Compra",
+                "url_detalle": ev.get("url_detalle"),
             })
         historial_saldo_final = round(saldo_hist, 2)
         historial_ingresos_uds = round(sum(x["ingreso"] for x in historial_movimientos), 2)
@@ -963,6 +969,99 @@ def product_kardex_list():
             "historial_total": len(historial_movimientos),
             "generated_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
         })
+
+    # Buscador de factura / comprobante en el historial SISCOM y ventas nuevas
+    resultados_factura = []
+    if factura:
+        like_f = f"%{factura.lower()}%"
+        factura_norm = re.sub(r"[\s-]", "", factura.lower())
+        like_norm = f"%{factura_norm}%"
+
+        cond_v = [
+            db.func.lower(db.func.coalesce(HistorialVenta.numero_documento, "")).like(like_f),
+            db.func.lower(db.func.coalesce(HistorialVenta.clave_acceso, "")).like(like_f),
+            db.func.lower(db.func.coalesce(HistorialVenta.cliente_nombre, "")).like(like_f),
+            db.func.lower(db.func.replace(db.func.replace(
+                db.func.coalesce(HistorialVenta.numero_documento, ""), "-", ""), " ", ""
+            )).like(like_norm),
+        ]
+        if factura.isdigit():
+            cond_v.extend([HistorialVenta.id == int(factura), HistorialVenta.numero == int(factura)])
+        ventas_hist = (HistorialVenta.query.filter(db.or_(*cond_v))
+                       .order_by(HistorialVenta.fecha.desc(), HistorialVenta.id.desc()).limit(20).all())
+
+        cond_c = [
+            db.func.lower(db.func.coalesce(HistorialCompra.numero_factura, "")).like(like_f),
+            db.func.lower(db.func.coalesce(HistorialCompra.serie_secuencia, "")).like(like_f),
+            db.func.lower(db.func.coalesce(HistorialCompra.proveedor_nombre, "")).like(like_f),
+            db.func.lower(db.func.replace(db.func.replace(
+                db.func.coalesce(HistorialCompra.numero_factura, ""), "-", ""), " ", ""
+            )).like(like_norm),
+            db.func.lower(db.func.replace(db.func.replace(
+                db.func.coalesce(HistorialCompra.serie_secuencia, ""), "-", ""), " ", ""
+            )).like(like_norm),
+        ]
+        if factura.isdigit():
+            cond_c.append(HistorialCompra.id == int(factura))
+        compras_hist = (HistorialCompra.query.filter(db.or_(*cond_c))
+                        .order_by(HistorialCompra.fecha.desc(), HistorialCompra.id.desc()).limit(20).all())
+
+        cond_s = [
+            db.func.lower(db.func.coalesce(Sale.sri_clave_acceso, "")).like(like_f),
+        ]
+        if factura.isdigit():
+            cond_s.append(Sale.sale_id == int(factura))
+        m_fact = re.match(r"^\s*(\d{3})-(\d{3})-(\d+)\s*$", factura)
+        if m_fact:
+            try:
+                cond_s.append(Sale.sri_secuencial == int(m_fact.group(3)))
+            except ValueError:
+                pass
+        ventas_nuevas = (Sale.query.filter(db.or_(*cond_s))
+                         .order_by(Sale.sale_date.desc(), Sale.sale_id.desc()).limit(20).all())
+
+        for v in ventas_hist:
+            resultados_factura.append({
+                "fecha": v.fecha.strftime("%d/%m/%Y") if v.fecha else "",
+                "fecha_orden": v.fecha or datetime.min,
+                "origen": "Venta SISCOM",
+                "comprobante": v.numero_documento or f"SISCOM #{v.id}",
+                "tercero": v.cliente_nombre or "Consumidor Final",
+                "total": float(v.total or 0),
+                "estado": v.estado_label() if hasattr(v, "estado_label") else (v.estado or "").capitalize(),
+                "url": url_for("historial.historial_venta_detalle", venta_id=v.id) if current_user.is_admin() else None,
+            })
+        for c in compras_hist:
+            comp = " ".join(x for x in [(c.serie_secuencia or "").strip(), (c.numero_factura or "").strip()] if x)
+            resultados_factura.append({
+                "fecha": c.fecha.strftime("%d/%m/%Y") if c.fecha else "",
+                "fecha_orden": c.fecha or datetime.min,
+                "origen": "Compra SISCOM",
+                "comprobante": comp or f"SISCOM #{c.id}",
+                "tercero": c.proveedor_nombre or "Proveedor",
+                "total": float(c.total or 0),
+                "estado": c.estado_label() if hasattr(c, "estado_label") else (c.estado or "").capitalize(),
+                "url": url_for("historial.historial_compra_detalle", compra_id=c.id) if current_user.is_admin() else None,
+            })
+        for s in ventas_nuevas:
+            if s.document_type == "factura" and s.sri_emisor and s.sri_secuencial:
+                comp = f"{s.sri_emisor.establecimiento or '001'}-{s.sri_emisor.punto_emision or '001'}-{int(s.sri_secuencial):09d}"
+            else:
+                comp = f"{s.document_type_label()} #{s.sale_id}"
+            resultados_factura.append({
+                "fecha": s.sale_date.strftime("%d/%m/%Y") if s.sale_date else "",
+                "fecha_orden": s.sale_date or datetime.min,
+                "origen": "Venta NovaSysT",
+                "comprobante": comp,
+                "tercero": s.customer.full_name if s.customer else "Consumidor Final",
+                "total": float(s.total_amount or 0),
+                "estado": "Pagado" if s.status == "pagado" else ("Pendiente" if s.status == "pendiente" else (s.status or "").capitalize()),
+                "url": url_for("sales.sale_detail", sale_id=s.sale_id) if (current_user.is_admin() or current_user.can_view_ventas()) else None,
+            })
+        resultados_factura.sort(key=lambda x: x["fecha_orden"], reverse=True)
+
+    contexto["factura_busqueda"] = factura
+    contexto["resultados_factura"] = resultados_factura
 
     return render_template("products_kardex_list.html", **contexto)
 
