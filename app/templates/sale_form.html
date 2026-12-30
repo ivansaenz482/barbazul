@@ -2,6 +2,14 @@
 {% block title %}{{ "Editar Venta #" ~ sale.sale_id if sale else "Nueva Venta" }}{% endblock %}
 {% block content %}
 
+{% if sale and sale.liquidada and sale.document_type != 'proforma' and sale.sri_status != 'autorizada' %}
+<div class="mb-2 no-print">
+    <a href="{{ url_for('caja.caja_index', editar_venta=sale.sale_id, bodega=sale.bodega or 'local') }}" class="btn btn-success btn-sm">
+        <i class="bi bi-cash-coin me-1"></i>Cobrar / editar esta venta en Caja
+    </a>
+    <span class="small text-muted ms-2">Abre la Caja con los productos de esta venta para editarla y cobrarla.</span>
+</div>
+{% endif %}
 <h2>🧾 {{ "Editar Venta #" ~ sale.sale_id if sale else "Nueva Venta" }}</h2>
 
 <style>

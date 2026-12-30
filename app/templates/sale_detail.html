@@ -7,6 +7,11 @@
     <h2 class="mb-0">{{ sale.document_type_label() }} #{{ sale.sale_id }}</h2>
     <div class="d-flex gap-2">
         {% if current_user.can_edit_pedidos() %}
+        {% if sale.liquidada and sale.document_type != 'proforma' and sale.sri_status != 'autorizada' %}
+        <a href="{{ url_for('caja.caja_index', editar_venta=sale.sale_id, bodega=sale.bodega or 'local') }}" class="btn btn-success btn-sm" title="Abrir esta venta en Caja para editar y cobrar">
+            <i class="bi bi-cash-coin me-1"></i>Editar / Cobrar en Caja
+        </a>
+        {% endif %}
         <a href="{{ url_for('sales.sale_edit', sale_id=sale.sale_id) }}" class="btn btn-outline-warning btn-sm">✏️ Editar</a>
         <form method="POST" action="{{ url_for('sales.sale_delete', sale_id=sale.sale_id) }}" class="d-inline" onsubmit="return confirm('¿Eliminar la venta #{{ sale.sale_id }}? El stock se devolverá al inventario.');">
             <button type="submit" class="btn btn-outline-danger btn-sm">🗑️ Eliminar</button>

@@ -430,6 +430,18 @@
 
 <form method="POST" action="{{ url_for('caja.caja_registrar') }}" id="form-caja" class="pos-card pos-pay-col">
             <input type="hidden" name="bodega" value="{{ bodega }}">
+            {% if venta_edicion %}
+            <input type="hidden" name="editar_venta_id" value="{{ venta_edicion.sale_id }}">
+            <div class="alert alert-warning py-2 px-2 small m-2 mb-0">
+                <i class="bi bi-pencil-square me-1"></i><strong>Editando venta #{{ venta_edicion.sale_id }}</strong>.
+                {% if venta_edicion.puede_cobrar %}
+                Modifica los productos o cantidades y pulsa <strong>Cobrar</strong> para cobrar o <strong>Guardar y pendiente de pago</strong>.
+                {% else %}
+                Esta venta ya tiene pagos por ${{ "%.2f"|format(venta_edicion.pagado) }} (saldo ${{ "%.2f"|format(venta_edicion.saldo) }}). Al guardar se actualizan productos y saldo; para cobrar el saldo usa el detalle de la venta.
+                {% endif %}
+                <a href="{{ url_for('sales.sale_detail', sale_id=venta_edicion.sale_id) }}" class="alert-link ms-1">Cancelar edición</a>
+            </div>
+            {% endif %}
             <div id="cart-fields"></div>
 
             <div class="pay-body">
@@ -512,7 +524,9 @@
                             <option value="nota_pedido">Nota de Pedido</option>
                             <option value="nota_venta_autorizada" selected>Nota de Venta</option>
                             <option value="factura">Factura</option>
+                            {% if not venta_edicion %}
                             <option value="proforma">Proforma (cotizaci&oacute;n, no descuenta stock)</option>
+                            {% endif %}
                         </select>
                     </div>
                     <input type="hidden" name="payment_type" id="payment-type" value="efectivo">
@@ -540,7 +554,7 @@
                     Luego se autoriza en <strong>Ventas / Pedidos</strong> para convertirla en Factura o Nota de Venta.
                 </div>
 
-                <div id="bloque-pago-caja">
+                <div id="bloque-pago-caja" class="{% if venta_edicion and not venta_edicion.puede_cobrar %}d-none{% endif %}">
                 <div class="mt-2" id="forma-pago-normal">
                     <label class="form-label small mb-1">Forma de pago</label>
                     <div class="metodos" id="metodos">
@@ -646,10 +660,14 @@
                 <div class="pay-footer">
                     <input type="hidden" name="receipt_number" value="">
                     <button type="submit" name="accion" value="cobrar" class="btn btn-success w-100 btn-cobrar" id="btn-registrar">
+                        {% if venta_edicion and not venta_edicion.puede_cobrar %}
+                        <i class="bi bi-save me-1"></i>Guardar cambios <span id="btn-total">$0.00</span>
+                        {% else %}
                         <i class="bi bi-check2-circle me-1"></i>Cobrar <span id="btn-total">$0.00</span>
                         <span class="badge bg-dark bg-opacity-25 ms-1">F4</span>
+                        {% endif %}
                     </button>
-                    <button type="submit" name="accion" value="pendiente" class="btn btn-outline-warning w-100 mt-2" id="btn-pendiente">
+                    <button type="submit" name="accion" value="pendiente" class="btn btn-outline-warning w-100 mt-2 {% if venta_edicion and not venta_edicion.puede_cobrar %}d-none{% endif %}" id="btn-pendiente">
                         <i class="bi bi-clock-history me-1"></i>Guardar y pendiente de pago
                     </button>
                 </div>
@@ -785,8 +803,10 @@ let AVISO_TIMER = null;
 let SEARCH_TIMER = null;
 let SEARCH_SEQ = 0;
 const BORRADOR_KEY = 'pos_borrador_' + {{ current_user.user_id|tojson }} + '_' + {{ bodega|tojson }};
+const VENTA_EDICION = {{ (venta_edicion|tojson) if venta_edicion else 'null' }};
+const EDITAR_SOLO = !!(VENTA_EDICION && !VENTA_EDICION.puede_cobrar);
 let BORRADOR_LISTO = false;
-let GUARDAR_BORRADOR_ACTIVO = true;
+let GUARDAR_BORRADOR_ACTIVO = !VENTA_EDICION;
 
 const $ = (id) => document.getElementById(id);
 const money = (n) => '$' + (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
@@ -1194,9 +1214,9 @@ function actualizarEmisor() {
     const avisoProforma = $('proforma-caja-aviso');
     if (avisoProforma) avisoProforma.classList.toggle('d-none', !esProforma);
     const bloquePago = $('bloque-pago-caja');
-    if (bloquePago) bloquePago.classList.toggle('d-none', esProforma);
+    if (bloquePago) bloquePago.classList.toggle('d-none', esProforma || EDITAR_SOLO);
     const btnPendiente = $('btn-pendiente');
-    if (btnPendiente) btnPendiente.classList.toggle('d-none', esProforma);
+    if (btnPendiente) btnPendiente.classList.toggle('d-none', esProforma || EDITAR_SOLO);
 }
 
 function irACobrar() {
@@ -1816,7 +1836,7 @@ $('form-caja').addEventListener('submit', function (e) {
             if (btnCli) btnCli.scrollIntoView({ behavior: 'smooth', block: 'center' });
             return;
         }
-    } else {
+    } else if (!EDITAR_SOLO) {
     const mixtoActivo = !esProformaCaja && $('pago-mixto').checked && $('payment-type').value === 'efectivo' && $('marcar-pagada').checked;
     if (!esProformaCaja && mixtoActivo) {
         const t = totalCarrito();
@@ -2012,7 +2032,28 @@ if (ULTIMA_VENTA) {
     history.replaceState(null, '', window.location.pathname);
 }
 
-if (GUARDAR_BORRADOR_ACTIVO) aplicarBorrador();
+if (VENTA_EDICION) {
+    CART = (VENTA_EDICION.items || []).map(function (it) { return prepararProducto(Object.assign({}, it)); });
+    if (VENTA_EDICION.cliente) CLIENTE_ACTUAL = VENTA_EDICION.cliente;
+    const docSelEd = document.querySelector('select[name="document_type"]');
+    if (docSelEd && VENTA_EDICION.document_type) docSelEd.value = VENTA_EDICION.document_type;
+    if ($('emisor-select') && VENTA_EDICION.emisor_id) {
+        if (Array.from($('emisor-select').options).some(function (o) { return o.value === String(VENTA_EDICION.emisor_id); })) {
+            $('emisor-select').value = String(VENTA_EDICION.emisor_id);
+        }
+    }
+    if ($('vendedor-select') && VENTA_EDICION.vendedor_id) {
+        if (Array.from($('vendedor-select').options).some(function (o) { return o.value === String(VENTA_EDICION.vendedor_id); })) {
+            $('vendedor-select').value = String(VENTA_EDICION.vendedor_id);
+        }
+    }
+    if ($('mecanico-select') && VENTA_EDICION.mecanico_id) {
+        $('mecanico-select').value = String(VENTA_EDICION.mecanico_id);
+    }
+    if ($('mecanico-pago')) $('mecanico-pago').value = Number(VENTA_EDICION.mecanico_pago || 0).toFixed(2);
+    if (typeof actualizarTipoTarjeta === 'function') actualizarTipoTarjeta();
+}
+if (!VENTA_EDICION && GUARDAR_BORRADOR_ACTIVO) aplicarBorrador();
 BORRADOR_LISTO = true;
 pintarGrid();
 pintarFrecuentes();

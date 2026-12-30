@@ -102,9 +102,9 @@ def _bodega_caja():
     return current_user.bodega or "local"
 
 
-def _info_producto(product):
+def _info_producto(product, bodega=None):
     from app.stock import stock_en
-    bodega = _bodega_caja()
+    bodega = bodega or _bodega_caja()
     stock = stock_en(product, bodega)
     return {
         "product_id": product.product_id,
@@ -141,6 +141,70 @@ def caja_index():
                   .order_by(Sale.sale_date.desc()).all())
     total_hoy = sum(float(s.total_amount or 0) for s in ventas_hoy)
     ultima_venta_id = request.args.get("imprimir", type=int)
+    bodega_actual = _bodega_caja()
+
+    # ---- Edición de una venta existente desde la Caja ----
+    editar_venta_id = request.args.get("editar_venta", type=int)
+    venta_edicion = None
+    if editar_venta_id:
+        venta_edit = db.session.get(Sale, editar_venta_id)
+        if not venta_edit:
+            flash("La venta que quieres editar no existe.", "warning")
+            return redirect(url_for("caja.caja_index"))
+        if not current_user.can_edit_pedidos():
+            flash("No tienes permiso para editar ventas.", "danger")
+            return redirect(url_for("sales.sale_detail", sale_id=venta_edit.sale_id))
+        if not venta_edit.liquidada or venta_edit.document_type == "proforma":
+            flash("Solo puedes editar en Caja ventas ya liquidadas (no proformas ni pedidos sin autorizar).", "warning")
+            return redirect(url_for("sales.sale_detail", sale_id=venta_edit.sale_id))
+        if venta_edit.sri_status == "autorizada":
+            flash("La factura ya está autorizada por el SRI; no se puede modificar desde Caja. Usa una Nota de Crédito.", "danger")
+            return redirect(url_for("sales.sale_detail", sale_id=venta_edit.sale_id))
+        from app.stock import es_ubicacion_valida
+        bodega_edit = venta_edit.bodega or "local"
+        if not es_ubicacion_valida(bodega_edit) or (not current_user.ve_todas_bodegas() and bodega_edit != (current_user.bodega or "local")):
+            bodega_edit = bodega_actual
+        items_edit = []
+        for d in venta_edit.details:
+            p = d.product
+            if not p:
+                continue
+            info = _info_producto(p, bodega=bodega_edit)
+            if venta_edit.liquidada and (venta_edit.bodega or "local") == bodega_edit:
+                # El stock actual ya tiene descontada esta venta; sumamos lo que
+                # devolverá al editarse para permitir conservar/aumentar cantidades.
+                info["current_stock"] = int(info.get("current_stock") or 0) + int(d.quantity or 0)
+            info["qty"] = int(d.quantity or 0)
+            precio_edit = float(d.unit_price or 0)
+            info["price"] = precio_edit
+            info["sale_price"] = precio_edit
+            info["price_mayorista"] = precio_edit
+            items_edit.append(info)
+        cliente_edit = venta_edit.customer
+        if cliente_edit and cliente_edit.full_name in (NOMBRE_CLIENTE_MOSTRADOR, NOMBRE_CLIENTE_CONSUMIDOR):
+            cliente_json = {"customer_id": "consumidor_final", "full_name": cliente_edit.full_name, "cedula": "", "phone": ""}
+        elif cliente_edit:
+            cliente_json = _cliente_caja_json(cliente_edit)
+        else:
+            cliente_json = {"customer_id": "consumidor_final", "full_name": "Consumidor Final", "cedula": "", "phone": ""}
+        pagado_edit = round(venta_edit.pagado_total(), 2)
+        venta_edicion = {
+            "sale_id": venta_edit.sale_id,
+            "items": items_edit,
+            "cliente": cliente_json,
+            "document_type": venta_edit.document_type if venta_edit.document_type in ("factura", "nota_venta_autorizada", "nota_pedido") else "nota_venta_autorizada",
+            "emisor_id": venta_edit.sri_emisor_id,
+            "vendedor_id": venta_edit.vendedor_id,
+            "mecanico_id": venta_edit.mecanico_id,
+            "mecanico_pago": float(venta_edit.mecanico_pago or 0),
+            "total": float(venta_edit.total_amount or 0),
+            "pagado": pagado_edit,
+            "saldo": round(max(0.0, float(venta_edit.total_amount or 0) - pagado_edit), 2),
+            "puede_cobrar": pagado_edit <= 0.009,
+            "payment_type": venta_edit.payment_type,
+        }
+        if current_user.ve_todas_bodegas() and es_ubicacion_valida(venta_edit.bodega or "local"):
+            bodega_actual = venta_edit.bodega or "local"
 
     # Catalogo inicial pequeno; el resto se busca por API (soporta miles de productos)
     query_prod = _query_productos_vendibles()
@@ -233,7 +297,8 @@ def caja_index():
                            categorias_caja=categorias_caja,
                            emisores=SriConfig.activos(), color_ui_caja=color_ui_caja,
                            ventas_hoy=ventas_hoy, total_hoy=total_hoy,
-                           ultima_venta_id=ultima_venta_id, bodega=_bodega_caja(),
+                           ultima_venta_id=ultima_venta_id, bodega=bodega_actual,
+                           venta_edicion=venta_edicion,
                            iva_pct=iva_porcentaje_actual(), frecuentes=frecuentes,
                            vendedores=vendedores, vendedor_caja=vendedor_caja,
                            puede_elegir_vendedor=puede_elegir_vendedor, mecanicos=mecanicos,
@@ -421,21 +486,59 @@ def caja_registrar():
     quantities = request.form.getlist("quantity[]")
     precios = request.form.getlist("unit_price[]")
 
+    editar_raw = (request.form.get("editar_venta_id") or "").strip()
+    venta_edit = db.session.get(Sale, int(editar_raw)) if editar_raw.isdigit() else None
+    if editar_raw and not venta_edit:
+        flash("La venta que quieres editar no existe.", "warning")
+        return redirect(url_for("caja.caja_index"))
+    if venta_edit:
+        if not current_user.can_edit_pedidos():
+            flash("No tienes permiso para editar ventas.", "danger")
+            return redirect(url_for("sales.sale_detail", sale_id=venta_edit.sale_id))
+        if not venta_edit.liquidada or venta_edit.document_type == "proforma":
+            flash("Solo puedes editar en Caja ventas ya liquidadas (no proformas).", "warning")
+            return redirect(url_for("sales.sale_detail", sale_id=venta_edit.sale_id))
+        if venta_edit.sri_status == "autorizada":
+            flash("La factura ya está autorizada por el SRI; no se puede modificar desde Caja. Usa una Nota de Crédito.", "danger")
+            return redirect(url_for("sales.sale_detail", sale_id=venta_edit.sale_id))
+
     if not product_ids or all(not pid for pid in product_ids):
         flash("Agrega al menos un producto a la venta.", "danger")
-        return redirect(url_for("caja.caja_index"))
+        return redirect(url_for("caja.caja_index", editar_venta=venta_edit.sale_id) if venta_edit else url_for("caja.caja_index"))
 
     document_type = request.form.get("document_type", "nota_venta_autorizada")
     if document_type not in TIPO_DOCUMENTOS:
         document_type = "nota_venta_autorizada"
     es_proforma = (document_type == "proforma")
+    if venta_edit and es_proforma:
+        flash("No puedes convertir una venta existente en proforma desde Caja.", "danger")
+        return redirect(url_for("caja.caja_index", editar_venta=venta_edit.sale_id))
+
+    bodega_caja = _bodega_caja()
+    ids_originales = {d.product_id for d in venta_edit.details} if venta_edit else None
+    stock_extra = {}
+    pagos_previos = 0.0
+    modo_solo_edicion = False
+    if venta_edit:
+        if (venta_edit.bodega or "local") == bodega_caja:
+            for d in venta_edit.details:
+                stock_extra[d.product_id] = stock_extra.get(d.product_id, 0) + int(d.quantity or 0)
+        pagos_previos = round(venta_edit.pagado_total(), 2)
+        modo_solo_edicion = pagos_previos > 0.009
 
     line_items, error = _validar_line_items(
-        product_ids, quantities, precios, _bodega_caja(),
-        validar_stock=(not es_proforma and not _permite_venta_sin_stock()))
+        product_ids, quantities, precios, bodega_caja,
+        validar_stock=(not es_proforma and not _permite_venta_sin_stock()),
+        permitir_inactivos=ids_originales,
+        stock_extra=stock_extra)
     if error:
         flash(error, "danger")
-        return redirect(url_for("caja.caja_index"))
+        return redirect(url_for("caja.caja_index", editar_venta=venta_edit.sale_id) if venta_edit else url_for("caja.caja_index"))
+
+    precios_anteriores = {}
+    if venta_edit:
+        for d in venta_edit.details:
+            precios_anteriores.setdefault(d.product_id, set()).add(round(float(d.unit_price or 0), 2))
 
     # El precio en Caja no es libre: debe coincidir con PVP 1, PVP 2 o precio crédito definidos en Productos.
     for producto_l, _qty_l, precio_l in line_items:
@@ -444,20 +547,23 @@ def caja_registrar():
             for v in (producto_l.sale_price, producto_l.price_mayorista, producto_l.price_credito)
         ]
         permitidos = [v for v in permitidos if v > 0]
+        permitidos.extend(precios_anteriores.get(producto_l.product_id, ()))
         if not any(abs(round(float(precio_l), 2) - p) <= 0.009 for p in permitidos):
             flash(
                 f"El precio de '{producto_l.name}' no coincide con PVP 1, PVP 2 ni crédito. "
                 "Edita los precios del producto en Productos.",
                 "danger",
             )
-            return redirect(url_for("caja.caja_index"))
+            return redirect(url_for("caja.caja_index", editar_venta=venta_edit.sale_id) if venta_edit else url_for("caja.caja_index"))
 
     customer_id = request.form.get("customer_id", "").strip()
     accion_caja = (request.form.get("accion") or "").strip().lower()
     # En Caja el cobro siempre es de contado, salvo que se pulse "Guardar y pendiente de pago":
     # en ese caso la venta queda pendiente (igual que una venta a credito) para cobrarla despues.
-    guardar_pendiente = (accion_caja == "pendiente") and not es_proforma
+    guardar_pendiente = (accion_caja == "pendiente") and not es_proforma and not modo_solo_edicion
     payment_type = "credito" if guardar_pendiente else "efectivo"
+    if modo_solo_edicion:
+        payment_type = venta_edit.payment_type or "efectivo"
 
     if customer_id == "consumidor_final":
         customer = _cliente_consumidor_final()
@@ -480,8 +586,8 @@ def caja_registrar():
             emisor = SriConfig.actual()
 
     total_lineas = como_float(sum((redondear(redondear(up) * qty) for _, qty, up in line_items), redondear(0)))
-    marcar_pagada = (not es_proforma) and (not guardar_pendiente)
-    pago_mixto = (not es_proforma) and (not guardar_pendiente) and (request.form.get("pago_mixto") == "1" or request.form.get("pago_mixto") == "on")
+    marcar_pagada = (not es_proforma) and (not guardar_pendiente) and (not modo_solo_edicion)
+    pago_mixto = (not es_proforma) and (not guardar_pendiente) and (not modo_solo_edicion) and (request.form.get("pago_mixto") == "1" or request.form.get("pago_mixto") == "on")
     payment_method = (request.form.get("payment_method") or "efectivo").strip().lower()
     if payment_method not in ("efectivo", "cheque", "transferencia", "tarjeta", "otro"):
         payment_method = "efectivo"
@@ -491,7 +597,7 @@ def caja_registrar():
     transfer_bank = (request.form.get("transfer_bank") or "").strip().lower()
     if payment_method != "transferencia" or transfer_bank not in ("guayaquil", "pichincha", "deuna"):
         transfer_bank = None
-    es_mixto = bool(pago_mixto and not es_proforma and not guardar_pendiente)
+    es_mixto = bool(pago_mixto and not es_proforma and not guardar_pendiente and not modo_solo_edicion)
     pagos_detalle = None
     if es_mixto:
         def _monto_mix(campo):
@@ -530,7 +636,7 @@ def caja_registrar():
         payment_method = pagos_mixtos[0]["payment_method"]
         card_type = pagos_mixtos[0]["card_type"]
         transfer_bank = pagos_mixtos[0]["transfer_bank"]
-    elif not es_proforma and not guardar_pendiente and payment_method == "transferencia":
+    elif not es_proforma and not guardar_pendiente and not modo_solo_edicion and payment_method == "transferencia":
         transferencias = []
         bancos = request.form.getlist("transf_banco[]")
         montos = request.form.getlist("transf_monto[]")
@@ -568,7 +674,7 @@ def caja_registrar():
             return redirect(url_for("caja.caja_index"))
         pagos_detalle = transferencias
         transfer_bank = transferencias[0]["transfer_bank"]
-    elif not es_proforma and not guardar_pendiente and payment_method == "tarjeta" and not card_type:
+    elif not es_proforma and not guardar_pendiente and not modo_solo_edicion and payment_method == "tarjeta" and not card_type:
         flash("Elige si el pago con tarjeta es de d?bito o de cr?dito.", "danger")
         return redirect(url_for("caja.caja_index"))
     receipt_number = request.form.get("receipt_number", "").strip() or None
@@ -595,30 +701,58 @@ def caja_registrar():
     elif mec_pago > total_lineas:
         mec_pago = total_lineas
 
-    sale = Sale(
-        customer_id=customer.customer_id,
-        user_id=current_user.user_id,
-        vendedor_id=vendedor.seller_id if vendedor else None,
-        mecanico_id=mecanico.employee_id if mecanico else None,
-        mecanico_pago=mec_pago,
-        sri_emisor_id=emisor.id if emisor else None,
-        bodega=_bodega_caja(),
-        payment_type=payment_type,
-        document_type=document_type,
-        status="pendiente",
-    )
-    db.session.add(sale)
-    db.session.flush()
-
-    for product, quantity, unit_price in line_items:
-        db.session.add(SaleDetail(
-            sale_id=sale.sale_id,
-            product_id=product.product_id,
-            quantity=quantity,
-            unit_price=unit_price,
-            unit_cost=float(product.cost_price),
-        ))
-    db.session.flush()
+    if venta_edit:
+        from app.routes.sales import _revertir_stock_venta
+        sale = venta_edit
+        # Devolver stock y limpiar movimientos/detalles anteriores antes de re-aplicar.
+        _revertir_stock_venta(sale)
+        for det in list(sale.details):
+            sale.details.remove(det)
+        db.session.flush()
+        sale.customer_id = customer.customer_id
+        sale.vendedor_id = vendedor.seller_id if vendedor else None
+        sale.mecanico_id = mecanico.employee_id if mecanico else None
+        sale.mecanico_pago = mec_pago
+        if document_type == "factura":
+            if not (sale.sri_xml or sale.sri_status == "autorizada"):
+                sale.sri_emisor_id = emisor.id if emisor else None
+        else:
+            sale.sri_emisor_id = None
+        sale.bodega = bodega_caja
+        sale.payment_type = payment_type
+        sale.document_type = document_type
+        sale.status = "pendiente"
+        for product, quantity, unit_price in line_items:
+            sale.details.append(SaleDetail(
+                product_id=product.product_id,
+                quantity=quantity,
+                unit_price=unit_price,
+                unit_cost=float(product.cost_price),
+            ))
+        db.session.flush()
+    else:
+        sale = Sale(
+            customer_id=customer.customer_id,
+            user_id=current_user.user_id,
+            vendedor_id=vendedor.seller_id if vendedor else None,
+            mecanico_id=mecanico.employee_id if mecanico else None,
+            mecanico_pago=mec_pago,
+            sri_emisor_id=emisor.id if emisor else None,
+            bodega=bodega_caja,
+            payment_type=payment_type,
+            document_type=document_type,
+            status="pendiente",
+        )
+        db.session.add(sale)
+        db.session.flush()
+        for product, quantity, unit_price in line_items:
+            sale.details.append(SaleDetail(
+                product_id=product.product_id,
+                quantity=quantity,
+                unit_price=unit_price,
+                unit_cost=float(product.cost_price),
+            ))
+        db.session.flush()
 
     if es_proforma:
         # Es una cotizacion: totales de referencia, sin descontar stock ni registrar pago.
@@ -627,20 +761,66 @@ def caja_registrar():
         sale.iva_porcentaje = 0
         sale.liquidada = False
         db.session.commit()
-        flash(f"Proforma #{sale.sale_id} guardada. No afecta el inventario; al autorizarla se convertirǭ en venta real.", "info")
+        flash(f"Proforma #{sale.sale_id} guardada. No afecta el inventario; al autorizarla se convertirá en venta real.", "info")
         registrar("venta_creada", detalle=f"Proforma #{sale.sale_id} por ${float(sale.total_amount):.2f}", entidad="venta", entidad_id=sale.sale_id)
         return redirect(url_for("sales.sale_detail", sale_id=sale.sale_id))
 
     ok, error = _ejecutar_entrega(sale, marcar_pagada=marcar_pagada,
                                    payment_method=payment_method, receipt_number=receipt_number,
                                    card_type=card_type, transfer_bank=transfer_bank,
-                                   pagos=pagos_detalle)
+                                   pagos=pagos_detalle,
+                                   sumar_puntos=(venta_edit is None))
     if not ok:
         db.session.rollback()
         flash(error, "danger")
-        return redirect(url_for("caja.caja_index"))
+        return redirect(url_for("caja.caja_index", editar_venta=venta_edit.sale_id) if venta_edit else url_for("caja.caja_index"))
+
+    if venta_edit and not modo_solo_edicion and payment_type != "credito":
+        sale.due_date = None
+
+    if venta_edit and modo_solo_edicion:
+        # La venta ya tenía pagos: conservar pagos, recortar exceso si el nuevo total
+        # es menor y recalcular el estado según el saldo.
+        monto_total = redondear(sale.total_amount)
+        pagado = redondear(sale.pagado_total())
+        exceso = redondear(pagado - monto_total)
+        if exceso > 0:
+            pagos_orden = sorted(
+                list(sale.payments),
+                key=lambda p: (p.payment_date or datetime.min, p.payment_id or 0),
+                reverse=True,
+            )
+            for pago in pagos_orden:
+                if exceso <= 0:
+                    break
+                disponible = redondear(pago.amount)
+                recorte = min(disponible, exceso)
+                restante = redondear(disponible - recorte)
+                exceso = redondear(exceso - recorte)
+                if restante <= 0:
+                    db.session.delete(pago)
+                else:
+                    pago.amount = como_float(restante)
+            db.session.flush()
+        if sale.payment_type == "credito":
+            days = int(sale.customer.credit_term_days) if sale.customer.credit_term_days and sale.customer.credit_term_days != "0" else 30
+            sale.due_date = (datetime.now() + timedelta(days=days)).date()
+            sale.status = "pagado" if redondear(sale.pagado_total()) >= redondear(sale.total_amount) else "pendiente"
+        else:
+            sale.due_date = None
+            sale.status = "pagado" if redondear(sale.pagado_total()) >= redondear(sale.total_amount) else "pendiente"
 
     db.session.commit()
+    if venta_edit:
+        if modo_solo_edicion:
+            flash(f"Venta #{sale.sale_id} actualizada. Pagado ${sale.pagado_total():.2f} de ${sale.total_amount:.2f}.", "success")
+        elif guardar_pendiente:
+            flash(f"Venta #{sale.sale_id} actualizada y pendiente de pago por ${sale.total_amount:.2f}.", "warning")
+        else:
+            flash(f"Venta #{sale.sale_id} actualizada y cobrada por ${sale.total_amount:.2f}.", "success")
+        _avisar_stock_bajo(sale)
+        registrar("venta_editada", detalle=f"Venta #{sale.sale_id} editada en Caja por ${float(sale.total_amount):.2f}", entidad="venta", entidad_id=sale.sale_id)
+        return redirect(url_for("sales.sale_detail", sale_id=sale.sale_id))
     if guardar_pendiente:
         flash(f"Venta de caja #{sale.sale_id} guardada y pendiente de pago por ${sale.total_amount:.2f}.", "warning")
     elif marcar_pagada:

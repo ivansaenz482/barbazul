@@ -130,7 +130,7 @@ def _avisar_stock_bajo(sale):
 
 
 def _validar_line_items(product_ids, quantities, precios, bodega="local",
-                        validar_stock=True, permitir_inactivos=None):
+                        validar_stock=True, permitir_inactivos=None, stock_extra=None):
     """
     Valida stock (de la bodega indicada), permisos de categoria y precio.
     validar_stock=False omite la revision de stock (proformas o venta sin stock).
@@ -150,6 +150,8 @@ def _validar_line_items(product_ids, quantities, precios, bodega="local",
         if not product or (not product.active and product.product_id not in permitidos_inactivos):
             return None, "Uno de los productos seleccionados ya no está disponible."
         disponible = _stock_bodega(product, bodega)
+        if stock_extra:
+            disponible += int(stock_extra.get(product.product_id, 0) or 0)
         if validar_stock and quantity > disponible:
             return None, f"Stock insuficiente en {_bodega_label(bodega)} para '{product.name}'. Disponible: {disponible}."
         if not current_user.can_sell_category(product.category_id):
@@ -189,7 +191,7 @@ def _transfer_bank_valido(payment_method, transfer_bank):
 
 
 def _ejecutar_entrega(sale, descontar_stock=True, marcar_pagada=True, payment_method="efectivo", receipt_number=None,
-                      card_type=None, transfer_bank=None, pagos=None):
+                      card_type=None, transfer_bank=None, pagos=None, sumar_puntos=True):
     """
     Descuenta stock, registra movimientos de inventario y, si corresponde,
     marca la venta como pagada de inmediato. Se usa tanto al crear una
@@ -275,14 +277,15 @@ def _ejecutar_entrega(sale, descontar_stock=True, marcar_pagada=True, payment_me
     sale.liquidated_at = datetime.now()
 
     # Programa de fidelidad: el cliente gana puntos al completar la venta
-    try:
-        from app.models import CompanySetting
-        comp = CompanySetting.actual()
-        por = int(comp.puntos_por_dolar) if comp and comp.puntos_por_dolar else 1
-        if sale.customer is not None and por > 0 and total_amount > 0:
-            sale.customer.points = (sale.customer.points or 0) + int(total_amount * por)
-    except Exception:
-        pass
+    if sumar_puntos:
+        try:
+            from app.models import CompanySetting
+            comp = CompanySetting.actual()
+            por = int(comp.puntos_por_dolar) if comp and comp.puntos_por_dolar else 1
+            if sale.customer is not None and por > 0 and total_amount > 0:
+                sale.customer.points = (sale.customer.points or 0) + int(total_amount * por)
+        except Exception:
+            pass
 
     return True, None
 

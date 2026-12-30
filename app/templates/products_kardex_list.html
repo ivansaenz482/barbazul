@@ -5,7 +5,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 no-print">
     <div>
         <h2 class="mb-1"><i class="bi bi-journal-text me-2 text-primary"></i>Kardex por Producto</h2>
-        <p class="text-muted mb-0">Busca por código o nombre en esta misma página. Al escanear un código y pulsar Enter se abre el Kardex completo del producto.</p>
+        <p class="text-muted mb-0">Busca por código o nombre en esta misma página. Al <strong>escanear</strong> un código o <strong>escribir</strong> el código/nombre el Kardex se actualiza al instante (sin necesidad de pulsar Enter). Incluye el historial de ventas y compras SISCOM del producto.</p>
     </div>
     <div class="d-flex gap-2">
         {% if product %}
@@ -15,16 +15,19 @@
     </div>
 </div>
 
-<form method="GET" action="{{ url_for('products.product_kardex_list') }}" class="bg-white p-3 rounded shadow-sm mb-3 no-print" autocomplete="off">
+<form method="GET" action="{{ url_for('products.product_kardex_list') }}" class="bg-white p-3 rounded shadow-sm mb-3 no-print" autocomplete="off" id="form-kardex">
+    <input type="hidden" name="product_id" id="kardex-product-id" value="{{ product.product_id if product else '' }}">
     <div class="row g-2 align-items-end">
-        <div class="col-12 col-md-3">
+        <div class="col-12 col-md-3 position-relative">
             <label class="form-label small text-muted mb-1">Código / código de barras / SKU</label>
             <input type="text" name="codigo" id="kardex-codigo" class="form-control form-control-sm" value="{{ codigo }}"
                    placeholder="Escanea o escribe el código..." autofocus>
+            <div id="kardex-sugerencias" class="list-group position-absolute shadow-sm d-none"
+                 style="z-index:1050; max-height:300px; overflow:auto; left:.75rem; right:.75rem;"></div>
         </div>
         <div class="col-12 col-md-3">
             <label class="form-label small text-muted mb-1">Nombre del producto</label>
-            <input type="text" name="nombre" class="form-control form-control-sm" value="{{ nombre }}"
+            <input type="text" name="nombre" id="kardex-nombre" class="form-control form-control-sm" value="{{ nombre }}"
                    placeholder="Nombre o parte del nombre...">
         </div>
         <div class="col-6 col-md-2">
@@ -189,6 +192,82 @@
         Ajustes netos del período: {% if total_ajustes > 0 %}+{% endif %}{{ total_ajustes }}.
         Stock actual total del producto: {{ total_actual }}.
     </div>
+
+    <div class="card border-0 shadow-sm mt-3" id="historial-producto-siscom">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="fw-bold"><i class="bi bi-clock-history me-1 text-primary"></i>Historial de productos · Ventas y compras SISCOM ({{ historial_total }})</span>
+            <span class="small text-muted">Del {{ desde[8:10] }}/{{ desde[5:7] }}/{{ desde[0:4] }} al {{ hasta[8:10] }}/{{ hasta[5:7] }}/{{ hasta[0:4] }}</span>
+        </div>
+        <div class="card-body py-2">
+            <div class="small text-muted mb-2">
+                Historial informativo de comprobantes de venta y compras migrados de SISCOM para este producto.
+                No modifica el saldo del Kardex operativo actual.
+            </div>
+            {% if historial_ventas %}
+            <h6 class="fw-bold small text-uppercase text-muted mb-1">Ventas SISCOM ({{ historial_ventas|length }}) · {{ "%.0f"|format(historial_ventas_uds) if historial_ventas_uds == historial_ventas_uds|round(0) else "%.2f"|format(historial_ventas_uds) }} unidades</h6>
+            <div class="table-responsive mb-3" style="overflow-x:auto;">
+                <table class="table table-sm table-bordered align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Fecha</th>
+                            <th>N° Factura / Comprobante</th>
+                            <th>Documento</th>
+                            <th>Cliente</th>
+                            <th class="text-end">Cantidad</th>
+                            <th class="text-end">P. Unit.</th>
+                            <th class="text-end">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for h in historial_ventas %}
+                        <tr>
+                            <td class="small text-nowrap">{{ h.fecha }}</td>
+                            <td class="small fw-semibold text-nowrap">{{ h.comprobante }}</td>
+                            <td class="small text-nowrap">{{ h.tipo }}</td>
+                            <td class="small">{{ h.cliente }}</td>
+                            <td class="text-end text-nowrap">{{ "%.0f"|format(h.cantidad) if h.cantidad == h.cantidad|round(0) else "%.2f"|format(h.cantidad) }}</td>
+                            <td class="text-end text-nowrap">${{ "%.2f"|format(h.precio) }}</td>
+                            <td class="text-end text-nowrap fw-semibold">${{ "%.2f"|format(h.total) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+            {% if historial_compras %}
+            <h6 class="fw-bold small text-uppercase text-muted mb-1">Compras SISCOM ({{ historial_compras|length }}) · {{ "%.0f"|format(historial_compras_uds) if historial_compras_uds == historial_compras_uds|round(0) else "%.2f"|format(historial_compras_uds) }} unidades</h6>
+            <div class="table-responsive mb-1" style="overflow-x:auto;">
+                <table class="table table-sm table-bordered align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Fecha</th>
+                            <th>N° Factura / Comprobante</th>
+                            <th>Proveedor</th>
+                            <th class="text-end">Cantidad</th>
+                            <th class="text-end">Costo Unit.</th>
+                            <th class="text-end">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for h in historial_compras %}
+                        <tr>
+                            <td class="small text-nowrap">{{ h.fecha }}</td>
+                            <td class="small fw-semibold text-nowrap">{{ h.comprobante }}</td>
+                            <td class="small">{{ h.proveedor }}</td>
+                            <td class="text-end text-nowrap">{{ "%.0f"|format(h.cantidad) if h.cantidad == h.cantidad|round(0) else "%.2f"|format(h.cantidad) }}</td>
+                            <td class="text-end text-nowrap">${{ "%.2f"|format(h.precio) }}</td>
+                            <td class="text-end text-nowrap fw-semibold">${{ "%.2f"|format(h.total) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+            {% if not historial_ventas and not historial_compras %}
+            <div class="text-muted small">No hay ventas ni compras históricas SISCOM de este producto en el rango de fechas seleccionado.</div>
+            {% endif %}
+        </div>
+    </div>
 </div>
 
 {% else %}
@@ -262,8 +341,18 @@
 
 <script>
 (function () {
-    const form = document.querySelector('form[action*="/productos/kardex"]');
+    const form = document.getElementById('form-kardex') || document.querySelector('form[action*="/productos/kardex"]');
     const input = document.getElementById('kardex-codigo');
+    const nombreInput = document.getElementById('kardex-nombre');
+    const hiddenProducto = document.getElementById('kardex-product-id');
+    const sugerencias = document.getElementById('kardex-sugerencias');
+    const API = "{{ url_for('products.api_kardex_buscar') }}";
+    let timerBusqueda = null;
+    let seq = 0;
+    let enviando = false;
+    let sugerenciasActuales = [];
+    let codigoCambiado = false;
+
     function enfocarCodigo() {
         if (input) {
             input.focus();
@@ -271,43 +360,158 @@
             input.select();
         }
     }
+    function ocultarSugerencias() {
+        if (sugerencias) {
+            sugerencias.classList.add('d-none');
+            sugerencias.innerHTML = '';
+        }
+        sugerenciasActuales = [];
+    }
+    function enviarConProducto(productId) {
+        if (enviando || !form) return;
+        enviando = true;
+        if (hiddenProducto) hiddenProducto.value = productId ? String(productId) : '';
+        clearTimeout(timerBusqueda);
+        ocultarSugerencias();
+        form.submit();
+    }
+    function pintarSugerencias(items) {
+        if (!sugerencias) return;
+        sugerenciasActuales = items || [];
+        if (!sugerenciasActuales.length) {
+            ocultarSugerencias();
+            return;
+        }
+        sugerencias.innerHTML = sugerenciasActuales.map(function (p) {
+            const cod = [p.sku, p.barcode].filter(Boolean).join(' / ');
+            return `<button type="button" class="list-group-item list-group-item-action py-1 px-2 text-start" data-id="${p.product_id}">
+                <span class="d-block fw-semibold small">${(p.name || '').replace(/</g, '&lt;')}</span>
+                <span class="d-block text-muted" style="font-size:.72rem;">${cod ? 'Código: ' + cod.replace(/</g, '&lt;') + ' · ' : ''}Local: ${p.stock_local || 0} · Matriz: ${p.stock_matriz || 0}</span>
+            </button>`;
+        }).join('');
+        sugerencias.classList.remove('d-none');
+        sugerencias.querySelectorAll('button[data-id]').forEach(function (b) {
+            b.addEventListener('click', function () { enviarConProducto(b.dataset.id); });
+        });
+    }
+    async function buscarEnVivo() {
+        if (!form) return;
+        const codigo = input ? input.value.trim() : '';
+        const nombre = nombreInput ? nombreInput.value.trim() : '';
+        if (!codigo && !nombre) {
+            ocultarSugerencias();
+            return;
+        }
+        const mySeq = ++seq;
+        const params = new URLSearchParams();
+        if (codigo) params.set('codigo', codigo);
+        if (nombre) params.set('nombre', nombre);
+        const sup = form.querySelector('select[name="supplier_id"]');
+        const est = form.querySelector('select[name="estado"]');
+        if (sup && sup.value) params.set('supplier_id', sup.value);
+        if (est && est.value) params.set('estado', est.value);
+        try {
+            const r = await fetch(API + '?' + params.toString(), { headers: { 'Accept': 'application/json' } });
+            if (!r.ok) return;
+            const data = await r.json();
+            if (mySeq !== seq) return;
+            // Escaneo o código exacto: actualizar inmediatamente sin esperar Enter
+            if (data.exacto_id) {
+                enviarConProducto(data.exacto_id);
+                return;
+            }
+            // Si lo escrito coincide con un único producto, abrirlo de inmediato
+            if (data.total === 1 && data.items && data.items.length === 1) {
+                enviarConProducto(data.items[0].product_id);
+                return;
+            }
+            pintarSugerencias(data.items || []);
+        } catch (err) { /* sin conexión: se puede usar Enter/Consultar */ }
+    }
+    function programarBusqueda() {
+        clearTimeout(timerBusqueda);
+        timerBusqueda = setTimeout(buscarEnVivo, 140);
+    }
+
     enfocarCodigo();
     window.addEventListener('pageshow', enfocarCodigo);
 
     if (form && input) {
+        input.addEventListener('input', function () {
+            codigoCambiado = true;
+            if (hiddenProducto) hiddenProducto.value = '';
+            // Al buscar por código se limpia el nombre anterior para no mezclar filtros
+            if (nombreInput && nombreInput.value) nombreInput.value = '';
+            programarBusqueda();
+        });
         input.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' || e.key === 'Tab') {
+                if (e.key === 'Tab' && (!codigoCambiado || !input.value.trim())) return;
                 e.preventDefault();
-                if (input.value.trim()) form.submit();
-                else enfocarCodigo();
-            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
-                // pegar con Ctrl+V sigue funcionando normal
+                clearTimeout(timerBusqueda);
+                ocultarSugerencias();
+                if (input.value.trim()) {
+                    enviando = true;
+                    form.submit();
+                } else {
+                    enfocarCodigo();
+                }
             }
         });
     }
+    if (form && nombreInput) {
+        nombreInput.addEventListener('input', function () {
+            if (hiddenProducto) hiddenProducto.value = '';
+            if (input && input.value) input.value = '';
+            programarBusqueda();
+        });
+        nombreInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                clearTimeout(timerBusqueda);
+                ocultarSugerencias();
+                enviando = true;
+                form.submit();
+            }
+        });
+    }
+    document.addEventListener('click', function (e) {
+        if (sugerencias && !sugerencias.classList.contains('d-none')) {
+            if (!e.target.closest('#kardex-sugerencias') && e.target !== input) ocultarSugerencias();
+        }
+    });
 
     // Si la pistola dispara cuando el foco quedo fuera del campo de codigo,
-    // capturamos la lectura y actualizamos el Kardex al recibir Enter.
+    // capturamos la lectura y actualizamos el Kardex automáticamente (con o sin Enter).
     let buffer = '';
     let timer = null;
+    function procesarBuffer() {
+        if (!buffer || !input || !form) return;
+        const texto = buffer;
+        buffer = '';
+        input.value = texto;
+        if (nombreInput) nombreInput.value = '';
+        if (hiddenProducto) hiddenProducto.value = '';
+        // Dispara la búsqueda en vivo; si el código es exacto se abre de inmediato
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     document.addEventListener('keydown', function (e) {
         const t = e.target || {};
         const tag = (t.tagName || '').toLowerCase();
-        if (t === input) return;
+        if (t === input || t === nombreInput) return;
         if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.key === 'Enter') {
             if (buffer && input && form) {
                 e.preventDefault();
-                input.value = buffer;
-                buffer = '';
-                form.submit();
+                clearTimeout(timer);
+                procesarBuffer();
             }
             return;
         }
         if (e.key && e.key.length === 1) {
             buffer += e.key;
             clearTimeout(timer);
-            timer = setTimeout(function () { buffer = ''; }, 400);
+            timer = setTimeout(procesarBuffer, 160);
         }
     });
 })();

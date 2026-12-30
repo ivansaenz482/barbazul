@@ -6,7 +6,8 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 from app.extensions import db
-from app.models import Product, Category, Supplier, InventoryMovement
+from app.models import (Product, Category, Supplier, InventoryMovement,
+                        HistorialVenta, HistorialVentaDetalle, HistorialCompra, HistorialCompraDetalle)
 from app.utils import role_required, perm_required, generar_ean13, resolver_ruta_upload
 from app.audit import registrar
 from app.stock import listar_ubicaciones, mapa_stock_por_ubicacion, stock_en
@@ -624,6 +625,82 @@ def _efecto_movimiento(m):
     return 0
 
 
+@products_bp.route("/api/kardex/buscar")
+@login_required
+@perm_required("can_view_inventario")
+def api_kardex_buscar():
+    """Búsqueda en vivo para el Kardex: devuelve coincidencias y el código exacto si existe."""
+    codigo = (request.args.get("codigo") or "").strip()[:100]
+    nombre = (request.args.get("nombre") or "").strip()[:100]
+    supplier_id = (request.args.get("supplier_id") or "").strip()
+    estado = (request.args.get("estado") or "activos").strip().lower()
+    if estado not in ("activos", "inactivos", "todos"):
+        estado = "activos"
+
+    query = Product.query
+    if estado == "activos":
+        query = query.filter(Product.active.is_(True))
+    elif estado == "inactivos":
+        query = query.filter(Product.active.is_(False))
+    if supplier_id.isdigit():
+        query = query.filter(Product.supplier_id == int(supplier_id))
+    elif supplier_id == "sin":
+        query = query.filter(Product.supplier_id.is_(None))
+
+    termino = codigo or nombre
+    if not termino:
+        return jsonify({"exacto_id": None, "total": 0, "items": []})
+
+    exacto = None
+    if codigo:
+        q_exacto = query.filter(db.or_(
+            db.func.lower(db.func.coalesce(Product.barcode, "")) == codigo.lower(),
+            db.func.lower(db.func.coalesce(Product.sku, "")) == codigo.lower(),
+        ))
+        if codigo.isdigit():
+            q_exacto = query.filter(db.or_(
+                db.func.lower(db.func.coalesce(Product.barcode, "")) == codigo.lower(),
+                db.func.lower(db.func.coalesce(Product.sku, "")) == codigo.lower(),
+                Product.product_id == int(codigo),
+            ))
+        exacto = q_exacto.first()
+
+    filtro_query = query
+    for tok in termino.split()[:6]:
+        patron = f"%{tok}%"
+        filtro_query = filtro_query.filter(db.or_(
+            Product.name.ilike(patron),
+            Product.sku.ilike(patron),
+            Product.barcode.ilike(patron),
+            Product.brand.ilike(patron),
+        ))
+    total = filtro_query.count()
+    items = filtro_query.order_by(Product.name).limit(20).all()
+    if exacto and exacto.product_id not in {p.product_id for p in items}:
+        items = [exacto] + items[:19]
+    elif exacto:
+        items = [exacto] + [p for p in items if p.product_id != exacto.product_id][:19]
+
+    salida = []
+    for p in items:
+        salida.append({
+            "product_id": p.product_id,
+            "name": p.name,
+            "sku": p.sku or "",
+            "barcode": p.barcode or "",
+            "brand": p.brand or "",
+            "stock_local": int(p.current_stock or 0),
+            "stock_matriz": int(p.stock_matriz or 0),
+            "active": bool(p.active),
+        })
+    return jsonify({
+        "exacto_id": exacto.product_id if exacto else None,
+        "total": int(total) + (1 if exacto and exacto.product_id not in {p.product_id for p in items[:total]} else 0),
+        "items": salida,
+        "match_unico": (items[0].product_id if len(items) == 1 and total <= 1 else None),
+    })
+
+
 @products_bp.route("/kardex")
 @login_required
 @perm_required("can_view_inventario")
@@ -721,13 +798,87 @@ def product_kardex_list():
         all_movs = (InventoryMovement.query
                     .filter(InventoryMovement.product_id == product.product_id)
                     .order_by(InventoryMovement.movement_date.asc(), InventoryMovement.movement_id.asc()).all())
-        fecha_inicio = min((m.movement_date.date() for m in all_movs if m.movement_date), default=hoy)
+
+        # Historial de ventas y compras migradas de SISCOM para este producto.
+        # Es informativo: no altera el saldo del Kardex operativo.
+        hist_ventas_raw = (
+            db.session.query(
+                HistorialVenta.fecha, HistorialVenta.documento, HistorialVenta.documento_label,
+                HistorialVenta.numero, HistorialVenta.numero_documento,
+                HistorialVenta.establecimiento, HistorialVenta.punto_emision, HistorialVenta.secuencial,
+                HistorialVenta.cliente_nombre, HistorialVenta.id,
+                HistorialVentaDetalle.cantidad, HistorialVentaDetalle.precio_unitario,
+                HistorialVentaDetalle.total_linea,
+            )
+            .join(HistorialVentaDetalle, HistorialVentaDetalle.venta_id == HistorialVenta.id)
+            .filter(HistorialVentaDetalle.product_id == product.product_id,
+                    HistorialVenta.estado == "activa")
+            .order_by(HistorialVenta.fecha.desc(), HistorialVenta.id.desc())
+            .all()
+        )
+        hist_compras_raw = (
+            db.session.query(
+                HistorialCompra.fecha, HistorialCompra.numero_factura, HistorialCompra.serie_secuencia,
+                HistorialCompra.proveedor_nombre, HistorialCompra.id,
+                HistorialCompraDetalle.cantidad, HistorialCompraDetalle.precio_unitario,
+                HistorialCompraDetalle.total_linea,
+            )
+            .join(HistorialCompraDetalle, HistorialCompraDetalle.compra_id == HistorialCompra.id)
+            .filter(HistorialCompraDetalle.product_id == product.product_id,
+                    HistorialCompra.estado == "activa")
+            .order_by(HistorialCompra.fecha.desc(), HistorialCompra.id.desc())
+            .all()
+        )
+        fechas_movs = [m.movement_date.date() for m in all_movs if m.movement_date]
+        fechas_hist = [r[0].date() for r in hist_ventas_raw if r[0]] + [r[0].date() for r in hist_compras_raw if r[0]]
+        fecha_inicio = min(fechas_movs + fechas_hist) if (fechas_movs or fechas_hist) else hoy
         desde_date = _parse_fecha(args.get("desde")) or fecha_inicio
         hasta_date = _parse_fecha(args.get("hasta")) or hoy
 
         inicio_dt = datetime.combine(desde_date, datetime.min.time())
         fin_dt = datetime.combine(hasta_date + timedelta(days=1), datetime.min.time())
         movimientos = [m for m in all_movs if m.movement_date and inicio_dt <= m.movement_date < fin_dt]
+
+        historial_ventas = []
+        for (fecha, documento, doc_label, numero, num_doc, est, pto, sec, cliente, vid,
+             cant, precio, total) in hist_ventas_raw:
+            if not fecha or not (inicio_dt <= fecha < fin_dt):
+                continue
+            tipo = (doc_label or "").strip() or {
+                "factura": "Factura", "nota_venta": "Nota de Venta",
+            }.get(documento, (documento or "Comprobante").capitalize())
+            if num_doc:
+                comprobante = str(num_doc)
+            elif est and pto and sec:
+                comprobante = f"{est}-{pto}-{sec}"
+            elif numero is not None:
+                comprobante = f"{tipo} #{numero}"
+            else:
+                comprobante = f"SISCOM #{vid}"
+            historial_ventas.append({
+                "fecha": fecha.strftime("%d/%m/%Y"),
+                "comprobante": comprobante,
+                "tipo": tipo,
+                "cliente": (cliente or "").strip() or "Consumidor Final",
+                "cantidad": float(cant or 0),
+                "precio": float(precio or 0),
+                "total": float(total or 0),
+            })
+        historial_compras = []
+        for (fecha, num_fact, serie, prov, cid, cant, precio, total) in hist_compras_raw:
+            if not fecha or not (inicio_dt <= fecha < fin_dt):
+                continue
+            comprobante = (num_fact or serie or f"SISCOM #{cid}")
+            historial_compras.append({
+                "fecha": fecha.strftime("%d/%m/%Y"),
+                "comprobante": str(comprobante),
+                "proveedor": (prov or "").strip() or "Proveedor",
+                "cantidad": float(cant or 0),
+                "precio": float(precio or 0),
+                "total": float(total or 0),
+            })
+        historial_ventas_uds = round(sum(x["cantidad"] for x in historial_ventas), 2)
+        historial_compras_uds = round(sum(x["cantidad"] for x in historial_compras), 2)
 
         total_actual = product.total_stock()
         saldo_inicial_global = total_actual - sum(_efecto_movimiento(m) for m in all_movs)
@@ -771,6 +922,11 @@ def product_kardex_list():
             "total_actual": total_actual,
             "codigo": codigo or product.barcode or product.sku or str(product.product_id),
             "nombre": nombre or product.name,
+            "historial_ventas": historial_ventas,
+            "historial_compras": historial_compras,
+            "historial_ventas_uds": historial_ventas_uds,
+            "historial_compras_uds": historial_compras_uds,
+            "historial_total": len(historial_ventas) + len(historial_compras),
             "generated_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
         })
 
