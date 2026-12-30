@@ -198,6 +198,9 @@ def _datos_pedidos_sugeridos(args):
         query = query.filter(db.or_(
             Product.name.ilike(like), Product.sku.ilike(like), Product.barcode.ilike(like)))
     productos = query.order_by(Product.name).all()
+    supplier_sel = db.session.get(Supplier, int(supplier_id)) if supplier_id.isdigit() else None
+    # Si se elige un proveedor, mostrar TODO su catalogo activo: con stock, sin stock, sin ventas o con ventas.
+    mostrar_todos = supplier_sel is not None
 
     grupos = {}
     total_general = 0.0
@@ -217,10 +220,25 @@ def _datos_pedidos_sugeridos(args):
         sugerido = max(0, objetivo - stock)
         bajo_minimo = minimo > 0 and stock <= minimo
 
-        if sugerido <= 0 or not (uds > 0 or bajo_minimo):
-            continue
-        if min_ventas >= 2 and uds < min_ventas and not bajo_minimo:
-            continue
+        if not mostrar_todos:
+            if sugerido <= 0 or not (uds > 0 or bajo_minimo):
+                continue
+            if min_ventas >= 2 and uds < min_ventas and not bajo_minimo:
+                continue
+
+        if sugerido > 0:
+            if uds > 0 and objetivo_demanda >= objetivo_min:
+                estado = "Por ventas"
+                estado_clase = "success"
+            else:
+                estado = "Bajo stock mínimo"
+                estado_clase = "warning"
+        elif stock > 0:
+            estado = "Con stock (no reponer)"
+            estado_clase = "secondary"
+        else:
+            estado = "Sin stock (sin mínimo/ventas)"
+            estado_clase = "danger"
 
         costo = float(p.cost_price or 0)
         if costo <= 0:
@@ -246,6 +264,8 @@ def _datos_pedidos_sugeridos(args):
             "costo": costo,
             "subtotal": subtotal,
             "por_demanda": uds > 0,
+            "estado": estado,
+            "estado_clase": estado_clase,
             "categoria": p.category.name if p.category else "",
             "marca": p.brand or "",
         })
@@ -265,6 +285,8 @@ def _datos_pedidos_sugeridos(args):
     return {
         "grupos": grupos_lista,
         "selected_categoria": categoria, "selected_supplier": supplier_id, "q": q,
+        "selected_supplier_nombre": supplier_sel.name if supplier_sel else "",
+        "mostrar_todos": mostrar_todos,
         "periodo": periodo, "cobertura": cobertura, "min_ventas": min_ventas,
         "periodo_label": periodo_label, "dias_periodo": dias_periodo, "anio_hist": anio_hist,
         "total_general": total_general, "total_unidades": total_unidades,
@@ -309,16 +331,17 @@ def pedidos_sugeridos_excel():
 
     ws["A1"] = "Pedidos Sugeridos a Proveedor"
     ws["A1"].font = Font(bold=True, size=14, color="0B3A4F")
-    ws.merge_cells("A1:R1")
-    ws["A2"] = (f"Periodo de ventas: {ctx['periodo_label']}  |  Cobertura: {ctx['cobertura']} d?as  |  "
+    ws.merge_cells("A1:S1")
+    ws["A2"] = (f"Periodo de ventas: {ctx['periodo_label']}  |  Cobertura: {ctx['cobertura']} días  |  "
                 f"Historial SISCOM {ctx['anio_hist']}  |  Productos: {ctx['total_productos']}  |  "
-                f"Unidades: {ctx['total_unidades']}  |  Costo estimado: ${ctx['total_general']:,.2f}")
+                f"Unidades: {ctx['total_unidades']}  |  Costo estimado: ${ctx['total_general']:,.2f}"
+                + (f"  |  Proveedor: {ctx['selected_supplier_nombre']} (todos sus productos)" if ctx.get('mostrar_todos') else ""))
     ws["A2"].font = Font(size=10, color="44546A")
-    ws.merge_cells("A2:R2")
+    ws.merge_cells("A2:S2")
 
     headers = ["Proveedor", "C?digo", "Producto", "Marca", "Categor?a", "Stock Local", "Stock Matriz",
                "Stock Total", "M?n.", "M?x.", f"Vendidos ({ctx['periodo_label']})", "Promedio/mes",
-               "Cobertura actual (d?as)", "Objetivo", "Pedir", "Costo unit.", "Subtotal", "?ltima venta", "Tipo"]
+               "Cobertura actual (días)", "Objetivo", "Pedir", "Costo unit.", "Subtotal", "Última venta", "Situación"]
     header_row = 4
     for col, titulo in enumerate(headers, 1):
         c = ws.cell(row=header_row, column=col, value=titulo)
@@ -338,7 +361,7 @@ def pedidos_sugeridos_excel():
                 it["uds"], it["promedio_mes"], it["cobertura_actual"] if it["cobertura_actual"] is not None else "",
                 it["objetivo"], it["sugerido"], it["costo"], it["subtotal"],
                 it["ultima_venta"].strftime("%d/%m/%Y") if it["ultima_venta"] else "",
-                "Por ventas" if it["por_demanda"] else "Bajo stock m?nimo",
+                it.get("estado") or ("Por ventas" if it["por_demanda"] else "Bajo stock mínimo"),
             ]
             for col, valor in enumerate(valores, 1):
                 c = ws.cell(row=row, column=col, value=valor)

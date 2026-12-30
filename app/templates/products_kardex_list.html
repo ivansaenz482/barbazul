@@ -9,15 +9,37 @@
     </div>
 </div>
 
-<form method="GET" class="mb-3" autocomplete="off">
-    <div class="input-group" style="max-width: 640px;">
-        <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
-        <input type="text" name="q" class="form-control" value="{{ search }}"
-               placeholder="Nombre, SKU, código de barras o marca..." autofocus>
-        <button class="btn btn-primary" type="submit"><i class="bi bi-search me-1"></i>Buscar</button>
-        {% if search %}<a href="{{ url_for('products.product_kardex_list') }}" class="btn btn-outline-secondary">Limpiar</a>{% endif %}
+<form method="GET" class="row g-2 mb-3 align-items-end" autocomplete="off">
+    <div class="col-12 col-md-4">
+        <label class="form-label small text-muted mb-1">Buscar producto</label>
+        <div class="input-group input-group-sm">
+            <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
+            <input type="text" name="q" class="form-control" value="{{ search }}"
+                   placeholder="Nombre, SKU, c?digo de barras o marca..." autofocus>
+        </div>
+    </div>
+    <div class="col-12 col-md-3">
+        <label class="form-label small text-muted mb-1">Proveedor</label>
+        <select name="supplier_id" class="form-select form-select-sm">
+            <option value="">Todos los proveedores</option>
+            {% for su in suppliers %}
+            <option value="{{ su.supplier_id }}" {% if selected_supplier == su.supplier_id|string %}selected{% endif %}>{{ su.name }}</option>
+            {% endfor %}
+            <option value="sin" {% if selected_supplier == 'sin' %}selected{% endif %}>Sin proveedor asignado</option>
+        </select>
+    </div>
+    <div class="col-auto d-flex gap-2">
+        <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-search me-1"></i>Buscar</button>
+        {% if search or selected_supplier %}<a href="{{ url_for('products.product_kardex_list') }}" class="btn btn-outline-secondary btn-sm">Limpiar</a>{% endif %}
     </div>
 </form>
+
+{% if selected_supplier %}
+<div class="alert alert-info py-2 small">
+    <i class="bi bi-truck me-1"></i>
+    Mostrando <strong>{{ paginacion.total }}</strong> producto(s) del proveedor seleccionado, con stock y sin stock.
+</div>
+{% endif %}
 
 <div class="table-responsive bg-white rounded shadow-sm">
     <table class="table table-hover align-middle mb-0">
@@ -27,6 +49,7 @@
                 <th>Producto</th>
                 <th>Marca</th>
                 <th>Categoría</th>
+                <th>Proveedor</th>
                 <th class="text-center">Local</th>
                 <th class="text-center">Matriz</th>
                 <th class="text-center">Estado</th>
@@ -40,6 +63,7 @@
                 <td>{{ p.name }}</td>
                 <td>{{ p.brand or '—' }}</td>
                 <td>{{ p.category.name if p.category else '—' }}</td>
+                <td>{{ p.supplier.name if p.supplier else '—' }}</td>
                 <td class="text-center">{{ p.current_stock or 0 }}</td>
                 <td class="text-center">{{ p.stock_matriz or 0 }}</td>
                 <td class="text-center">
@@ -53,7 +77,7 @@
                 </td>
             </tr>
             {% else %}
-            <tr><td colspan="8" class="text-center text-muted py-4">
+            <tr><td colspan="9" class="text-center text-muted py-4">
                 {% if search %}No se encontraron productos para "{{ search }}".{% else %}No hay productos registrados.{% endif %}
             </td></tr>
             {% endfor %}
@@ -65,11 +89,11 @@
 <nav class="mt-3" aria-label="Paginación de kardex">
     <ul class="pagination pagination-sm mb-0">
         <li class="page-item {% if not paginacion.has_prev %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('products.product_kardex_list', page=paginacion.prev_num or 1, q=search) }}">Anterior</a>
+            <a class="page-link" href="{{ url_for('products.product_kardex_list', page=paginacion.prev_num or 1, q=search, supplier_id=selected_supplier or None) }}">Anterior</a>
         </li>
         <li class="page-item disabled"><span class="page-link">{{ paginacion.page }} de {{ paginacion.pages }}</span></li>
         <li class="page-item {% if not paginacion.has_next %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('products.product_kardex_list', page=paginacion.next_num or paginacion.page, q=search) }}">Siguiente</a>
+            <a class="page-link" href="{{ url_for('products.product_kardex_list', page=paginacion.next_num or paginacion.page, q=search, supplier_id=selected_supplier or None) }}">Siguiente</a>
         </li>
     </ul>
 </nav>

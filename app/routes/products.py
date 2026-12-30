@@ -630,7 +630,12 @@ def _efecto_movimiento(m):
 def product_kardex_list():
     """Buscador de productos para abrir su Kardex."""
     search = (request.args.get("q") or "").strip()[:100]
+    supplier_id = (request.args.get("supplier_id") or "").strip()
     query = Product.query
+    if supplier_id.isdigit():
+        query = query.filter(Product.supplier_id == int(supplier_id))
+    elif supplier_id == "sin":
+        query = query.filter(Product.supplier_id.is_(None))
     if search:
         for tok in search.split()[:5]:
             patron = f"%{tok}%"
@@ -645,7 +650,9 @@ def product_kardex_list():
     if paginacion.pages and page > paginacion.pages:
         paginacion = query.order_by(Product.name).paginate(page=paginacion.pages, per_page=50, error_out=False)
     return render_template("products_kardex_list.html", products=paginacion.items,
-                           paginacion=paginacion, search=search)
+                           paginacion=paginacion, search=search,
+                           suppliers=Supplier.query.order_by(Supplier.name).all(),
+                           selected_supplier=supplier_id)
 
 
 @products_bp.route("/<int:product_id>/kardex")

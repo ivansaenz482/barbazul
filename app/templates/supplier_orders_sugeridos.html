@@ -86,7 +86,11 @@
     <strong>Cómo se calcula:</strong> cantidad sugerida = objetivo − stock total (Local + Matriz).
     El objetivo es el mayor entre el mínimo/máximo del producto y las ventas promedio del periodo
     (<strong>{{ periodo_label }}</strong>) multiplicadas por la cobertura deseada (<strong>{{ cobertura }} días</strong>).
-    Los productos que ya tienen suficiente stock no aparecen.
+    {% if mostrar_todos %}
+    Como elegiste el proveedor <strong>{{ selected_supplier_nombre }}</strong>, se muestran <strong>todos sus productos</strong> (con stock, sin stock, con ventas o sin ventas). Solo se enviarán al pedido los que tengan cantidad mayor a 0.
+    {% else %}
+    Los productos que ya tienen suficiente stock no aparecen. Selecciona un proveedor para ver todo su catálogo, incluso productos con stock.
+    {% endif %}
 </div>
 
 <div id="printable-area">
@@ -145,11 +149,7 @@
                             <td>
                                 <div>{{ it.product.name }}</div>
                                 <div class="small text-muted">
-                                    {% if it.por_demanda %}
-                                    <span class="badge bg-success-subtle text-success-emphasis border">Por ventas SISCOM</span>
-                                    {% else %}
-                                    <span class="badge bg-warning-subtle text-warning-emphasis border">Bajo stock mínimo</span>
-                                    {% endif %}
+                                    <span class="badge bg-{{ it.estado_clase }}-subtle text-{{ it.estado_clase }}-emphasis border">{{ it.estado }}</span>
                                     {% if it.ultima_venta %} · Últ. venta: {{ it.ultima_venta.strftime("%d/%m/%Y") }}{% endif %}
                                     · Prom. {{ "%.1f"|format(it.promedio_mes) }}/mes
                                 </div>
