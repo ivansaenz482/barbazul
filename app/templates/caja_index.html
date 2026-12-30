@@ -658,6 +658,16 @@
                 </div><!-- /pay-fields -->
 
                 <div class="pay-footer">
+                    <div id="opcion-impresion-caja" class="mb-2 {% if venta_edicion and not venta_edicion.puede_cobrar %}d-none{% endif %}">
+                        <div class="small text-muted mb-1">Recibo al cobrar:</div>
+                        <div class="btn-group btn-group-sm w-100" role="group" aria-label="Imprimir recibo al cobrar">
+                            <input type="radio" class="btn-check" name="imprimir_opcion" id="impr-op-si" value="1" checked autocomplete="off">
+                            <label class="btn btn-outline-dark" for="impr-op-si"><i class="bi bi-printer me-1"></i>Imprimir</label>
+                            <input type="radio" class="btn-check" name="imprimir_opcion" id="impr-op-no" value="0" autocomplete="off">
+                            <label class="btn btn-outline-dark" for="impr-op-no"><i class="bi bi-x-circle me-1"></i>No imprimir</label>
+                        </div>
+                        <div class="form-text" style="font-size:.68rem;">Solo se aplica al pulsar <strong>Cobrar</strong>; al guardar pendiente o proforma no imprime.</div>
+                    </div>
                     <input type="hidden" name="receipt_number" value="">
                     <button type="submit" name="accion" value="cobrar" class="btn btn-success w-100 btn-cobrar" id="btn-registrar">
                         {% if venta_edicion and not venta_edicion.puede_cobrar %}
@@ -803,6 +813,23 @@ let AVISO_TIMER = null;
 let SEARCH_TIMER = null;
 let SEARCH_SEQ = 0;
 const BORRADOR_KEY = 'pos_borrador_' + {{ current_user.user_id|tojson }} + '_' + {{ bodega|tojson }};
+const PREF_IMPRIMIR_KEY = 'pos_imprimir_' + {{ current_user.user_id|tojson }} + '_' + {{ bodega|tojson }};
+(function () {
+    const radios = document.querySelectorAll('input[name="imprimir_opcion"]');
+    if (!radios.length) return;
+    try {
+        const pref = localStorage.getItem(PREF_IMPRIMIR_KEY);
+        if (pref === '0' || pref === '1') {
+            radios.forEach(function (r) { r.checked = (r.value === pref); });
+        }
+    } catch (e) { /* sin almacenamiento */ }
+    radios.forEach(function (r) {
+        r.addEventListener('change', function () {
+            if (!r.checked) return;
+            try { localStorage.setItem(PREF_IMPRIMIR_KEY, r.value); } catch (e) { /* sin almacenamiento */ }
+        });
+    });
+})();
 const VENTA_EDICION = {{ (venta_edicion|tojson) if venta_edicion else 'null' }};
 const EDITAR_SOLO = !!(VENTA_EDICION && !VENTA_EDICION.puede_cobrar);
 let BORRADOR_LISTO = false;
@@ -1217,6 +1244,8 @@ function actualizarEmisor() {
     if (bloquePago) bloquePago.classList.toggle('d-none', esProforma || EDITAR_SOLO);
     const btnPendiente = $('btn-pendiente');
     if (btnPendiente) btnPendiente.classList.toggle('d-none', esProforma || EDITAR_SOLO);
+    const opcionImpresion = $('opcion-impresion-caja');
+    if (opcionImpresion) opcionImpresion.classList.toggle('d-none', esProforma || EDITAR_SOLO);
 }
 
 function irACobrar() {
@@ -2017,18 +2046,31 @@ function aplicarBorrador() {
 
 /* ---------------- Recibo ---------------- */
 const ULTIMA_VENTA = {{ ultima_venta_id or 'null' }};
+const AUTO_IMPRIMIR = {{ (auto_print|tojson) if auto_print else 'false' }};
+const VENTA_GUARDADA = {{ venta_guardada or 'null' }};
+if (VENTA_GUARDADA) {
+    GUARDAR_BORRADOR_ACTIVO = false;
+    borrarBorrador();
+    history.replaceState(null, '', window.location.pathname);
+}
 if (ULTIMA_VENTA) {
     GUARDAR_BORRADOR_ACTIVO = false;
     borrarBorrador();
+    const receiptUrl = "{{ url_for('caja.caja_recibo', sale_id=999999) }}".replace('999999', ULTIMA_VENTA);
     const modal = new bootstrap.Modal($('modal-imprimir'));
     $('imprimir-venta').textContent = ULTIMA_VENTA;
     $('btn-imprimir').addEventListener('click', function () {
-        const url = "{{ url_for('caja.caja_recibo', sale_id=999999) }}".replace('999999', ULTIMA_VENTA);
-        window.open(url, '_blank');
+        window.open(receiptUrl, '_blank');
         modal.hide();
     });
     $('btn-no-imprimir').addEventListener('click', function () { modal.hide(); });
-    modal.show();
+    if (AUTO_IMPRIMIR) {
+        let win = null;
+        try { win = window.open(receiptUrl, '_blank'); } catch (e) { win = null; }
+        if (!win) modal.show();
+    } else {
+        modal.show();
+    }
     history.replaceState(null, '', window.location.pathname);
 }
 

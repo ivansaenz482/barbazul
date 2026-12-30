@@ -141,6 +141,8 @@ def caja_index():
                   .order_by(Sale.sale_date.desc()).all())
     total_hoy = sum(float(s.total_amount or 0) for s in ventas_hoy)
     ultima_venta_id = request.args.get("imprimir", type=int)
+    venta_guardada_id = request.args.get("venta_guardada", type=int)
+    auto_print = request.args.get("auto_print") == "1"
     bodega_actual = _bodega_caja()
 
     # ---- Edición de una venta existente desde la Caja ----
@@ -297,7 +299,8 @@ def caja_index():
                            categorias_caja=categorias_caja,
                            emisores=SriConfig.activos(), color_ui_caja=color_ui_caja,
                            ventas_hoy=ventas_hoy, total_hoy=total_hoy,
-                           ultima_venta_id=ultima_venta_id, bodega=bodega_actual,
+                           ultima_venta_id=ultima_venta_id, auto_print=auto_print,
+                           venta_guardada=venta_guardada_id, bodega=bodega_actual,
                            venta_edicion=venta_edicion,
                            iva_pct=iva_porcentaje_actual(), frecuentes=frecuentes,
                            vendedores=vendedores, vendedor_caja=vendedor_caja,
@@ -558,6 +561,7 @@ def caja_registrar():
 
     customer_id = request.form.get("customer_id", "").strip()
     accion_caja = (request.form.get("accion") or "").strip().lower()
+    quiere_imprimir = (request.form.get("imprimir_opcion", "1") or "1").strip() == "1"
     # En Caja el cobro siempre es de contado, salvo que se pulse "Guardar y pendiente de pago":
     # en ese caso la venta queda pendiente (igual que una venta a credito) para cobrarla despues.
     guardar_pendiente = (accion_caja == "pendiente") and not es_proforma and not modo_solo_edicion
@@ -823,12 +827,18 @@ def caja_registrar():
         return redirect(url_for("sales.sale_detail", sale_id=sale.sale_id))
     if guardar_pendiente:
         flash(f"Venta de caja #{sale.sale_id} guardada y pendiente de pago por ${sale.total_amount:.2f}.", "warning")
-    elif marcar_pagada:
+        _avisar_stock_bajo(sale)
+        # Solo se imprime/consulta recibo cuando se cobra; al guardar pendiente solo se limpia el borrador.
+        return redirect(url_for("caja.caja_index", venta_guardada=sale.sale_id))
+    if marcar_pagada:
         flash(f"Venta de caja #{sale.sale_id} registrada por ${sale.total_amount:.2f}.", "success")
-    else:
-        flash(f"Venta de caja #{sale.sale_id} registrada (fiada) por ${sale.total_amount:.2f}.", "success")
+        _avisar_stock_bajo(sale)
+        if quiere_imprimir:
+            return redirect(url_for("caja.caja_index", imprimir=sale.sale_id, auto_print=1))
+        return redirect(url_for("caja.caja_index", venta_guardada=sale.sale_id))
+    flash(f"Venta de caja #{sale.sale_id} registrada (fiada) por ${sale.total_amount:.2f}.", "success")
     _avisar_stock_bajo(sale)
-    return redirect(url_for("caja.caja_index", imprimir=sale.sale_id))
+    return redirect(url_for("caja.caja_index", venta_guardada=sale.sale_id))
 
 
 @caja_bp.route("/etiquetas")
