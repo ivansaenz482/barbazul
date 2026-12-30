@@ -12,6 +12,7 @@
         {% endif %}
         {% if current_user.can_view_ventas() %}
         <a href="{{ url_for('sales.sale_new') }}" class="btn btn-primary">+ Nueva Venta</a>
+        <a href="{{ url_for('sales.sale_new', document_type='proforma') }}" class="btn btn-outline-primary">+ Nueva Proforma</a>
         {% endif %}
     </div>
 </div>
@@ -25,15 +26,24 @@
             <option value="vencido" {% if status == "vencido" %}selected{% endif %}>Vencido</option>
         </select>
     </div>
+    <div class="col-auto">
+        <select name="doc" class="form-select" onchange="this.form.submit()">
+            <option value="">Todos los documentos</option>
+            <option value="proforma" {% if doc == "proforma" %}selected{% endif %}>Proformas</option>
+            <option value="pendientes" {% if doc == "pendientes" %}selected{% endif %}>Pendientes de autorizar</option>
+            <option value="factura" {% if doc == "factura" %}selected{% endif %}>Facturas</option>
+            <option value="nota_venta_autorizada" {% if doc == "nota_venta_autorizada" %}selected{% endif %}>Notas de Venta</option>
+            <option value="nota_pedido" {% if doc == "nota_pedido" %}selected{% endif %}>Notas de Pedido</option>
+        </select>
+    </div>
     <div class="col">
         <input type="text" name="q" value="{{ q or '' }}" class="form-control"
                placeholder="Buscar por cliente o # venta..." aria-label="Buscar">
     </div>
     <div class="col-auto">
         <button type="submit" class="btn btn-primary"><i class="bi bi-search me-1"></i>Buscar</button>
-        {% if q %}
-        <a href="{{ url_for('sales.sales_list', status=status) }}" class="btn btn-outline-secondary">Limpiar</a>
-        {% endif %}
+        {% if q %}<a href="{{ url_for('sales.sales_list', status=status, doc=doc) }}" class="btn btn-outline-secondary">Limpiar</a>{% endif %}
+        {% if doc %}<a href="{{ url_for('sales.sales_list', status=status, q=q) }}" class="btn btn-outline-secondary">Ver todos los documentos</a>{% endif %}
     </div>
 </form>
 

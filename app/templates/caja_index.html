@@ -463,7 +463,7 @@
                                 title="Elegir el vendedor de esta venta">
                             {% for v in vendedores %}
                             <option value="{{ v.seller_id }}" {% if vendedor_caja and v.seller_id == vendedor_caja.seller_id %}selected{% endif %}>
-                                {{ v.name }}{% if v.commission_percent and v.commission_percent > 0 %} ({{ "%.0f"|format(v.commission_percent) }}%){% endif %}
+                                {{ v.name }}
                             </option>
                             {% endfor %}
                         </select>
@@ -472,9 +472,6 @@
                         <div class="vendedor-fijo" title="Vendedor asignado automáticamente a esta caja">
                             <i class="bi bi-person-check-fill"></i>
                             <span class="nombre">{{ vendedor_caja.name }}</span>
-                            {% if vendedor_caja.commission_percent and vendedor_caja.commission_percent > 0 %}
-                            <span class="badge bg-success ms-auto">{{ "%.0f"|format(vendedor_caja.commission_percent) }}%</span>
-                            {% endif %}
                         </div>
                         <input type="hidden" name="vendedor_id" value="{{ vendedor_caja.seller_id }}">
                         {% else %}
@@ -516,6 +513,7 @@
                             <option value="nota_pedido">Nota de Pedido</option>
                             <option value="nota_venta_autorizada" selected>Nota de Venta</option>
                             <option value="factura">Factura</option>
+                            <option value="proforma">Proforma (cotizaci&oacute;n, no descuenta stock)</option>
                         </select>
                     </div>
                     <div class="col-6">
@@ -543,6 +541,13 @@
                     {% endif %}
                 </div>
 
+                <div id="proforma-caja-aviso" class="alert alert-info py-1 px-2 small mt-2 mb-0 d-none">
+                    <i class="bi bi-file-earmark-text me-1"></i>
+                    La <strong>proforma</strong> es una cotizaci&oacute;n: <strong>no descuenta inventario</strong> ni registra pago.
+                    Luego se autoriza en <strong>Ventas / Pedidos</strong> para convertirla en Factura o Nota de Venta.
+                </div>
+
+                <div id="bloque-pago-caja">
                 <div class="mt-2" id="forma-pago-normal">
                     <label class="form-label small mb-1">Forma de pago</label>
                     <div class="metodos" id="metodos">
@@ -644,6 +649,7 @@
                         <strong id="vuelto-label" class="text-success">$0.00</strong>
                     </div>
                 </div>
+                </div><!-- /bloque-pago-caja -->
                 </div><!-- /pay-fields -->
 
                 <div class="pay-footer">
@@ -1190,9 +1196,14 @@ function actualizarEmisor() {
     const field = $('emisor-field');
     if (!select || !field) return;
     const esFactura = select.value === 'factura';
+    const esProforma = select.value === 'proforma';
     field.classList.toggle('d-none', !esFactura);
     const em = $('emisor-select');
     if (em) em.required = esFactura;
+    const avisoProforma = $('proforma-caja-aviso');
+    if (avisoProforma) avisoProforma.classList.toggle('d-none', !esProforma);
+    const bloquePago = $('bloque-pago-caja');
+    if (bloquePago) bloquePago.classList.toggle('d-none', esProforma);
 }
 
 function irACobrar() {
@@ -1673,8 +1684,10 @@ $('form-caja').addEventListener('submit', function (e) {
         avisar('Hay un producto con precio 0. Corrige el precio antes de cobrar.', true);
         return;
     }
-    const mixtoActivo = $('pago-mixto').checked && $('payment-type').value === 'efectivo' && $('marcar-pagada').checked;
-    if (mixtoActivo) {
+    const docSelCaja = document.querySelector('select[name="document_type"]');
+    const esProformaCaja = !!(docSelCaja && docSelCaja.value === 'proforma');
+    const mixtoActivo = !esProformaCaja && $('pago-mixto').checked && $('payment-type').value === 'efectivo' && $('marcar-pagada').checked;
+    if (!esProformaCaja && mixtoActivo) {
         const t = totalCarrito();
         const ef = parseFloat($('mix-efectivo').value) || 0;
         const tr = parseFloat($('mix-transferencia').value) || 0;
@@ -1698,7 +1711,7 @@ $('form-caja').addEventListener('submit', function (e) {
             $('mix-card-type').focus();
             return;
         }
-    } else if ($('payment-type').value === 'efectivo' && $('marcar-pagada').checked &&
+    } else if (!esProformaCaja && $('payment-type').value === 'efectivo' && $('marcar-pagada').checked &&
         $('payment-method').value === 'tarjeta' && !$('card-type').value) {
         e.preventDefault();
         $('card-type-field').classList.remove('d-none');
@@ -1706,7 +1719,7 @@ $('form-caja').addEventListener('submit', function (e) {
         $('card-type-field').scrollIntoView({ behavior: 'smooth', block: 'center' });
         avisar('Elige si la tarjeta es de débito o de crédito antes de cobrar.', true);
         return;
-    } else if ($('payment-type').value === 'efectivo' && $('marcar-pagada').checked &&
+    } else if (!esProformaCaja && $('payment-type').value === 'efectivo' && $('marcar-pagada').checked &&
         $('payment-method').value === 'transferencia' && !$('transfer-bank').value) {
         e.preventDefault();
         $('transfer-bank-field').classList.remove('d-none');

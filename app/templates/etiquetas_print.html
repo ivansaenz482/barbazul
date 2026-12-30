@@ -163,22 +163,43 @@
         }
         @media print {
             .acciones { display: none !important; }
-            body { background: #fff; padding: 0; }
-            .etiqueta { border: 0; margin: 0; box-shadow: none; }
+            html, body { background: #fff; margin: 0; padding: 0; }
+            /* Restar 0.3 mm evita que el redondeo de mm a px de Chrome genere una pagina en blanco entre etiquetas */
+            .etiqueta {
+                border: 0; margin: 0; box-shadow: none;
+                height: calc(var(--h) - 0.3mm);
+                break-inside: avoid; page-break-inside: avoid;
+            }
         }
+        .etiqueta-calibracion { padding: 1mm; }
+        .etiqueta-calibracion .caja-cal {
+            width: 100%; height: 100%; box-sizing: border-box;
+            border: .3mm solid #000; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; text-align: center;
+            line-height: 1.15; font-weight: 700; color: #000;
+        }
+        .etiqueta-calibracion .caja-cal small { font-weight: 400; font-size: 5.5pt; }
     </style>
 </head>
 <body>
 
 <div class="acciones no-print">
     <strong>{{ total_etiquetas }} etiqueta(s)</strong>
-    <span class="opacity-75 small">{{ tamano.etiqueta }} · {{ estilo }} · {{ lista|capitalize }}</span>
+    <span class="opacity-75 small">{{ tamano.etiqueta }} &middot; {{ estilo }} &middot; {{ lista|capitalize }}</span>
     <span class="ms-auto"></span>
     <button type="button" class="btn" onclick="window.print()">🖨️ Imprimir</button>
     <button type="button" class="btn sec" onclick="window.close()">Cerrar</button>
 </div>
 
-{% if items %}
+{% if calibracion %}
+    <div class="etiqueta etiqueta-calibracion">
+        <div class="caja-cal" style="font-size: {{ '9pt' if tamano.ancho >= 38 and tamano.alto >= 25 else '6.5pt' }};">
+            <div>PRUEBA</div>
+            <div>{{ tamano.ancho }} &times; {{ tamano.alto }} mm</div>
+            <small>Si sale cortada, corrida o en blanco: revisa el tama&ntilde;o de papel del driver y calibra la Zebra.</small>
+        </div>
+    </div>
+{% elif items %}
     {% for item in items %}
         {% for _ in range(item.qty) %}
         {% set nombre = item.product.name or '' %}
@@ -217,18 +238,19 @@
         {% endfor %}
     {% endfor %}
 
-    {% if auto %}
-    <script>
-        window.addEventListener("load", function () {
-            setTimeout(function () { window.print(); }, 350);
-        });
-    </script>
-    {% endif %}
 {% else %}
     <div style="padding: 20mm; text-align: center; color: #556;">
         <h3>No hay etiquetas para imprimir</h3>
         <p>Vuelve atrás y selecciona al menos un producto.</p>
     </div>
+{% endif %}
+
+{% if auto and (calibracion or items) %}
+<script>
+    window.addEventListener("load", function () {
+        setTimeout(function () { window.print(); }, 350);
+    });
+</script>
 {% endif %}
 
 </body>

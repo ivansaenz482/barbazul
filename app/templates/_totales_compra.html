@@ -1,5 +1,5 @@
 {% set sub_ini = subtotal_inicial if subtotal_inicial is defined else 0 %}
-{% set pct_ini = iva_pct_inicial if iva_pct_inicial is defined else 0 %}
+{% set pct_ini = iva_pct_inicial if iva_pct_inicial is defined else 15 %}
 {% set tot_ini = total_inicial if total_inicial is defined else '' %}
 <div class="card border-0 bg-light p-3 mt-3" id="panel-totales">
     <div class="row g-2 align-items-end">
@@ -34,6 +34,8 @@
     </div>
     <div class="small mt-2 text-muted" id="tot_aviso">
         Escribe el <strong>total impreso en la factura del proveedor</strong> y el IVA se calcula solo.
+        El <strong>costo con IVA</strong> de cada producto se calcula autom&aacute;ticamente con el IVA %;
+        tambi&eacute;n puedes escribir el costo con IVA y se calcula el costo sin IVA.
         Si tus costos ya incluyen IVA, deja el IVA en 0 %.
     </div>
 </div>
@@ -88,15 +90,18 @@
 
         var pct = parseFloat(pctEl.value || '0');
         if (isNaN(pct) || pct < 0) pct = 0;
+        var activo = document.activeElement;
         form.querySelectorAll('.cost-con-iva').forEach(function (el) {
             var tr = el.closest('tr');
             var ci = tr ? tr.querySelector('.tot-cost') : null;
             var c = ci ? centavosDe(ci.value) / 100 : 0;
-            el.value = (Math.round(c * (1 + pct / 100) * 100) / 100).toFixed(2);
             var qEl = tr ? tr.querySelector('.tot-qty') : null;
             var q = qEl ? (parseInt(qEl.value || '0', 10) || 0) : 0;
             var subEl = tr ? tr.querySelector('.subtotal-linea') : null;
             if (subEl) subEl.textContent = '$' + fmt(Math.round(c * q * 100));
+            // No pisar el campo mientras el usuario escribe directamente el costo con IVA.
+            if (el === activo) return;
+            el.value = (Math.round(c * (1 + pct / 100) * 100) / 100).toFixed(2);
         });
         var ivaCents, totalCents;
         if (totalManual) {
@@ -125,6 +130,21 @@
 
     form.addEventListener('input', function (e) {
         var t = e.target;
+        if (t && t.classList && t.classList.contains('cost-con-iva')) {
+            // Escribieron el costo CON IVA: se calcula el costo sin IVA de esa fila.
+            var tr = t.closest('tr');
+            var ci = tr ? tr.querySelector('.tot-cost') : null;
+            if (ci) {
+                var conIva = centavosDe(t.value) / 100;
+                var pctActual = parseFloat(pctEl.value || '0');
+                if (isNaN(pctActual) || pctActual < 0) pctActual = 0;
+                var sinIva = conIva / (1 + pctActual / 100);
+                ci.value = (Math.round(sinIva * 10000) / 10000).toFixed(4);
+            }
+            totalManual = false;
+            recalcular();
+            return;
+        }
         if (t && (t.classList.contains('tot-qty') || t.classList.contains('tot-cost'))) {
             // Si se habia escrito un total manual y luego se cambian cantidades/costos, se recalcula con el IVA %.
             totalManual = false;

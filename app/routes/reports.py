@@ -1779,16 +1779,7 @@ def panel_dueno():
         generado=datetime.now().strftime("%d/%m/%Y %H:%M"),
     )
 
-CATEGORIAS_GASTO = [
-    ("sueldos", "Sueldos / Personal"),
-    ("luz", "Luz"),
-    ("arriendo", "Arriendo"),
-    ("agua", "Agua"),
-    ("internet", "Internet"),
-    ("transporte", "Transporte"),
-    ("otros", "Otros"),
-]
-CATEGORIA_GASTO_LABEL = dict(CATEGORIAS_GASTO)
+from app.models.expenses import CATEGORIAS_GASTO, CATEGORIA_GASTO_LABEL
 
 
 def _filtros_gastos():

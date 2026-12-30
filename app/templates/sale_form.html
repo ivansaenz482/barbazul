@@ -20,6 +20,8 @@
 </style>
 
 <form method="POST" class="bg-white p-4 rounded shadow-sm">
+    {% set doc_actual = sale.document_type if sale else (doc_inicial or 'nota_venta_autorizada') %}
+    {% set emisor_actual = (sale.sri_emisor_id if sale else None) %}
     <div class="row g-3 mb-3">
         <div class="col-md-6">
             <label class="form-label">Cliente *</label>
@@ -85,15 +87,34 @@
             <label class="form-label">Tipo de documento *</label>
             <select name="document_type" id="document_type" class="form-select" required onchange="toggleDocumentHint()">
                 {% if sale and sale.liquidada %}
-                <option value="nota_venta_autorizada" {% if sale.document_type == "nota_venta_autorizada" %}selected{% endif %}>Nota de Venta Autorizada</option>
-                <option value="factura" {% if sale.document_type == "factura" %}selected{% endif %}>Factura</option>
+                <option value="nota_venta_autorizada" {% if doc_actual == "nota_venta_autorizada" %}selected{% endif %}>Nota de Venta Autorizada</option>
+                <option value="factura" {% if doc_actual == "factura" %}selected{% endif %}>Factura</option>
                 {% else %}
-                <option value="nota_pedido" {% if sale and sale.document_type == "nota_pedido" %}selected{% endif %}>Nota de Pedido</option>
-                <option value="nota_venta_autorizada" {% if sale and sale.document_type == "nota_venta_autorizada" %}selected{% endif %}>Nota de Venta Autorizada</option>
-                <option value="factura" {% if sale and sale.document_type == "factura" %}selected{% endif %}>Factura</option>
-                <option value="proforma" {% if sale and sale.document_type == "proforma" %}selected{% endif %}>Proforma (cotización, no descuenta stock)</option>
+                <option value="nota_pedido" {% if doc_actual == "nota_pedido" %}selected{% endif %}>Nota de Pedido</option>
+                <option value="nota_venta_autorizada" {% if doc_actual == "nota_venta_autorizada" %}selected{% endif %}>Nota de Venta Autorizada</option>
+                <option value="factura" {% if doc_actual == "factura" %}selected{% endif %}>Factura</option>
+                <option value="proforma" {% if doc_actual == "proforma" %}selected{% endif %}>Proforma (cotización, no descuenta stock)</option>
                 {% endif %}
             </select>
+        </div>
+        <div class="col-md-6" id="emisor_field_wrap">
+            <label class="form-label">RUC para facturar</label>
+            {% if emisores %}
+            <select name="emisor_id" id="emisor_select" class="form-select"
+                    {% if sale and (sale.sri_xml or sale.sri_status == 'autorizada') %}disabled{% endif %}>
+                {% for e in emisores %}
+                <option value="{{ e.id }}" {% if (emisor_actual and e.id == emisor_actual) or (not emisor_actual and loop.first) %}selected{% endif %}>
+                    {{ e.alias or e.nombre_comercial or e.razon_social }} - RUC {{ e.ruc }} ({{ e.establecimiento }}-{{ e.punto_emision }}){% if e.ambiente == '1' %} - Pruebas{% endif %}
+                </option>
+                {% endfor %}
+            </select>
+            <div class="form-text">Solo aplica cuando el documento es Factura.</div>
+            {% if sale and sale.sri_xml %}
+            <div class="form-text text-warning">Esta factura ya tiene XML generado; su emisor no se cambia.</div>
+            {% endif %}
+            {% else %}
+            <div class="alert alert-warning py-1 px-2 small mb-0">No hay RUC configurado en SRI.</div>
+            {% endif %}
         </div>
     </div>
 
@@ -243,6 +264,8 @@ function toggleDocumentHint() {
     const campo = document.getElementById('pago_inmediato_field');
     if (hint) hint.classList.toggle('d-none', !isProforma);
     if (campo) campo.classList.toggle('d-none', isProforma || isCredito);
+    const emisorWrap = document.getElementById('emisor_field_wrap');
+    if (emisorWrap) emisorWrap.classList.toggle('d-none', val !== 'factura');
 }
 document.addEventListener('DOMContentLoaded', toggleDocumentHint);
 document.getElementById('payment_type').addEventListener('change', toggleDocumentHint);

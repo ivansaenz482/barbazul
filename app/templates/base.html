@@ -114,6 +114,7 @@
                 {{ sidebar_group("Ventas", [
                     (url_for('caja.caja_index'), "bi-cash-coin", "Caja"),
                     (url_for('sales.sales_list'), "bi-receipt", "Ventas / Pedidos"),
+                    (url_for('sales.sales_list', doc='proforma'), "bi-file-earmark-text", "Proformas"),
                     (url_for('sales.liquidacion_diaria'), "bi-cash-stack", "Liquidación del día"),
                     (url_for('cajas.mi_caja'), "bi-safe2", "Mi Caja")
                 ]) }}
@@ -158,6 +159,7 @@
                 {{ sidebar_group("Ventas", [
                     (url_for('caja.caja_index'), "bi-cash-coin", "Caja"),
                     (url_for('sales.sales_list'), "bi-receipt", "Ventas / Pedidos"),
+                    (url_for('sales.sales_list', doc='proforma'), "bi-file-earmark-text", "Proformas"),
                     (url_for('sellers.sellers_list'), "bi-person-badge", "Vendedores"),
                     (url_for('sales.liquidacion_diaria'), "bi-cash-stack", "Liquidación del día"),
                     (url_for('sri.facturas_sri'), "bi-buildings", "Facturas SRI"),

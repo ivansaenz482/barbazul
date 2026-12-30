@@ -20,6 +20,7 @@ from app.utils import role_required, fecha_local
 from app.audit import registrar
 from app.dinero import redondear, parsear_monto, como_float, iguales, a_decimal
 from app.etiquetas import TAMANOS, TAMANO_DEFAULT
+from app.impuestos import iva_porcentaje_actual
 
 purchases_bp = Blueprint("purchases", __name__, url_prefix="/compras")
 
@@ -328,6 +329,7 @@ def purchase_new():
         "invoice_number": "",
         "invoice_date": datetime.now().strftime("%Y-%m-%d"),
         "stage": "upload",
+        "iva_pct_inicial": iva_porcentaje_actual(),
     }
 
     if request.method == "POST":
@@ -427,7 +429,7 @@ def purchase_new():
                 costo = parsear_monto(cost)
                 if costo is None:
                     continue
-                unit_cost = redondear(costo)
+                unit_cost = redondear(costo, 4)
 
                 if pid == "__nuevo__":
                     nombre = _normalizar_texto(nuevo_nombre)[:150]

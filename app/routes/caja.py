@@ -19,7 +19,7 @@ caja_bp = Blueprint("caja", __name__, url_prefix="/caja")
 
 NOMBRE_CLIENTE_MOSTRADOR = "Venta de Mostrador"
 NOMBRE_CLIENTE_CONSUMIDOR = "Consumidor Final"
-TIPO_DOCUMENTOS = ("factura", "nota_venta_autorizada", "nota_pedido")
+TIPO_DOCUMENTOS = ("factura", "nota_venta_autorizada", "nota_pedido", "proforma")
 
 
 def _query_productos_vendibles():
@@ -425,8 +425,14 @@ def caja_registrar():
         flash("Agrega al menos un producto a la venta.", "danger")
         return redirect(url_for("caja.caja_index"))
 
-    line_items, error = _validar_line_items(product_ids, quantities, precios, _bodega_caja(),
-                                            validar_stock=not _permite_venta_sin_stock())
+    document_type = request.form.get("document_type", "nota_venta_autorizada")
+    if document_type not in TIPO_DOCUMENTOS:
+        document_type = "nota_venta_autorizada"
+    es_proforma = (document_type == "proforma")
+
+    line_items, error = _validar_line_items(
+        product_ids, quantities, precios, _bodega_caja(),
+        validar_stock=(not es_proforma and not _permite_venta_sin_stock()))
     if error:
         flash(error, "danger")
         return redirect(url_for("caja.caja_index"))
@@ -458,13 +464,9 @@ def caja_registrar():
     else:
         customer = _cliente_mostrador()
 
-    if payment_type == "credito" and customer.full_name in (NOMBRE_CLIENTE_MOSTRADOR, NOMBRE_CLIENTE_CONSUMIDOR):
+    if not es_proforma and payment_type == "credito" and customer.full_name in (NOMBRE_CLIENTE_MOSTRADOR, NOMBRE_CLIENTE_CONSUMIDOR):
         flash("Para una venta a crédito debes seleccionar un cliente registrado.", "danger")
         return redirect(url_for("caja.caja_index"))
-
-    document_type = request.form.get("document_type", "nota_venta_autorizada")
-    if document_type not in TIPO_DOCUMENTOS:
-        document_type = "nota_venta_autorizada"
 
     # Emisor/RUC con el que se emite la factura (multi-RUC)
     emisor = None
@@ -475,8 +477,8 @@ def caja_registrar():
         if not emisor:
             emisor = SriConfig.actual()
 
-    marcar_pagada = request.form.get("marcar_pagada") == "on"
-    pago_mixto = (request.form.get("pago_mixto") == "1" or request.form.get("pago_mixto") == "on")
+    marcar_pagada = (request.form.get("marcar_pagada") == "on") and not es_proforma
+    pago_mixto = (not es_proforma) and (request.form.get("pago_mixto") == "1" or request.form.get("pago_mixto") == "on")
     payment_method = (request.form.get("payment_method") or "efectivo").strip().lower()
     if payment_method not in ("efectivo", "cheque", "transferencia", "tarjeta", "otro"):
         payment_method = "efectivo"
@@ -581,6 +583,17 @@ def caja_registrar():
         ))
     db.session.flush()
 
+    if es_proforma:
+        # Es una cotizacion: totales de referencia, sin descontar stock ni registrar pago.
+        sale.total_amount = como_float(sum((redondear(redondear(up) * qty) for _, qty, up in line_items), redondear(0)))
+        sale.total_cost = como_float(sum((redondear(redondear(product.cost_price) * qty) for product, qty, _ in line_items), redondear(0)))
+        sale.iva_porcentaje = 0
+        sale.liquidada = False
+        db.session.commit()
+        flash(f"Proforma #{sale.sale_id} guardada. No afecta el inventario; al autorizarla se convertirǭ en venta real.", "info")
+        registrar("venta_creada", detalle=f"Proforma #{sale.sale_id} por ${float(sale.total_amount):.2f}", entidad="venta", entidad_id=sale.sale_id)
+        return redirect(url_for("sales.sale_detail", sale_id=sale.sale_id))
+
     ok, error = _ejecutar_entrega(sale, marcar_pagada=marcar_pagada,
                                    payment_method=payment_method, receipt_number=receipt_number,
                                    card_type=card_type, transfer_bank=transfer_bank,
@@ -632,6 +645,7 @@ def caja_etiquetas():
 def caja_etiquetas_imprimir():
     tamano = obtener_tamano(request.args.get("size"))
     estilo = obtener_estilo(request.args.get("estilo"))
+    calibracion = request.args.get("prueba") == "1"
     mostrar_precio = request.args.get("precio", "1") != "0"
     lista = request.args.get("lista", "contado")
     alto_barras = 8 if tamano["alto"] <= 25 else 12
@@ -680,6 +694,7 @@ def caja_etiquetas_imprimir():
         mostrar_precio=mostrar_precio, lista=lista, estilo=estilo,
         logo_etiqueta_url=logo_etiqueta_url, modo_simple=modo_simple,
         alto_barras=alto_barras,
-        total_etiquetas=sum(i["qty"] for i in items),
+        calibracion=calibracion,
+        total_etiquetas=1 if calibracion else sum(i["qty"] for i in items),
         auto=request.args.get("auto", "1") != "0",
     )

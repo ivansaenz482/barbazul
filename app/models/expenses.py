@@ -95,15 +95,34 @@ class Employee(db.Model):
         return round(max(0, minutos) / 60, 2)
 
 
+# Tipos/categorias de gasto del negocio (clave, etiqueta visible)
+CATEGORIAS_GASTO = [
+    ("sueldos", "Sueldos / Personal"),
+    ("arriendo", "ARRIENDO"),
+    ("agua", "AGUA"),
+    ("luz", "LUZ"),
+    ("internet", "INTERNET"),
+    ("alimentacion", "ALIMENTACION"),
+    ("anticipos", "ANTICIPOS / ADELANTOS"),
+    ("gastos_oficina", "GASTOS OFICINA / PAPELERIA"),
+    ("gastos_local", "GASTOS DEL LOCAL / MANTENIMIENTO"),
+    ("embalaje_bodega", "EMBALAJE Y BODEGA"),
+    ("limpieza_aseo", "LIMPIEZA Y ASEO"),
+    ("transporte", "TRANSPORTE"),
+    ("casa", "CASA"),
+    ("otros", "OTROS GASTOS"),
+]
+CATEGORIA_GASTO_LABEL = dict(CATEGORIAS_GASTO)
+
+
 class Expense(db.Model):
     """Gasto del negocio (sueldos, luz, arriendo, etc.)."""
     __tablename__ = "expenses"
 
     expense_id = db.Column(db.Integer, primary_key=True)
     expense_date = db.Column(db.Date, nullable=False)
-    category = db.Column(
-        db.Enum("sueldos", "luz", "arriendo", "agua", "internet", "transporte", "otros"),
-        nullable=False, default="otros")
+    # VARCHAR (no ENUM) para poder agregar nuevos tipos de gasto sin migrar datos
+    category = db.Column(db.String(40), nullable=False, default="otros")
     description = db.Column(db.String(255))
     amount = db.Column(db.Numeric(12, 2), nullable=False, default=0)
     employee_id = db.Column(db.Integer, db.ForeignKey("employees.employee_id"))
@@ -117,15 +136,7 @@ class Expense(db.Model):
     caja_user = db.relationship("User", foreign_keys=[caja_user_id])
 
     def category_label(self):
-        return {
-            "sueldos": "Sueldos / Personal",
-            "luz": "Luz",
-            "arriendo": "Arriendo",
-            "agua": "Agua",
-            "internet": "Internet",
-            "transporte": "Transporte",
-            "otros": "Otros",
-        }.get(self.category, self.category)
+        return CATEGORIA_GASTO_LABEL.get(self.category, self.category)
 
     def payment_method_label(self):
         return {

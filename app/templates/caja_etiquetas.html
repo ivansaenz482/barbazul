@@ -65,6 +65,11 @@
             Para las demás medidas puedes elegir el estilo con <strong>nombre completo, código, precio, barra y logo</strong>.
             <br><i class="bi bi-upc-scan me-1"></i>
             Códigos largos (más de 15 dígitos o alfanuméricos) se imprimen en <strong>Code 128</strong> con barras a todo el ancho; si el lector no los lee, configura el lector para leer <strong>Code 128</strong> y usa una etiqueta de 50×25 o mayor.
+            <br><i class="bi bi-exclamation-triangle me-1 text-warning"></i>
+            <strong>Importante en Zebra ZD220:</strong> el tamaño elegido aquí debe ser <strong>exactamente</strong> el tamaño físico del rollo y del papel configurado en el driver de Windows.
+            Si no coinciden, las etiquetas salen corridas o se imprimen en una y las de al lado salen en blanco. Usa
+            <button type="button" class="btn btn-link btn-sm p-0 align-baseline" onclick="abrirCalibracion()">Probar calibraci&oacute;n</button>
+            para verificar que la impresora respeta el tamaño exacto.
         </div>
     </div>
 </div>
@@ -186,6 +191,14 @@ document.getElementById('opt-size').addEventListener('change', function () {
     const estilo = document.getElementById('opt-estilo');
     if (estilo) estilo.value = this.value === '30x30' ? 'solo_codigo_precio' : (estilo.value === 'solo_codigo_precio' ? 'estandar' : estilo.value);
 });
+
+function abrirCalibracion() {
+    const params = new URLSearchParams({
+        prueba: '1',
+        size: document.getElementById('opt-size').value,
+    });
+    window.open("{{ url_for('caja.caja_etiquetas_imprimir') }}?" + params.toString(), '_blank');
+}
 
 document.getElementById('form-etiquetas').addEventListener('submit', (e) => {
     e.preventDefault();

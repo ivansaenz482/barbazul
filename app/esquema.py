@@ -315,6 +315,30 @@ def _ampliar_costo_unitario(log=print):
         log(f"  ! no se pudo ampliar unit_cost: {error}")
 
 
+def _ampliar_categoria_gastos(log=print):
+    """Pasa expenses.category de ENUM a VARCHAR(40) para permitir nuevos tipos de gasto."""
+    if db.engine.dialect.name != "mysql":
+        return
+    try:
+        columnas = {c["name"]: c for c in inspect(db.engine).get_columns("expenses")}
+        columna = columnas.get("category")
+        if not columna:
+            return
+        tipo = columna["type"]
+        clase = tipo.__class__.__name__.lower()
+        longitud = getattr(tipo, "length", None)
+        if "enum" not in clase and longitud and longitud >= 40:
+            return
+        db.session.execute(text(
+            "ALTER TABLE expenses MODIFY category VARCHAR(40) NOT NULL DEFAULT 'otros'"
+        ))
+        db.session.commit()
+        log("  + expenses.category -> VARCHAR(40)")
+    except Exception as error:  # noqa: BLE001
+        db.session.rollback()
+        log(f"  ! no se pudo ampliar expenses.category: {error}")
+
+
 def crear_indice_unico(log=print):
     """Un solo registro de asistencia por empleado y dia."""
     try:
@@ -358,6 +382,7 @@ def aplicar_ajustes_al_arrancar(app):
             agregadas += asegurar_columnas_pagos(log=log)
             agregadas += asegurar_columnas_cajas(log=log)
             agregadas += asegurar_columnas_licencia(log=log)
+            _ampliar_categoria_gastos(log=log)
             if agregadas:
                 app.logger.warning("Esquema: %s columna(s) agregadas", agregadas)
         except Exception as error:  # noqa: BLE001

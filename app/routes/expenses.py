@@ -5,21 +5,13 @@ from flask_login import login_required, current_user
 
 from app.extensions import db
 from app.models import Expense, Employee, User
+from app.models.expenses import CATEGORIAS_GASTO as CATEGORIAS
 from app.utils import role_required
 from app.audit import registrar
 from app.dinero import parsear_monto, como_float
 
 expenses_bp = Blueprint("expenses", __name__, url_prefix="/gastos")
 
-CATEGORIAS = [
-    ("sueldos", "Sueldos / Personal"),
-    ("luz", "Luz"),
-    ("arriendo", "Arriendo"),
-    ("agua", "Agua"),
-    ("internet", "Internet"),
-    ("transporte", "Transporte"),
-    ("otros", "Otros"),
-]
 CATEGORIA_KEYS = [c[0] for c in CATEGORIAS]
 METODOS = ["efectivo", "transferencia", "cheque", "otro"]
 

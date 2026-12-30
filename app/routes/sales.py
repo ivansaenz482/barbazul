@@ -11,6 +11,16 @@ from app.impuestos import iva_porcentaje_actual
 sales_bp = Blueprint("sales", __name__, url_prefix="/ventas")
 
 
+def _emisor_desde_formulario():
+    """Emisor SRI elegido en el formulario (o el predeterminado si no se indico)."""
+    raw = (request.form.get("emisor_id") or "").strip()
+    if raw.isdigit():
+        emisor = SriConfig.query.filter_by(id=int(raw), activo=True).first()
+        if emisor:
+            return emisor
+    return SriConfig.actual()
+
+
 def _productos_vendibles(incluir_ids=None):
     """
     Productos activos que el usuario actual puede vender.
@@ -259,10 +269,17 @@ def _ejecutar_entrega(sale, descontar_stock=True, marcar_pagada=True, payment_me
 @perm_required("can_view_ventas")
 def sales_list():
     status = request.args.get("status", "").strip()
+    doc = request.args.get("doc", "").strip()
     q = request.args.get("q", "").strip()
     query = Sale.query
     if status in ("pendiente", "pagado", "vencido"):
         query = query.filter(Sale.status == status)
+    if doc == "proforma":
+        query = query.filter(Sale.document_type == "proforma")
+    elif doc == "pendientes":
+        query = query.filter(Sale.liquidada == False)  # noqa: E712
+    elif doc in ("factura", "nota_venta_autorizada", "nota_pedido"):
+        query = query.filter(Sale.document_type == doc)
     if q:
         like = f"%{q}%"
         query = query.join(Customer).filter(
@@ -272,7 +289,7 @@ def sales_list():
             )
         )
     sales = query.order_by(Sale.sale_date.desc()).all()
-    return render_template("sales_list.html", sales=sales, status=status, q=q)
+    return render_template("sales_list.html", sales=sales, status=status, q=q, doc=doc)
 
 
 @sales_bp.route("/nueva", methods=["GET", "POST"])
@@ -284,6 +301,7 @@ def sale_new():
     sellers = Seller.query.filter_by(active=True).order_by(Seller.name).all()
     from app.models import Employee
     mecanicos = Employee.query.filter_by(active=True, role="mecanico").order_by(Employee.name).all()
+    emisores = SriConfig.activos()
     bodega = current_user.bodega or "local"
 
     if request.method == "POST":
@@ -292,7 +310,7 @@ def sale_new():
 
         if not customer:
             flash("Debes seleccionar un cliente.", "danger")
-            return render_template("sale_form.html", customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega)
+            return render_template("sale_form.html", customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega, emisores=emisores)
 
         payment_type = request.form.get("payment_type", "efectivo")
         document_type = request.form.get("document_type", "nota_venta_autorizada")
@@ -312,13 +330,13 @@ def sale_new():
 
         if not product_ids or all(not pid for pid in product_ids):
             flash("Debes agregar al menos un producto a la venta.", "danger")
-            return render_template("sale_form.html", customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega)
+            return render_template("sale_form.html", customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega, emisores=emisores)
 
         line_items, error = _validar_line_items(product_ids, quantities, precios, bodega,
                                                 validar_stock=(document_type != "proforma" and not _permite_venta_sin_stock()))
         if error:
             flash(error, "danger")
-            return render_template("sale_form.html", customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega)
+            return render_template("sale_form.html", customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega, emisores=emisores)
 
         total_lineas = como_float(sum((redondear(unit_price * quantity) for _, quantity, unit_price in line_items),
                                      redondear(0)))
@@ -333,12 +351,14 @@ def sale_new():
         elif mec_pago > total_lineas:
             mec_pago = total_lineas
 
+        emisor = _emisor_desde_formulario() if document_type == "factura" else None
         sale = Sale(
             customer_id=customer.customer_id,
             user_id=current_user.user_id,
             vendedor_id=int(vendedor_id) if vendedor_id else None,
             mecanico_id=mecanico.employee_id if mecanico else None,
             mecanico_pago=mec_pago,
+            sri_emisor_id=emisor.id if emisor else None,
             bodega=bodega,
             payment_type=payment_type,
             document_type=document_type,
@@ -378,7 +398,7 @@ def sale_new():
             if not ok:
                 db.session.rollback()
                 flash(error, "danger")
-                return render_template("sale_form.html", customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega)
+                return render_template("sale_form.html", customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega, emisores=emisores)
 
             # Canje de puntos de fidelidad (opcional)
             try:
@@ -406,7 +426,7 @@ def sale_new():
 
         return redirect(url_for("sales.sale_detail", sale_id=sale.sale_id))
 
-    return render_template("sale_form.html", customers=customers, products=products, sellers=sellers, mecanicos=mecanicos)
+    return render_template("sale_form.html", customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega, emisores=emisores, doc_inicial=request.args.get("document_type", ""))
 
 
 @sales_bp.route("/<int:sale_id>")
@@ -415,7 +435,7 @@ def sale_new():
 def sale_detail(sale_id):
     sale = Sale.query.get_or_404(sale_id)
     cfg = sale.sri_emisor or SriConfig.actual()
-    contexto = {"sale": sale}
+    contexto = {"sale": sale, "emisores": SriConfig.activos()}
     if cfg:
         contexto["empresa"] = datos_empresa_desde_sri(cfg)
     return render_template("sale_detail.html", **contexto)
@@ -449,6 +469,7 @@ def sale_edit(sale_id):
     sellers = Seller.query.filter_by(active=True).order_by(Seller.name).all()
     from app.models import Employee
     mecanicos = Employee.query.filter_by(active=True, role="mecanico").order_by(Employee.name).all()
+    emisores = SriConfig.activos()
     bodega = sale.bodega or "local"
 
     if request.method == "POST":
@@ -457,7 +478,7 @@ def sale_edit(sale_id):
 
         if not customer:
             flash("Debes seleccionar un cliente.", "danger")
-            return render_template("sale_form.html", sale=sale, customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega)
+            return render_template("sale_form.html", sale=sale, customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega, emisores=emisores)
 
         payment_type = request.form.get("payment_type", "efectivo")
         document_type = request.form.get("document_type", "nota_venta_autorizada")
@@ -481,7 +502,7 @@ def sale_edit(sale_id):
         if error:
             db.session.rollback()  # deshace la devolución de stock anterior
             flash(error, "danger")
-            return render_template("sale_form.html", sale=sale, customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega)
+            return render_template("sale_form.html", sale=sale, customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega, emisores=emisores)
 
         # Reemplazar los detalles de la venta
         for detalle in list(sale.details):
@@ -492,6 +513,14 @@ def sale_edit(sale_id):
         sale.document_type = document_type
         sale.iva_porcentaje = iva_porcentaje_actual() if document_type == "factura" else 0
         sale.bodega = bodega
+        if document_type == "factura":
+            # No cambiar el emisor si la factura ya fue generada/enviada al SRI.
+            if not sale.sri_xml and sale.sri_status != "autorizada":
+                emisor_edit = _emisor_desde_formulario()
+                if emisor_edit:
+                    sale.sri_emisor_id = emisor_edit.id
+        else:
+            sale.sri_emisor_id = None
         vendedor_id = request.form.get("vendedor_id") or None
         sale.vendedor_id = int(vendedor_id) if vendedor_id else None
         _mec = request.form.get("mecanico_id")
@@ -578,7 +607,7 @@ def sale_edit(sale_id):
         registrar("venta_editada", detalle=f"Venta #{sale.sale_id} por ${float(sale.total_amount):.2f}", entidad="venta", entidad_id=sale.sale_id)
         return redirect(url_for("sales.sale_detail", sale_id=sale.sale_id))
 
-    return render_template("sale_form.html", sale=sale, customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega)
+    return render_template("sale_form.html", sale=sale, customers=customers, products=products, sellers=sellers, mecanicos=mecanicos, bodega=bodega, emisores=emisores)
 
 
 @sales_bp.route("/<int:sale_id>/eliminar", methods=["POST"])
@@ -619,6 +648,12 @@ def sale_liquidar(sale_id):
 
     sale.document_type = final_document_type
     sale.payment_type = final_payment_type
+    if final_document_type == "factura":
+        emisor_liq = _emisor_desde_formulario() or sale.sri_emisor
+        if emisor_liq:
+            sale.sri_emisor_id = emisor_liq.id
+    else:
+        sale.sri_emisor_id = None
     marcar_pagada = request.form.get("marcar_pagada") == "on"
     payment_method_inicial = request.form.get("initial_payment_method", "efectivo")
     card_type_inicial = request.form.get("initial_card_type", "") or request.form.get("card_type", "")

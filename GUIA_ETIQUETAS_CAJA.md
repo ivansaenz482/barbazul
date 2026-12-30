@@ -18,7 +18,7 @@ También puedes imprimir desde **Inventario → Etiquetas** eligiendo productos 
 
 1. Instala el driver **ZDesigner ZD220** (203 dpi).
 2. En *Dispositivos e impresoras → Preferencias*:
-   - Tamaño de papel: **50 × 25 mm** (o el que uses).
+   - Tamaño de papel: **personalizado con la medida exacta del rollo** (ej. **30 × 30 mm** o **50 × 25 mm**). Debe coincidir con el tamaño elegido en NovaSysT; si no coincide, sale una etiqueta y las de al lado en blanco o corridas.
    - Tipo de medio: **Etiquetas con espacio (gap)**.
    - Orientación: vertical.
 3. En el diálogo de impresión del navegador:
@@ -27,7 +27,8 @@ También puedes imprimir desde **Inventario → Etiquetas** eligiendo productos 
    - Márgenes: **ninguno**.
    - Escala: **100 %** (desactiva “Ajustar a la página”).
    - Desactiva encabezados y pies de página.
-4. Si las etiquetas salen corridas: apaga la impresora, mantén presionado el botón de avance al encender para **calibrar**, y verifica el gap.
+4. Antes de imprimir el lote, usa **Probar calibración** en la pantalla de Etiquetas: imprime una etiqueta de prueba con el tamaño exacto. Si sale completa y centrada, la medida es correcta.
+5. Si las etiquetas salen corridas o en blanco unas sí y otras no: corrige el tamaño de papel del driver (debe ser idéntico al rollo y al tamaño elegido), apaga la impresora, mantén presionado el botón de avance al encender para **calibrar** y verifica que el sensor esté en modo **gap**.
 
 ## 3. Códigos de barras
 

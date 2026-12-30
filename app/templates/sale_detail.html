@@ -36,9 +36,19 @@
         <form method="POST" action="{{ url_for('sales.sale_liquidar', sale_id=sale.sale_id) }}" class="row g-2 align-items-end">
             <div class="col-md-4">
                 <label class="form-label small">Convertir a</label>
-                <select name="document_type" class="form-select">
+                <select name="document_type" id="liq_document_type" class="form-select" onchange="toggleLiqEmisor()">
                     <option value="nota_venta_autorizada">Nota de Venta Autorizada</option>
                     <option value="factura">Factura</option>
+                </select>
+            </div>
+            <div class="col-md-4 d-none" id="liq_emisor_field">
+                <label class="form-label small">RUC para facturar</label>
+                <select name="emisor_id" id="liq_emisor_select" class="form-select">
+                    {% for e in emisores %}
+                    <option value="{{ e.id }}" {% if (sale.sri_emisor_id and e.id == sale.sri_emisor_id) or (not sale.sri_emisor_id and loop.first) %}selected{% endif %}>
+                        {{ e.alias or e.nombre_comercial or e.razon_social }} - RUC {{ e.ruc }}
+                    </option>
+                    {% endfor %}
                 </select>
             </div>
             <div class="col-md-4">
@@ -48,7 +58,7 @@
                     <option value="credito" {% if sale.payment_type == "credito" %}selected{% endif %}>Crédito</option>
                 </select>
             </div>
-            <div class="col-md-4">
+            <div class="col-12">
                 <button type="submit" class="btn btn-success w-100" onclick="return confirm('¿Confirmas que la entrega/venta se realizó? Esto descontará el inventario.');">
                     ✅ Liquidar / Confirmar venta
                 </button>
@@ -105,7 +115,12 @@
             campo.classList.toggle('d-none', !esTarjeta);
             if (!esTarjeta) campo.querySelector('select').value = '';
         }
-        document.addEventListener('DOMContentLoaded', () => { toggleLiqPagada(); toggleLiqDetalle(); });
+        function toggleLiqEmisor() {
+            const sel = document.getElementById('liq_document_type');
+            const campo = document.getElementById('liq_emisor_field');
+            if (sel && campo) campo.classList.toggle('d-none', sel.value !== 'factura');
+        }
+        document.addEventListener('DOMContentLoaded', () => { toggleLiqPagada(); toggleLiqDetalle(); toggleLiqEmisor(); });
         </script>
     </div>
 </div>
