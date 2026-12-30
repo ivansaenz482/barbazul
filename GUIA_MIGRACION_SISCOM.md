@@ -170,6 +170,12 @@ en NovaSysT:
    ```
    Luego se repite con `--aplicar --permitir-produccion` usando el proxy
    temporal de la base de producción y se valida contra el origen.
+   Si el paquete nuevo trae **solo el delta desde el corte anterior** (por
+   ejemplo desde `2026-12-22 00:00:00`), agregar `--desde "2026-12-22 00:00:00"`
+   a ambos importadores: en modo delta NO borra el resto del año ya importado,
+   solo reemplaza por ID los registros incluidos en el paquete y conserva los
+   anteriores. Validar siempre que `Ventas previas reemplazadas` sea coherente
+   con lo que trae el paquete y que el total anual final coincida con el origen.
 3. Si hubo ventas o compras registradas directamente en NovaSysT después del
    corte anterior, se conservan en las tablas operativas y la vista
    **Ventas 2026 mes a mes** las suma aparte de SISCOM (columna NovaSysT), para

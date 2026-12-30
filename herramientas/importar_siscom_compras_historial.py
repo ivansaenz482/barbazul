@@ -96,6 +96,8 @@ def parsear_args():
     ap = argparse.ArgumentParser(description="Importador SISCOM -> NovaSysT (historial de compras por año)")
     ap.add_argument("--origen", default=ORIGEN_POR_DEFECTO, help="SQLite exportado de SISCOM")
     ap.add_argument("--anio", type=int, default=2026, help="Año a importar (por fecha de la compra)")
+    ap.add_argument("--desde", default="",
+                    help="Modo delta: importa/actualiza solo compras con fecha >= esta fecha-hora (ej. '2026-12-22 00:00:00'), conservando el resto del año ya importado.")
     ap.add_argument("--aplicar", action="store_true", help="Escribe en la base destino (sin esto solo simula)")
     ap.add_argument("--database-url", default="", help="Destino SQLAlchemy. Ej: sqlite:///C:/temp/novasyst.db")
     ap.add_argument("--permitir-produccion", action="store_true",
@@ -114,11 +116,16 @@ def _abrir_origen(origen):
     return con
 
 
-def cargar_plan(origen, anio):
+def cargar_plan(origen, anio, desde=None):
     con = _abrir_origen(origen)
     cur = con.cursor()
     desde_txt = f"{anio:04d}-01-01"
     hasta_txt = f"{anio + 1:04d}-01-01"
+    if desde:
+        dt_desde = parse_fecha(desde)
+        if not dt_desde:
+            raise SystemExit(f"Fecha --desde inválida: {desde}")
+        desde_txt = dt_desde.strftime("%Y-%m-%d %H:%M:%S")
 
     personas = {}
     for r in cur.execute("SELECT IdPersona, NumeroIdentificacion, Nombres, Apellidos FROM Persona"):
@@ -375,7 +382,16 @@ def aplicar_plan(plan, args):
             "proveedores_vinculados": prov_match, "lineas_vinculadas_producto": prod_match,
         }
 
-        ids_previos = [r[0] for r in db.session.query(models.HistorialCompra.id).filter_by(anio=anio).all()]
+        es_delta = bool(getattr(args, "desde", ""))
+        if es_delta:
+            ids_plan = [c["id"] for c in compras]
+            ids_previos = []
+            for i in range(0, len(ids_plan), 5000):
+                chunk = ids_plan[i:i + 5000]
+                ids_previos.extend(r[0] for r in db.session.query(models.HistorialCompra.id).filter(
+                    models.HistorialCompra.id.in_(chunk)).all())
+        else:
+            ids_previos = [r[0] for r in db.session.query(models.HistorialCompra.id).filter_by(anio=anio).all()]
         cambios["compras_eliminadas_previamente"] = len(ids_previos)
         for i in range(0, len(ids_previos), 5000):
             chunk = ids_previos[i:i + 5000]
@@ -383,10 +399,12 @@ def aplicar_plan(plan, args):
                 models.HistorialCompraPago.compra_id.in_(chunk)))
             db.session.execute(models.HistorialCompraDetalle.__table__.delete().where(
                 models.HistorialCompraDetalle.compra_id.in_(chunk)))
-        if ids_previos:
-            db.session.execute(models.HistorialCompra.__table__.delete().where(models.HistorialCompra.anio == anio))
+        for i in range(0, len(ids_previos), 5000):
+            chunk = ids_previos[i:i + 5000]
+            db.session.execute(models.HistorialCompra.__table__.delete().where(
+                models.HistorialCompra.id.in_(chunk)))
         db.session.commit()
-        print(f"  Reemplazo previo: {len(ids_previos)} compra(s) del año {anio} eliminadas", flush=True)
+        print(f"  Reemplazo previo ({'delta por ID' if es_delta else 'año completo'}): {len(ids_previos)} compra(s) eliminadas", flush=True)
 
         for i in range(0, len(compras), 500):
             db.session.execute(models.HistorialCompra.__table__.insert(), compras[i:i + 500])
@@ -406,18 +424,42 @@ def aplicar_plan(plan, args):
 
         HC = models.HistorialCompra
         r = plan["resumen"]
-        t_compras = HC.query.filter_by(anio=anio).count()
-        t_act, t_act_monto = db.session.query(
-            db.func.count(HC.id), db.func.coalesce(db.func.sum(HC.total), 0)
-        ).filter(HC.anio == anio, HC.estado == "activa").one()
-        t_saldo = db.session.query(db.func.coalesce(db.func.sum(HC.saldo), 0)).filter(
-            HC.anio == anio).scalar()
-        t_det = db.session.query(db.func.count(models.HistorialCompraDetalle.id)).join(
-            HC, HC.id == models.HistorialCompraDetalle.compra_id).filter(HC.anio == anio).scalar()
-        t_pag, t_pag_monto = db.session.query(
-            db.func.count(models.HistorialCompraPago.id),
-            db.func.coalesce(db.func.sum(models.HistorialCompraPago.monto), 0)
-        ).join(HC, HC.id == models.HistorialCompraPago.compra_id).filter(HC.anio == anio).one()
+        if es_delta:
+            ids_val = [c["id"] for c in compras]
+            t_compras = t_act = t_det = t_pag = 0
+            t_act_monto = t_saldo = t_pag_monto = 0.0
+            for i in range(0, len(ids_val), 2000):
+                chunk = ids_val[i:i + 2000]
+                t_compras += HC.query.filter(HC.id.in_(chunk)).count()
+                t_act += HC.query.filter(HC.id.in_(chunk), HC.estado == "activa").count()
+                t_act_monto += float(db.session.query(
+                    db.func.coalesce(db.func.sum(HC.total), 0)
+                ).filter(HC.id.in_(chunk), HC.estado == "activa").scalar() or 0)
+                t_saldo += float(db.session.query(
+                    db.func.coalesce(db.func.sum(HC.saldo), 0)
+                ).filter(HC.id.in_(chunk)).scalar() or 0)
+                t_det += db.session.query(db.func.count(models.HistorialCompraDetalle.id)).filter(
+                    models.HistorialCompraDetalle.compra_id.in_(chunk)).scalar() or 0
+                p_n, p_m = db.session.query(
+                    db.func.count(models.HistorialCompraPago.id),
+                    db.func.coalesce(db.func.sum(models.HistorialCompraPago.monto), 0)
+                ).filter(models.HistorialCompraPago.compra_id.in_(chunk)).one()
+                t_pag += int(p_n or 0); t_pag_monto += float(p_m or 0)
+            t_act_monto = round(t_act_monto, 2); t_saldo = round(t_saldo, 2)
+            t_pag_monto = round(t_pag_monto, 2)
+        else:
+            t_compras = HC.query.filter_by(anio=anio).count()
+            t_act, t_act_monto = db.session.query(
+                db.func.count(HC.id), db.func.coalesce(db.func.sum(HC.total), 0)
+            ).filter(HC.anio == anio, HC.estado == "activa").one()
+            t_saldo = db.session.query(db.func.coalesce(db.func.sum(HC.saldo), 0)).filter(
+                HC.anio == anio).scalar()
+            t_det = db.session.query(db.func.count(models.HistorialCompraDetalle.id)).join(
+                HC, HC.id == models.HistorialCompraDetalle.compra_id).filter(HC.anio == anio).scalar()
+            t_pag, t_pag_monto = db.session.query(
+                db.func.count(models.HistorialCompraPago.id),
+                db.func.coalesce(db.func.sum(models.HistorialCompraPago.monto), 0)
+            ).join(HC, HC.id == models.HistorialCompraPago.compra_id).filter(HC.anio == anio).one()
 
         faltantes = []
         if t_compras != r["compras_total"]:
@@ -463,7 +505,7 @@ def main():
 
     log("Leyendo compras de SISCOM (solo lectura)...")
     t0 = datetime.now()
-    plan = cargar_plan(args.origen, args.anio)
+    plan = cargar_plan(args.origen, args.anio, desde=args.desde or None)
     log(f"Origen leido en {(datetime.now() - t0).total_seconds():.1f}s")
 
     reporte = {
@@ -471,7 +513,7 @@ def main():
         "modo": "aplicado" if args.aplicar else "simulacion",
         "origen": args.origen,
         "destino": _url_segura(destino_url) if destino_url else "(ninguno: simulacion)",
-        "opciones": {"anio": args.anio},
+        "opciones": {"anio": args.anio, "desde": args.desde or None},
         "resumen": plan["resumen"],
     }
     if args.aplicar:
