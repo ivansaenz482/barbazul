@@ -156,7 +156,7 @@
         {% set logo_venta = emisor_logo_url or company_logo_url %}
         <div class="d-flex align-items-center gap-3 pb-2 mb-2" style="border-bottom: 2px solid #1a3c63;">
             {% if logo_venta %}
-            <img src="{{ logo_venta }}" alt="Logo" style="height: 62px; width: auto; object-fit: contain;">
+            <img src="{{ logo_venta }}" alt="Logo" style="height: 112px; max-width: 180px; width: auto; object-fit: contain;">
             {% endif %}
             <div>
                 <h5 class="mb-0" style="color: #1a3c63;">{{ empresa.nombre }}</h5>
