@@ -976,6 +976,18 @@ def product_kardex_list():
         like_f = f"%{factura.lower()}%"
         factura_norm = re.sub(r"[\s-]", "", factura.lower())
         like_norm = f"%{factura_norm}%"
+        m_fact = re.match(r"^\s*(\d{3})-(\d{3})-(\d+)\s*$", factura)
+        variantes_sec = []
+        if m_fact:
+            try:
+                n_sec = int(m_fact.group(3))
+                for pad in range(len(m_fact.group(3)), max(len(m_fact.group(3)), 12) + 1):
+                    variantes_sec.append(str(n_sec).zfill(pad))
+                if str(n_sec) not in variantes_sec:
+                    variantes_sec.append(str(n_sec))
+            except ValueError:
+                m_fact = None
+        vars_full = [f"{m_fact.group(1)}-{m_fact.group(2)}-{v}" for v in variantes_sec] if m_fact else []
 
         cond_v = [
             db.func.lower(db.func.coalesce(HistorialVenta.numero_documento, "")).like(like_f),
@@ -987,6 +999,17 @@ def product_kardex_list():
         ]
         if factura.isdigit():
             cond_v.extend([HistorialVenta.id == int(factura), HistorialVenta.numero == int(factura)])
+        if m_fact:
+            g1_sec, g2_sec, sec_txt = m_fact.groups()
+            cond_v.append(db.and_(
+                HistorialVenta.establecimiento == g1_sec,
+                HistorialVenta.punto_emision == g2_sec,
+                db.or_(
+                    HistorialVenta.numero_documento.in_(vars_full),
+                    HistorialVenta.secuencial.in_(variantes_sec),
+                    HistorialVenta.numero == int(sec_txt),
+                ),
+            ))
         ventas_hist = (HistorialVenta.query.filter(db.or_(*cond_v))
                        .order_by(HistorialVenta.fecha.desc(), HistorialVenta.id.desc()).limit(20).all())
 
@@ -1003,6 +1026,12 @@ def product_kardex_list():
         ]
         if factura.isdigit():
             cond_c.append(HistorialCompra.id == int(factura))
+        if m_fact:
+            cond_c.append(db.or_(
+                HistorialCompra.numero_factura.in_(variantes_sec),
+                HistorialCompra.numero_factura.in_(vars_full),
+                HistorialCompra.serie_secuencia.in_(vars_full),
+            ))
         compras_hist = (HistorialCompra.query.filter(db.or_(*cond_c))
                         .order_by(HistorialCompra.fecha.desc(), HistorialCompra.id.desc()).limit(20).all())
 
@@ -1011,7 +1040,6 @@ def product_kardex_list():
         ]
         if factura.isdigit():
             cond_s.append(Sale.sale_id == int(factura))
-        m_fact = re.match(r"^\s*(\d{3})-(\d{3})-(\d+)\s*$", factura)
         if m_fact:
             try:
                 cond_s.append(Sale.sri_secuencial == int(m_fact.group(3)))

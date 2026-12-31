@@ -2,6 +2,7 @@
 Consulta del historial de ventas importado de SISCOM (tablas separadas).
 """
 import io
+import re
 from calendar import monthrange
 from datetime import datetime
 
@@ -11,7 +12,7 @@ from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
-from sqlalchemy import func, or_, case
+from sqlalchemy import func, or_, and_, case
 
 from app.extensions import db
 from app.models import (HistorialVenta, HistorialCompra, HistorialVentaDetalle,
@@ -91,6 +92,26 @@ def _aplicar_filtros(query, filtros, desde, hasta):
         if q.isdigit():
             condiciones.append(HV.id == int(q))
             condiciones.append(HV.numero == int(q))
+        m_fact = re.match(r"^\s*(\d{3})-(\d{3})-(\d+)\s*$", q)
+        if m_fact:
+            try:
+                n_sec = int(m_fact.group(3))
+                variantes = [str(n_sec).zfill(p) for p in range(len(m_fact.group(3)), max(len(m_fact.group(3)), 12) + 1)]
+                if str(n_sec) not in variantes:
+                    variantes.append(str(n_sec))
+                g1, g2, _sec = m_fact.groups()
+                vars_full = [f"{g1}-{g2}-{v}" for v in variantes]
+                condiciones.append(and_(
+                    HV.establecimiento == g1,
+                    HV.punto_emision == g2,
+                    or_(
+                        HV.numero_documento.in_(vars_full),
+                        HV.secuencial.in_(variantes),
+                        HV.numero == n_sec,
+                    ),
+                ))
+            except ValueError:
+                pass
         query = query.filter(or_(*condiciones))
     return query
 
@@ -250,6 +271,22 @@ def historial_compras():
         if q.isdigit():
             condiciones.append(HC.id == int(q))
             condiciones.append(HC.numero == int(q))
+        m_fact = re.match(r"^\s*(\d{3})-(\d{3})-(\d+)\s*$", q)
+        if m_fact:
+            try:
+                n_sec = int(m_fact.group(3))
+                variantes = [str(n_sec).zfill(p) for p in range(len(m_fact.group(3)), max(len(m_fact.group(3)), 12) + 1)]
+                if str(n_sec) not in variantes:
+                    variantes.append(str(n_sec))
+                g1, g2, _sec = m_fact.groups()
+                vars_full = [f"{g1}-{g2}-{v}" for v in variantes]
+                condiciones.append(or_(
+                    HC.numero_factura.in_(variantes),
+                    HC.numero_factura.in_(vars_full),
+                    HC.serie_secuencia.in_(vars_full),
+                ))
+            except ValueError:
+                pass
         query = query.filter(or_(*condiciones))
 
     filtrado_n, filtrado_total = query.with_entities(
@@ -776,6 +813,22 @@ def historial_compras_excel():
         if q.isdigit():
             condiciones.append(HC.id == int(q))
             condiciones.append(HC.numero == int(q))
+        m_fact = re.match(r"^\s*(\d{3})-(\d{3})-(\d+)\s*$", q)
+        if m_fact:
+            try:
+                n_sec = int(m_fact.group(3))
+                variantes = [str(n_sec).zfill(p) for p in range(len(m_fact.group(3)), max(len(m_fact.group(3)), 12) + 1)]
+                if str(n_sec) not in variantes:
+                    variantes.append(str(n_sec))
+                g1, g2, _sec = m_fact.groups()
+                vars_full = [f"{g1}-{g2}-{v}" for v in variantes]
+                condiciones.append(or_(
+                    HC.numero_factura.in_(variantes),
+                    HC.numero_factura.in_(vars_full),
+                    HC.serie_secuencia.in_(vars_full),
+                ))
+            except ValueError:
+                pass
         query = query.filter(or_(*condiciones))
     wb = Workbook(write_only=True)
     _agregar_hojas_historial_compras(wb, query)
