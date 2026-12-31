@@ -227,12 +227,19 @@ def caja_index():
     ids_ventas_hoy = [s.sale_id for s in ventas_hoy]
 
     # ---- Vendedor de la caja y su comision de hoy ----
-    # Por defecto: el usuario de la caja (o "Administrador" si es admin).
-    # Si el admin o el usuario tiene permiso "Elegir vendedor en Caja", puede escoger el vendedor de la venta.
+    # La Caja es compartida por varios vendedores: al vender/cobrar se elige el vendedor
+    # que realiza la venta o el cobro (por defecto aparece el usuario de la caja).
     vendedor_caja = _vendedor_de_caja(current_user)
-    puede_elegir_vendedor = bool(current_user.is_admin() or getattr(current_user, "perm_elegir_vendedor", False))
+    puede_elegir_vendedor = True
     if puede_elegir_vendedor:
         vendedores = Seller.query.filter_by(active=True).order_by(Seller.name).all()
+        if venta_edicion and venta_edicion.get("vendedor_id"):
+            try:
+                v_sel = db.session.get(Seller, int(venta_edicion["vendedor_id"]))
+            except (TypeError, ValueError):
+                v_sel = None
+            if v_sel and not any(x.seller_id == v_sel.seller_id for x in vendedores):
+                vendedores = [v_sel] + vendedores
         if not any(v.seller_id == vendedor_caja.seller_id for v in vendedores):
             vendedores = [vendedor_caja] + vendedores
     else:
@@ -561,12 +568,14 @@ def caja_registrar():
 
     customer_id = request.form.get("customer_id", "").strip()
     accion_caja = (request.form.get("accion") or "").strip().lower()
-    quiere_imprimir = (request.form.get("imprimir_opcion", "0") or "0").strip() == "1"
+    guardar_solo = accion_caja in ("guardar", "guardar_imprimir")
+    guardar_imprimir = accion_caja == "guardar_imprimir"
+    quiere_imprimir = guardar_imprimir or ((request.form.get("imprimir_opcion", "0") or "0").strip() == "1")
     # En Caja el cobro siempre es de contado, salvo que se pulse "Guardar y pendiente de pago":
     # en ese caso la venta queda pendiente (igual que una venta a credito) para cobrarla despues.
-    guardar_pendiente = (accion_caja == "pendiente") and not es_proforma and not modo_solo_edicion
+    guardar_pendiente = (accion_caja == "pendiente") and not es_proforma
     payment_type = "credito" if guardar_pendiente else "efectivo"
-    if modo_solo_edicion:
+    if modo_solo_edicion or guardar_solo:
         payment_type = venta_edit.payment_type or "efectivo"
 
     if customer_id == "consumidor_final":
@@ -590,8 +599,8 @@ def caja_registrar():
             emisor = SriConfig.actual()
 
     total_lineas = como_float(sum((redondear(redondear(up) * qty) for _, qty, up in line_items), redondear(0)))
-    marcar_pagada = (not es_proforma) and (not guardar_pendiente) and (not modo_solo_edicion)
-    pago_mixto = (not es_proforma) and (not guardar_pendiente) and (not modo_solo_edicion) and (request.form.get("pago_mixto") == "1" or request.form.get("pago_mixto") == "on")
+    marcar_pagada = (not es_proforma) and (not guardar_pendiente) and (not modo_solo_edicion) and (not guardar_solo)
+    pago_mixto = (not es_proforma) and (not guardar_pendiente) and (not modo_solo_edicion) and (not guardar_solo) and (request.form.get("pago_mixto") == "1" or request.form.get("pago_mixto") == "on")
     payment_method = (request.form.get("payment_method") or "efectivo").strip().lower()
     if payment_method not in ("efectivo", "cheque", "transferencia", "tarjeta", "otro"):
         payment_method = "efectivo"
@@ -601,7 +610,7 @@ def caja_registrar():
     transfer_bank = (request.form.get("transfer_bank") or "").strip().lower()
     if payment_method != "transferencia" or transfer_bank not in ("guayaquil", "pichincha", "deuna"):
         transfer_bank = None
-    es_mixto = bool(pago_mixto and not es_proforma and not guardar_pendiente and not modo_solo_edicion)
+    es_mixto = bool(pago_mixto and not es_proforma and not guardar_pendiente and not modo_solo_edicion and not guardar_solo)
     pagos_detalle = None
     if es_mixto:
         def _monto_mix(campo):
@@ -640,7 +649,7 @@ def caja_registrar():
         payment_method = pagos_mixtos[0]["payment_method"]
         card_type = pagos_mixtos[0]["card_type"]
         transfer_bank = pagos_mixtos[0]["transfer_bank"]
-    elif not es_proforma and not guardar_pendiente and not modo_solo_edicion and payment_method == "transferencia":
+    elif not es_proforma and not guardar_pendiente and not modo_solo_edicion and not guardar_solo and payment_method == "transferencia":
         transferencias = []
         bancos = request.form.getlist("transf_banco[]")
         montos = request.form.getlist("transf_monto[]")
@@ -678,18 +687,21 @@ def caja_registrar():
             return redirect(url_for("caja.caja_index"))
         pagos_detalle = transferencias
         transfer_bank = transferencias[0]["transfer_bank"]
-    elif not es_proforma and not guardar_pendiente and not modo_solo_edicion and payment_method == "tarjeta" and not card_type:
+    elif not es_proforma and not guardar_pendiente and not modo_solo_edicion and not guardar_solo and payment_method == "tarjeta" and not card_type:
         flash("Elige si el pago con tarjeta es de d?bito o de cr?dito.", "danger")
         return redirect(url_for("caja.caja_index"))
     receipt_number = request.form.get("receipt_number", "").strip() or None
 
-    # El vendedor de la caja es el usuario actual, salvo que tenga permiso de elegir vendedor.
-    puede_elegir_vendedor = bool(current_user.is_admin() or getattr(current_user, "perm_elegir_vendedor", False))
+    # Caja con varios vendedores: se usa el vendedor elegido al emitir/cobrar/editar;
+    # si no llega ninguno, queda el vendedor del usuario de caja.
+    puede_elegir_vendedor = True
     vendedor = None
     if puede_elegir_vendedor:
         vendedor_raw = (request.form.get("vendedor_id") or "").strip()
         if vendedor_raw.isdigit():
-            vendedor = Seller.query.filter_by(seller_id=int(vendedor_raw), active=True).first()
+            vendedor = db.session.get(Seller, int(vendedor_raw))
+            if vendedor and not vendedor.active and not venta_edit:
+                vendedor = None
     if not vendedor:
         vendedor = _vendedor_de_caja(current_user)
 
@@ -816,16 +828,20 @@ def caja_registrar():
 
     db.session.commit()
     if venta_edit:
-        if modo_solo_edicion:
+        if modo_solo_edicion and guardar_solo:
             flash(f"Venta #{sale.sale_id} actualizada. Pagado ${sale.pagado_total():.2f} de ${sale.total_amount:.2f}.", "success")
+        elif modo_solo_edicion:
+            flash(f"Venta #{sale.sale_id} actualizada. Pagado ${sale.pagado_total():.2f} de ${sale.total_amount:.2f}.", "success")
+        elif guardar_solo:
+            flash(f"Venta #{sale.sale_id} actualizada correctamente.", "success")
         elif guardar_pendiente:
             flash(f"Venta #{sale.sale_id} actualizada y pendiente de pago por ${sale.total_amount:.2f}.", "warning")
         else:
             flash(f"Venta #{sale.sale_id} actualizada y cobrada por ${sale.total_amount:.2f}.", "success")
         _avisar_stock_bajo(sale)
         registrar("venta_editada", detalle=f"Venta #{sale.sale_id} editada en Caja por ${float(sale.total_amount):.2f}", entidad="venta", entidad_id=sale.sale_id)
-        if quiere_imprimir and not modo_solo_edicion and not guardar_pendiente:
-            # Reimprimir el comprobante actualizado al cobrar la venta editada
+        if quiere_imprimir and not guardar_pendiente:
+            # Guardar e imprimir o cobrar e imprimir: mostrar recibo actualizado
             return redirect(url_for("caja.caja_recibo", sale_id=sale.sale_id, volver="venta"))
         return redirect(url_for("sales.sale_detail", sale_id=sale.sale_id))
     if guardar_pendiente:

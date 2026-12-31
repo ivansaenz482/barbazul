@@ -469,17 +469,17 @@
 
                 <div class="row g-2 mb-2">
                     <div class="col-6">
-                        <label class="form-label small mb-1">Vendedor en caja</label>
+                        <label class="form-label small mb-1">Vendedor que vende / cobra *</label>
                         {% if puede_elegir_vendedor and vendedores %}
                         <select name="vendedor_id" id="vendedor-select" class="form-select form-select-sm"
-                                title="Elegir el vendedor de esta venta">
+                                title="Elegir el vendedor que realiza esta venta o cobro">
                             {% for v in vendedores %}
                             <option value="{{ v.seller_id }}" {% if vendedor_caja and v.seller_id == vendedor_caja.seller_id %}selected{% endif %}>
                                 {{ v.name }}
                             </option>
                             {% endfor %}
                         </select>
-                        <div class="form-text">Puedes asignar esta venta a otro vendedor.</div>
+                        <div class="form-text">Elige el vendedor que está vendiendo o cobrando.</div>
                         {% elif vendedor_caja %}
                         <div class="vendedor-fijo" title="Vendedor asignado automáticamente a esta caja">
                             <i class="bi bi-person-check-fill"></i>
@@ -661,17 +661,38 @@
                 <div class="pay-footer">
                     <input type="hidden" name="imprimir_opcion" id="imprimir-opcion" value="0">
                     <input type="hidden" name="receipt_number" value="">
-                    <button type="submit" name="accion" value="cobrar" class="btn btn-success w-100 btn-cobrar" id="btn-registrar">
-                        {% if venta_edicion and not venta_edicion.puede_cobrar %}
-                        <i class="bi bi-save me-1"></i>Guardar cambios <span id="btn-total">$0.00</span>
+                    {% if venta_edicion %}
+                        {% if venta_edicion.puede_cobrar %}
+                        <button type="submit" name="accion" value="cobrar" class="btn btn-success w-100 btn-cobrar" id="btn-registrar">
+                            <i class="bi bi-check2-circle me-1"></i>Guardar y cobrar <span id="btn-total">$0.00</span>
+                        </button>
                         {% else %}
+                        <button type="submit" name="accion" value="guardar" class="btn btn-success w-100 btn-cobrar" id="btn-registrar">
+                            <i class="bi bi-save me-1"></i>Guardar cambios <span id="btn-total" class="d-none">$0.00</span>
+                        </button>
+                        {% endif %}
+                        <button type="submit" name="accion" value="pendiente" class="btn btn-outline-warning w-100 mt-2" id="btn-pendiente">
+                            <i class="bi bi-clock-history me-1"></i>Guardar y pendiente de pago
+                        </button>
+                        <div class="d-flex flex-column flex-sm-row gap-2 mt-2">
+                            {% if venta_edicion.puede_cobrar %}
+                            <button type="submit" name="accion" value="guardar" class="btn btn-outline-secondary flex-fill" id="btn-guardar-edicion">
+                                <i class="bi bi-save me-1"></i>Guardar
+                            </button>
+                            {% endif %}
+                            <button type="submit" name="accion" value="guardar_imprimir" class="btn btn-dark flex-fill" id="btn-guardar-imprimir">
+                                <i class="bi bi-printer me-1"></i>Guardar e imprimir comprobante
+                            </button>
+                        </div>
+                    {% else %}
+                    <button type="submit" name="accion" value="cobrar" class="btn btn-success w-100 btn-cobrar" id="btn-registrar">
                         <i class="bi bi-check2-circle me-1"></i>Cobrar <span id="btn-total">$0.00</span>
                         <span class="badge bg-dark bg-opacity-25 ms-1">F4</span>
-                        {% endif %}
                     </button>
-                    <button type="submit" name="accion" value="pendiente" class="btn btn-outline-warning w-100 mt-2 {% if venta_edicion and not venta_edicion.puede_cobrar %}d-none{% endif %}" id="btn-pendiente">
+                    <button type="submit" name="accion" value="pendiente" class="btn btn-outline-warning w-100 mt-2" id="btn-pendiente">
                         <i class="bi bi-clock-history me-1"></i>Guardar y pendiente de pago
                     </button>
+                    {% endif %}
                 </div>
             </div>
         </form>
@@ -1241,7 +1262,7 @@ function actualizarEmisor() {
     const bloquePago = $('bloque-pago-caja');
     if (bloquePago) bloquePago.classList.toggle('d-none', esProforma || EDITAR_SOLO);
     const btnPendiente = $('btn-pendiente');
-    if (btnPendiente) btnPendiente.classList.toggle('d-none', esProforma || EDITAR_SOLO);
+    if (btnPendiente) btnPendiente.classList.toggle('d-none', esProforma);
 }
 
 function irACobrar() {
@@ -1896,6 +1917,9 @@ $('form-caja').addEventListener('submit', function (e) {
         return;
     }
     const accionCaja = (e.submitter && e.submitter.value) ? e.submitter.value : 'cobrar';
+    const esGuardarSolo = (accionCaja === 'guardar' || accionCaja === 'guardar_imprimir');
+    if (accionCaja === 'guardar_imprimir') fijarImpresionOpcion(true);
+    else if (esGuardarSolo) fijarImpresionOpcion(false);
     const docSelCaja = document.querySelector('select[name="document_type"]');
     const esProformaCaja = !!(docSelCaja && docSelCaja.value === 'proforma');
     const esPendienteCaja = (accionCaja === 'pendiente') && !esProformaCaja;
@@ -1909,7 +1933,7 @@ $('form-caja').addEventListener('submit', function (e) {
             if (btnCli) btnCli.scrollIntoView({ behavior: 'smooth', block: 'center' });
             return;
         }
-    } else if (!EDITAR_SOLO) {
+    } else if (!EDITAR_SOLO && !esGuardarSolo) {
     const mixtoActivo = !esProformaCaja && $('pago-mixto').checked && $('payment-type').value === 'efectivo' && $('marcar-pagada').checked;
     if (!esProformaCaja && mixtoActivo) {
         const t = totalCarrito();
@@ -1966,8 +1990,7 @@ $('form-caja').addEventListener('submit', function (e) {
     const btnEnviado = e.submitter || $('btn-registrar');
     setTimeout(function () {
         if (btnEnviado) btnEnviado.disabled = true;
-        if ($('btn-registrar')) $('btn-registrar').disabled = true;
-        if ($('btn-pendiente')) $('btn-pendiente').disabled = true;
+        document.querySelectorAll('#form-caja button[type="submit"]').forEach(function (b) { b.disabled = true; });
     }, 0);
 });
 
