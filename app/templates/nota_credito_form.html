@@ -15,6 +15,8 @@
 <div class="alert alert-info py-2">
     Cliente: <strong>{{ sale.customer.full_name }}</strong> · Bodega: <strong>{{ ubicacion_label(sale.bodega) }}</strong>
     {% if sale.vendedor %} · Vendedor de la venta: <strong>{{ sale.vendedor.name }}</strong>{% endif %}
+    {% if cfg %} · Emisor: <strong>{{ cfg.alias or cfg.razon_social }}</strong> — RUC {{ cfg.ruc }}{% endif %}
+    {% if sale.sri_secuencial %} · Factura N° {{ "%03d-%03d-%09d"|format(cfg.establecimiento|int, cfg.punto_emision|int, sale.sri_secuencial) if cfg else sale.sri_secuencial }}{% endif %}
 </div>
 
 <form method="POST" class="bg-white p-4 rounded shadow-sm">

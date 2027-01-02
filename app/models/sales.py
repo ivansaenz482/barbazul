@@ -38,6 +38,7 @@ class Sale(db.Model):
     # Ultimo XML generado/enviado (firmado). Se reutiliza tal cual para no
     # cambiar la clave de acceso de un comprobante ya autorizado o enviado.
     sri_xml = db.Column(db.Text)
+    sri_enviado_at = db.Column(db.DateTime)
     sri_autorizado_at = db.Column(db.DateTime)
     sri_autorizado_by = db.Column(db.Integer, db.ForeignKey("users.user_id"))
 

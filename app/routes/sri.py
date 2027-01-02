@@ -18,7 +18,7 @@ from app.dinero import parsear_monto, redondear, como_float
 from app.sri_utils import (generar_xml_factura, firmar_xml, generar_clave_acceso,
                            enviar_al_sri, consultar_autorizacion,
                            generar_xml_retencion, generar_xml_ats, dia_vencimiento,
-                           generar_xml_nota_credito)
+                           generar_xml_nota_credito, secuencial_doc_sustento)
 
 sri_bp = Blueprint("sri", __name__, url_prefix="/sri")
 
@@ -123,6 +123,14 @@ def sri_config():
         cfg.email = request.form.get("email", "").strip() or None
         cfg.regimen = request.form.get("regimen", "").strip() or None
         cfg.contribuyente_especial = request.form.get("contribuyente_especial", "").strip() or None
+        # RUC del proveedor del sistema (opcional). Solo digitos; 13 digitos si se informa.
+        ruc_prov = re.sub(r"\D", "", request.form.get("ruc_proveedor") or "")
+        if not ruc_prov:
+            cfg.ruc_proveedor = None
+        elif len(ruc_prov) == 13:
+            cfg.ruc_proveedor = ruc_prov
+        else:
+            flash("El RUC Proveedor debe tener 13 digitos; no se guardo ese campo.", "warning")
         cfg.obligado_contabilidad = request.form.get("obligado_contabilidad") == "on"
         # IVA fijo del sistema: siempre 15 % (no editable).
         cfg.iva_porcentaje = 15
@@ -135,6 +143,14 @@ def sri_config():
                 pass
         elif es_nuevo:
             cfg.secuencial_sri = 1
+        sec_nc_txt = (request.form.get("secuencial_nc_sri") or "").strip()
+        if sec_nc_txt:
+            try:
+                cfg.secuencial_nc_sri = max(1, int(sec_nc_txt))
+            except ValueError:
+                pass
+        elif es_nuevo:
+            cfg.secuencial_nc_sri = 1
         if not cfg.alias:
             cfg.alias = (cfg.nombre_comercial or cfg.razon_social or "Emisor")[:80]
         cfg.activo = True
@@ -435,8 +451,34 @@ def _retencion_xml_guardado(ret, cfg, regenerar=False):
     return clave, xml, error
 
 
+def _numero_comprobante(cfg, secuencial):
+    if not cfg or not secuencial:
+        return None
+    return (f"{str(cfg.establecimiento or '001').zfill(3)}-"
+            f"{str(cfg.punto_emision or '001').zfill(3)}-"
+            f"{str(int(secuencial)).zfill(9)}")
+
+
+def _preparar_secuencial_nc(nc, cfg):
+    """Asigna emisor y secuencial propio de la nota de credito (por emisor)."""
+    if not nc.sri_emisor_id and cfg and cfg.id:
+        nc.sri_emisor_id = cfg.id
+    if not nc.sri_secuencial:
+        max_sec = (db.session.query(db.func.max(NotaCredito.sri_secuencial))
+                   .filter(NotaCredito.sri_emisor_id == (cfg.id if cfg else None)).scalar() or 0)
+        try:
+            base_cfg = int(getattr(cfg, "secuencial_nc_sri", None) or 1)
+        except (TypeError, ValueError):
+            base_cfg = 1
+        nc.sri_secuencial = max(base_cfg, int(max_sec) + 1, 1)
+        if cfg:
+            cfg.secuencial_nc_sri = nc.sri_secuencial + 1
+    return int(nc.sri_secuencial)
+
+
 def _nota_credito_xml_guardado(nc, cfg, regenerar=False):
     """Devuelve (clave, xml, error) para una nota de credito, reutilizando el XML guardado."""
+    _preparar_secuencial_nc(nc, cfg)
     if nc.sri_xml and not regenerar:
         xml = nc.sri_xml
         clave = nc.sri_clave_acceso
@@ -447,13 +489,20 @@ def _nota_credito_xml_guardado(nc, cfg, regenerar=False):
                 nc.sri_xml = xml
                 db.session.commit()
                 return clave, xml, None
+            db.session.commit()
             return clave, xml, error
+        db.session.commit()
         return clave, xml, None
 
     clave_existente = None
     if nc.sri_status == "autorizada" and nc.sri_clave_acceso:
         clave_existente = nc.sri_clave_acceso
-    clave, xml = generar_xml_nota_credito(nc, cfg, secuencial=nc.nc_id, clave=clave_existente)
+    try:
+        clave, xml = generar_xml_nota_credito(
+            nc, cfg, secuencial=int(nc.sri_secuencial), clave=clave_existente)
+    except ValueError as exc:
+        db.session.commit()
+        return None, None, str(exc)
     nc.sri_clave_acceso = clave
 
     error = None
@@ -534,10 +583,15 @@ def factura_rechazar(sale_id):
 @role_required("administrador")
 def factura_revertir(sale_id):
     sale = Sale.query.get_or_404(sale_id)
+    if sale.sri_status == "autorizada":
+        flash("No se puede revertir una factura AUTORIZADA por el SRI. "
+              "Para corregirla, emite una nota de crédito.", "danger")
+        return redirect(url_for("sri.facturas_sri"))
     sale.sri_status = "pendiente"
     sale.sri_clave_acceso = None
     sale.sri_xml = None
     sale.sri_secuencial = None
+    sale.sri_enviado_at = None
     sale.sri_autorizado_at = None
     sale.sri_autorizado_by = None
     db.session.commit()
@@ -568,6 +622,9 @@ def factura_enviar(sale_id):
         flash(f"La factura #{sale.sale_id} ya está AUTORIZADA por el SRI "
               f"(clave {sale.sri_clave_acceso}); no se reenvía.", "info")
         return redirect(url_for("sri.facturas_sri"))
+    if sale.sri_status == "pendiente" and sale.sri_enviado_at:
+        flash("Esta factura ya fue enviada al SRI. Usa el botón 'Consultar SRI' para revisar su autorización.", "info")
+        return redirect(url_for("sri.facturas_sri"))
 
     # Si fue rechazada, se regenera (nueva clave). Si esta pendiente o es nueva y
     # ya tiene XML guardado, se reenvia exactamente el mismo comprobante.
@@ -579,6 +636,7 @@ def factura_enviar(sale_id):
 
     estado, mensajes = enviar_al_sri(firmado, cfg)
     if estado == "RECIBIDA":
+        sale.sri_enviado_at = datetime.now()
         estado_a, numero, fecha_a, mensajes_a = consultar_autorizacion(clave, cfg)
         if estado_a == "AUTORIZADO":
             sale.sri_status = "autorizada"
@@ -591,10 +649,43 @@ def factura_enviar(sale_id):
             flash(f"Recibida por el SRI pero aún no autorizada. {detalle}", "warning")
     else:
         sale.sri_status = "rechazada"
+        sale.sri_enviado_at = None
         detalle = "; ".join([m for m in mensajes if m][:3])
         flash(f"El SRI DEVOLVIÓ el comprobante: {detalle}", "danger")
 
     db.session.commit()
+    return redirect(url_for("sri.facturas_sri"))
+
+
+@sri_bp.route("/facturas/<int:sale_id>/consultar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def factura_consultar(sale_id):
+    """Consulta al SRI el estado de una factura ya enviada, sin reenviarla."""
+    sale = Sale.query.get_or_404(sale_id)
+    if sale.document_type != "factura":
+        flash("Solo las facturas se consultan en el SRI.", "danger")
+        return redirect(url_for("sri.facturas_sri"))
+    if sale.sri_status == "autorizada":
+        flash(f"La factura #{sale.sale_id} ya estǭ AUTORIZADA por el SRI.", "info")
+        return redirect(url_for("sri.facturas_sri"))
+    if not sale.sri_clave_acceso:
+        flash("Esta factura aún no tiene clave de acceso; primero debes enviarla al SRI.", "warning")
+        return redirect(url_for("sri.facturas_sri"))
+    cfg = _config_para_venta(sale)
+    estado_a, numero, fecha_a, mensajes_a = consultar_autorizacion(sale.sri_clave_acceso, cfg)
+    if estado_a == "AUTORIZADO":
+        sale.sri_status = "autorizada"
+        sale.sri_autorizado_at = datetime.now()
+        sale.sri_autorizado_by = current_user.user_id
+        db.session.commit()
+        flash(f"Factura #{sale.sale_id} AUTORIZADA por el SRI. N° {numero or ''}", "success")
+    else:
+        detalle = "; ".join([m for m in mensajes_a if m][:3])
+        if estado_a == "NO AUTORIZADO":
+            flash(f"El SRI informa que la factura #{sale.sale_id} NO está autorizada. {detalle}", "warning")
+        else:
+            flash(f"La factura #{sale.sale_id} sigue pendiente en el SRI ({estado_a or 'sin respuesta'}). {detalle}", "warning")
     return redirect(url_for("sri.facturas_sri"))
 
 
@@ -1021,7 +1112,7 @@ def _contexto_nota_credito(sale, form_data=None):
                     pre_seller = v.seller_id
                     break
     return {
-        "sale": sale, "cfg": SriConfig.actual(),
+        "sale": sale, "cfg": _config_para_venta(sale),
         "usuarios": usuarios, "sellers": sellers,
         "pre_caja": pre_caja, "pre_seller": pre_seller,
         "form_data": form_data,
@@ -1033,7 +1124,7 @@ def _contexto_nota_credito(sale, form_data=None):
 @role_required("administrador")
 def nota_credito_nueva(sale_id):
     sale = Sale.query.get_or_404(sale_id)
-    cfg = SriConfig.actual()
+    cfg = _config_para_venta(sale)
 
     if request.method == "POST":
         try:
@@ -1107,6 +1198,7 @@ def nota_credito_nueva(sale_id):
             reembolso_efectivo=reembolso,
             caja_user_id=caja_user_id,
             seller_id=seller_id,
+            sri_emisor_id=sale.sri_emisor_id or (cfg.id if cfg else None),
             observaciones=request.form.get("observaciones", "").strip() or None,
             created_by=current_user.user_id,
         )
@@ -1149,7 +1241,12 @@ def nota_credito_nueva(sale_id):
 @role_required("administrador")
 def nota_credito_ride(nc_id):
     nc = NotaCredito.query.get_or_404(nc_id)
-    return render_template("nota_credito_ride.html", nc=nc, cfg=SriConfig.actual())
+    cfg = _config_para_venta(nc.sale)
+    sec_doc = secuencial_doc_sustento(nc.sale)
+    num_doc_mod = _numero_comprobante(cfg, sec_doc) if sec_doc else None
+    num_nc = _numero_comprobante(cfg, nc.sri_secuencial) if nc.sri_secuencial else None
+    return render_template("nota_credito_ride.html", nc=nc, cfg=cfg,
+                           num_doc_mod=num_doc_mod, num_nc=num_nc)
 
 
 @sri_bp.route("/notas-credito/<int:nc_id>/xml")
@@ -1162,10 +1259,100 @@ def nota_credito_xml(nc_id):
         flash("Configura primero los datos del SRI.", "danger")
         return redirect(url_for("sri.sri_config"))
     _clave, xml, error = _nota_credito_xml_guardado(nc, cfg)
-    if error:
-        flash(error, "warning")
+    if error or not xml:
+        flash(error or "No se pudo generar el XML de la nota de crédito.", "danger")
+        return redirect(url_for("sri.notas_credito_list"))
+    if "<ds:Signature" not in xml:
+        flash("El XML se generó SIN firmar (falta el certificado .p12 o las librerías de firma).", "info")
     return Response(xml, mimetype="application/xml",
                     headers={"Content-Disposition": f"attachment; filename=nota_credito_{nc.nc_id}.xml"})
+
+
+@sri_bp.route("/notas-credito/<int:nc_id>/enviar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def nota_credito_enviar(nc_id):
+    """Firma y envía la nota de crédito al SRI con el emisor de la factura original."""
+    nc = NotaCredito.query.get_or_404(nc_id)
+    sale = nc.sale
+    if not sale or sale.document_type != "factura":
+        flash("Solo se envían al SRI notas de crédito de facturas electrónicas.", "danger")
+        return redirect(url_for("sri.notas_credito_list"))
+    if sale.sri_status != "autorizada":
+        flash("La factura original debe estar AUTORIZADA por el SRI antes de enviar la nota de crédito.", "warning")
+        return redirect(url_for("sri.notas_credito_list"))
+    if nc.sri_status == "autorizada":
+        flash(f"La nota de crédito #{nc.nc_id} ya está AUTORIZADA por el SRI; no se reenvía.", "info")
+        return redirect(url_for("sri.notas_credito_list"))
+    if nc.sri_status == "pendiente" and nc.sri_enviado_at:
+        flash("Esta nota de crédito ya fue enviada al SRI. Usa 'Consultar SRI' para revisar su autorización.", "info")
+        return redirect(url_for("sri.notas_credito_list"))
+    cfg = _config_para_venta(sale)
+    if not cfg or not cfg.ruc or not cfg.razon_social:
+        flash("Configura primero los datos del emisor en SRI → Configuración.", "danger")
+        return redirect(url_for("sri.sri_config"))
+    if not cfg.cert_path:
+        flash("Para ENVIAR necesitas el certificado digital (.p12) del emisor de la factura.", "warning")
+        return redirect(url_for("sri.sri_config"))
+
+    regenerar = nc.sri_status == "rechazada" or not nc.sri_xml
+    clave, firmado, error = _nota_credito_xml_guardado(nc, cfg, regenerar=regenerar)
+    if error or not firmado or "<ds:Signature" not in firmado:
+        flash(error or "No se pudo firmar el XML de la nota de crédito.", "danger")
+        return redirect(url_for("sri.notas_credito_list"))
+
+    estado, mensajes = enviar_al_sri(firmado, cfg)
+    if estado == "RECIBIDA":
+        nc.sri_enviado_at = datetime.now()
+        estado_a, numero, fecha_a, mensajes_a = consultar_autorizacion(clave, cfg)
+        if estado_a == "AUTORIZADO":
+            nc.sri_status = "autorizada"
+            nc.sri_autorizado_at = datetime.now()
+            flash(f"Nota de crédito #{nc.nc_id} AUTORIZADA por el SRI. N° {numero or ''}", "success")
+        else:
+            nc.sri_status = "pendiente"
+            detalle = "; ".join([m for m in mensajes_a if m][:3])
+            flash(f"Recibida por el SRI pero aún no autorizada. {detalle}", "warning")
+    else:
+        nc.sri_status = "rechazada"
+        nc.sri_enviado_at = None
+        nc.sri_xml = None
+        nc.sri_clave_acceso = None
+        detalle = "; ".join([m for m in mensajes if m][:3])
+        flash(f"El SRI DEVOLVIÓ la nota de crédito: {detalle}", "danger")
+    db.session.commit()
+    registrar("nota_credito_sri_enviada",
+              detalle=f"Nota de crédito #{nc.nc_id} enviada al SRI (estado {nc.sri_status})",
+              entidad="nota_credito", entidad_id=nc.nc_id)
+    return redirect(url_for("sri.notas_credito_list"))
+
+
+@sri_bp.route("/notas-credito/<int:nc_id>/consultar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def nota_credito_consultar(nc_id):
+    """Consulta en el SRI la autorización de una nota de crédito ya enviada."""
+    nc = NotaCredito.query.get_or_404(nc_id)
+    if nc.sri_status == "autorizada":
+        flash(f"La nota de crédito #{nc.nc_id} ya está AUTORIZADA por el SRI.", "info")
+        return redirect(url_for("sri.notas_credito_list"))
+    if not nc.sri_clave_acceso:
+        flash("Esta nota de crédito aún no tiene clave de acceso; primero debes enviarla al SRI.", "warning")
+        return redirect(url_for("sri.notas_credito_list"))
+    cfg = _config_para_venta(nc.sale)
+    estado_a, numero, fecha_a, mensajes_a = consultar_autorizacion(nc.sri_clave_acceso, cfg)
+    if estado_a == "AUTORIZADO":
+        nc.sri_status = "autorizada"
+        nc.sri_autorizado_at = datetime.now()
+        db.session.commit()
+        flash(f"Nota de crédito #{nc.nc_id} AUTORIZADA por el SRI. N° {numero or ''}", "success")
+    else:
+        detalle = "; ".join([m for m in mensajes_a if m][:3])
+        if estado_a == "NO AUTORIZADO":
+            flash(f"El SRI informa que la nota de crédito #{nc.nc_id} NO está autorizada. {detalle}", "warning")
+        else:
+            flash(f"La nota de crédito #{nc.nc_id} sigue pendiente en el SRI ({estado_a or 'sin respuesta'}). {detalle}", "warning")
+    return redirect(url_for("sri.notas_credito_list"))
 
 
 @sri_bp.route("/notas-credito/<int:nc_id>/eliminar", methods=["POST"])
@@ -1173,6 +1360,9 @@ def nota_credito_xml(nc_id):
 @role_required("administrador")
 def nota_credito_eliminar(nc_id):
     nc = NotaCredito.query.get_or_404(nc_id)
+    if nc.sri_status == "autorizada" or (nc.sri_status == "pendiente" and nc.sri_enviado_at):
+        flash("No se puede eliminar una nota de crédito autorizada o enviada al SRI.", "danger")
+        return redirect(url_for("sri.notas_credito_list"))
     bodega = nc.bodega or "local"
     for d in nc.details:
         if d.product:

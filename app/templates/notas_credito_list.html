@@ -31,11 +31,29 @@
                     {% else %}<span class="badge bg-warning text-dark">Pendiente</span>{% endif %}
                 </td>
                 <td class="text-end text-nowrap">
+                    {% set nc_ya_enviada = (n.sri_status == 'pendiente' and n.sri_enviado_at) %}
+                    {% if n.sri_status == 'autorizada' and n.sri_autorizado_at %}
+                    <div class="small text-muted">{{ n.sri_autorizado_at.strftime('%d/%m/%Y %H:%M') }}</div>
+                    {% endif %}
                     <a href="{{ url_for('sri.nota_credito_ride', nc_id=n.nc_id) }}" class="btn btn-sm btn-outline-primary">RIDE</a>
                     <a href="{{ url_for('sri.nota_credito_xml', nc_id=n.nc_id) }}" class="btn btn-sm btn-outline-dark">XML</a>
+                    {% if n.sale and n.sale.document_type == 'factura' and n.sale.sri_status == 'autorizada' %}
+                        {% if n.sri_status != 'autorizada' and not nc_ya_enviada %}
+                        <form method="POST" action="{{ url_for('sri.nota_credito_enviar', nc_id=n.nc_id) }}" class="d-inline" onsubmit="return confirm('¿Firmar y enviar esta nota de crédito al SRI?');">
+                            <button type="submit" class="btn btn-sm btn-success" title="Firmar y enviar al SRI">Enviar</button>
+                        </form>
+                        {% endif %}
+                        {% if n.sri_status == 'pendiente' and n.sri_clave_acceso %}
+                        <form method="POST" action="{{ url_for('sri.nota_credito_consultar', nc_id=n.nc_id) }}" class="d-inline">
+                            <button type="submit" class="btn btn-sm btn-info text-dark" title="Consultar autorización en el SRI sin reenviar">Consultar SRI</button>
+                        </form>
+                        {% endif %}
+                    {% endif %}
+                    {% if not (n.sri_status == 'autorizada' or nc_ya_enviada) %}
                     <form method="POST" action="{{ url_for('sri.nota_credito_eliminar', nc_id=n.nc_id) }}" class="d-inline" onsubmit="return confirm('¿Eliminar la nota de crédito y devolver el stock?');">
                         <button class="btn btn-sm btn-outline-danger">×</button>
                     </form>
+                    {% endif %}
                 </td>
             </tr>
             {% else %}

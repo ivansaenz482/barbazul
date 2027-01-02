@@ -98,16 +98,22 @@
                         <a href="{{ url_for('sri.factura_xml', sale_id=f.sale_id) }}" class="btn btn-sm btn-outline-dark" title="Descargar XML del SRI">XML</a>
                         <a href="{{ url_for('sri.factura_xml', sale_id=f.sale_id, ver=1) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary" title="Ver XML en el navegador">Ver XML</a>
                         <a href="{{ url_for('sri.factura_ride', sale_id=f.sale_id) }}" class="btn btn-sm btn-outline-primary" title="RIDE imprimible">RIDE</a>
-                        {% if f.sri_status != 'autorizada' %}
+                        {% set ya_enviada = (f.sri_status == 'pendiente' and f.sri_enviado_at) %}
+                        {% if f.sri_status != 'autorizada' and not ya_enviada %}
                         <form method="POST" action="{{ url_for('sri.factura_enviar', sale_id=f.sale_id) }}" onsubmit="return confirm('¿Firmar y enviar esta factura al SRI?');">
                             <button type="submit" class="btn btn-sm btn-success" title="Firmar y enviar al SRI">Enviar</button>
+                        </form>
+                        {% endif %}
+                        {% if f.sri_status == 'pendiente' and f.sri_clave_acceso %}
+                        <form method="POST" action="{{ url_for('sri.factura_consultar', sale_id=f.sale_id) }}">
+                            <button type="submit" class="btn btn-sm btn-info text-dark" title="Consultar autorización en el SRI sin reenviar">Consultar SRI</button>
                         </form>
                         {% endif %}
                         {% if f.sri_status == "pendiente" %}
                         <form method="POST" action="{{ url_for('sri.factura_rechazar', sale_id=f.sale_id) }}" onsubmit="return confirm('¿Rechazar la autorización SRI de esta factura?');">
                             <button type="submit" class="btn btn-sm btn-outline-danger" title="Rechazar"><i class="bi bi-x-lg"></i></button>
                         </form>
-                        {% else %}
+                        {% elif f.sri_status == "rechazada" %}
                         <form method="POST" action="{{ url_for('sri.factura_revertir', sale_id=f.sale_id) }}" onsubmit="return confirm('¿Volver la factura a PENDIENTE?');">
                             <button type="submit" class="btn btn-sm btn-outline-secondary" title="Volver a pendiente"><i class="bi bi-arrow-counterclockwise"></i></button>
                         </form>

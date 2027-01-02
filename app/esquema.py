@@ -42,6 +42,7 @@ COLUMNAS_VENTAS = {
     "sales": [
         ("iva_porcentaje", "DECIMAL(5,2) NULL DEFAULT 0"),
         ("mecanico_pago", "DECIMAL(12,2) NULL DEFAULT 0"),
+        ("sri_enviado_at", "DATETIME NULL"),
     ],
 }
 
@@ -73,6 +74,14 @@ COLUMNAS_SRI_XML = {
 # Logo propio por emisor/RUC
 COLUMNAS_SRI_LOGO = {
     "sri_config": [("logo_path", "VARCHAR(300) NULL")],
+}
+
+# RUC del proveedor del sistema para el campo infoAdicional "RUC Proveedor"
+COLUMNAS_SRI_PROVEEDOR = {
+    "sri_config": [
+        ("ruc_proveedor", "VARCHAR(13) NULL"),
+        ("secuencial_nc_sri", "INT NULL DEFAULT 1"),
+    ],
 }
 
 # Multi-emisor SRI: varios RUC/certificados y secuencial por emisor
@@ -130,6 +139,10 @@ COLUMNAS_NOTAS_CREDITO = {
         ("reembolso_efectivo", "DECIMAL(12,2) NULL DEFAULT 0"),
         ("caja_user_id", "INT NULL"),
         ("seller_id", "INT NULL"),
+        ("sri_emisor_id", "INT NULL"),
+        ("sri_secuencial", "INT NULL"),
+        ("sri_enviado_at", "DATETIME NULL"),
+        ("sri_autorizado_at", "DATETIME NULL"),
     ],
 }
 
@@ -432,6 +445,7 @@ def aplicar_ajustes_al_arrancar(app):
             agregadas += asegurar_columnas_xml_sri(log=log)
             # Primero las columnas nuevas de sri_config antes de consultar el modelo
             agregadas += _agregar_columnas(COLUMNAS_SRI_LOGO, log)
+            agregadas += _agregar_columnas(COLUMNAS_SRI_PROVEEDOR, log)
             agregadas += asegurar_columnas_sri_multi(log=log)
             agregadas += asegurar_columnas_colores(log=log)
             agregadas += asegurar_columnas_usuarios(log=log)

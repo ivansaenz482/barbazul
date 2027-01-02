@@ -13,6 +13,8 @@ class SriConfig(db.Model):
     es_predeterminado = db.Column(db.Boolean, default=False)
     # Siguiente numero de factura (secuencial SRI) para este emisor
     secuencial_sri = db.Column(db.Integer, default=1)
+    # Siguiente numero de nota de credito (secuencial SRI) para este emisor
+    secuencial_nc_sri = db.Column(db.Integer, default=1)
     ruc = db.Column(db.String(13))
     razon_social = db.Column(db.String(200))
     nombre_comercial = db.Column(db.String(200))
@@ -29,6 +31,9 @@ class SriConfig(db.Model):
     tipo_emision = db.Column(db.Enum("1"), default="1")  # 1=Normal
     cert_path = db.Column(db.String(300))
     cert_password = db.Column(db.String(255))
+    # RUC del proveedor del sistema informatico (Resolucion NAC-DGERCGC26-00000027).
+    # Opcional: si esta vacio no se agrega el campo "RUC Proveedor" al XML.
+    ruc_proveedor = db.Column(db.String(13))
     # Logo propio del emisor/RUC para el recibo y documentos impresos
     logo_path = db.Column(db.String(300))
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)

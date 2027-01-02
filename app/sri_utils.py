@@ -10,6 +10,7 @@ Incluye:
 Firma: XAdES-BES RSA-SHA1 con lxml + cryptography (ficha tecnica SRI).
 Envio: usa 'requests' contra los WebServices del SRI (pruebas/produccion).
 """
+import re
 from datetime import datetime
 from xml.sax.saxutils import escape
 
@@ -58,6 +59,42 @@ def tipo_identificacion(cliente):
 
 def _e(valor):
     return escape(str(valor if valor is not None else ""))
+
+
+def _info_adicional(campos):
+    """Genera <infoAdicional> solo con campos con valor (el SRI rechaza vacios)."""
+    limpios = [(str(nombre), str(valor).strip()) for nombre, valor in campos
+               if valor is not None and str(valor).strip()]
+    if not limpios:
+        return ""
+    return (
+        "  <infoAdicional>\n"
+        + "".join(
+            f'    <campoAdicional nombre="{_e(nombre)}">{_e(valor[:300])}</campoAdicional>\n'
+            for nombre, valor in limpios
+        )
+        + "  </infoAdicional>\n"
+    )
+
+
+def secuencial_doc_sustento(sale):
+    """Secuencial real de la factura original (para notas de credito)."""
+    if sale is None:
+        return None
+    try:
+        if getattr(sale, "sri_secuencial", None):
+            return int(sale.sri_secuencial)
+    except (TypeError, ValueError):
+        pass
+    clave = str(getattr(sale, "sri_clave_acceso", None) or "")
+    if len(clave) >= 39 and clave[30:39].isdigit():
+        return int(clave[30:39])
+    xml = getattr(sale, "sri_xml", None)
+    if xml:
+        m = re.search(r"<claveAcceso>\s*(\d{49})\s*</claveAcceso>", xml)
+        if m:
+            return int(m.group(1)[30:39])
+    return None
 
 
 def generar_xml_factura(sale, config, secuencial, clave=None):
@@ -124,16 +161,8 @@ def generar_xml_factura(sale, config, secuencial, clave=None):
             campos_adicionales.append(("Email", sale.customer.email))
         if sale.customer.phone:
             campos_adicionales.append(("Telefono", sale.customer.phone))
-    info_adicional = ""
-    if campos_adicionales:
-        info_adicional = (
-            "  <infoAdicional>\n"
-            + "".join(
-                f"    <campoAdicional nombre=\"{_e(nombre)}\">{_e(valor)}</campoAdicional>\n"
-                for nombre, valor in campos_adicionales
-            )
-            + "  </infoAdicional>\n"
-        )
+    campos_adicionales.append(("RUC Proveedor", getattr(config, "ruc_proveedor", None)))
+    info_adicional = _info_adicional(campos_adicionales)
 
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -429,7 +458,8 @@ def generar_xml_retencion(ret, config, secuencial, clave=None):
         "  <impuestos>\n"
         + "\n".join(impuestos) + "\n"
         "  </impuestos>\n"
-        "</comprobanteRetencion>\n"
+        + _info_adicional([("RUC Proveedor", getattr(config, "ruc_proveedor", None))])
+        + "</comprobanteRetencion>\n"
     )
     return clave, xml
 
@@ -566,7 +596,14 @@ def generar_xml_nota_credito(nc, config, secuencial, clave=None):
             secuencial, tipo_comprobante="04", tipo_emision=config.tipo_emision or "1",
         )
     tipo_id, num_id = tipo_identificacion(nc.customer)
-    num_doc_mod = f"{str(config.establecimiento).zfill(3)}-{str(config.punto_emision).zfill(3)}-{str(sale.sale_id).zfill(9)}"
+    sec_doc_mod = secuencial_doc_sustento(sale)
+    if not sec_doc_mod:
+        raise ValueError(
+            "La factura original no tiene secuencial SRI. Genera primero el XML de la factura."
+        )
+    num_doc_mod = (f"{str(config.establecimiento).zfill(3)}-"
+                   f"{str(config.punto_emision).zfill(3)}-"
+                   f"{str(sec_doc_mod).zfill(9)}")
     obligado = "SI" if config.obligado_contabilidad else "NO"
     fecha = nc.fecha.strftime("%d/%m/%Y")
     fecha_doc = sale.sale_date.strftime("%d/%m/%Y") if sale and sale.sale_date else fecha
@@ -627,6 +664,11 @@ def generar_xml_nota_credito(nc, config, secuencial, clave=None):
         f"    <motivo>{_e(nc.motivo_label())}</motivo>\n"
         "  </infoNotaCredito>\n"
         "  <detalles>\n" + "\n".join(lineas) + "\n  </detalles>\n"
-        "</notaCredito>\n"
+        + _info_adicional([
+            ("Email", nc.customer.email if nc.customer else None),
+            ("Telefono", nc.customer.phone if nc.customer else None),
+            ("RUC Proveedor", getattr(config, "ruc_proveedor", None)),
+        ])
+        + "</notaCredito>\n"
     )
     return clave, xml

@@ -125,6 +125,13 @@
             <input type="email" name="email" class="form-control" value="{{ cfg.email if cfg else '' }}">
         </div>
         <div class="col-md-4">
+            <label class="form-label">RUC Proveedor del sistema (opcional)</label>
+            <input type="text" name="ruc_proveedor" class="form-control" maxlength="13" inputmode="numeric"
+                   pattern="[0-9]{13}" value="{{ cfg.ruc_proveedor if cfg and cfg.ruc_proveedor else '' }}"
+                   placeholder="13 dígitos">
+            <div class="form-text">Solo si el sistema es de un tercero proveedor. Se agrega como “RUC Proveedor” en la información adicional.</div>
+        </div>
+        <div class="col-md-4">
             <label class="form-label">Régimen</label>
             {% set reg = cfg.regimen if cfg else '' %}
             <select name="regimen" class="form-select">
@@ -148,10 +155,16 @@
             </select>
         </div>
         <div class="col-md-3">
-            <label class="form-label">Próximo secuencial SRI</label>
+            <label class="form-label">Próximo secuencial SRI (facturas)</label>
             <input type="number" min="1" name="secuencial_sri" class="form-control"
                    value="{{ cfg.secuencial_sri if cfg and cfg.secuencial_sri else 1 }}">
-            <div class="form-text">Ej.: Irma 32285, Santiago 19179. Se incrementa solo al emitir.</div>
+            <div class="form-text">Se incrementa solo al emitir facturas.</div>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Próximo secuencial Nota de Crédito</label>
+            <input type="number" min="1" name="secuencial_nc_sri" class="form-control"
+                   value="{{ cfg.secuencial_nc_sri if cfg and cfg.secuencial_nc_sri else 1 }}">
+            <div class="form-text">Si ya emitió NC electrónicas con este RUC, coloca aquí el siguiente número.</div>
         </div>
         <div class="col-md-3 d-flex align-items-end">
             <div class="form-check mb-2">

@@ -3,11 +3,11 @@
 {% block content %}
 
 <div class="d-flex justify-content-between align-items-center mb-3 no-print">
-    <h2 class="mb-0">Nota de Crédito #{{ nc.nc_id }}</h2>
-    <div class="d-flex gap-2">
+    <h2 class="mb-0">Nota de Crédito {{ num_nc or ('#' ~ nc.nc_id) }}</h2>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ url_for('sri.notas_credito_list') }}" class="btn btn-secondary btn-sm">Volver</a>
         <a href="{{ url_for('sri.nota_credito_xml', nc_id=nc.nc_id) }}" class="btn btn-outline-dark btn-sm">XML</a>
         <button onclick="window.print()" class="btn btn-dark btn-sm">🖨️ Imprimir / Guardar PDF</button>
-        <a href="{{ url_for('sri.notas_credito_list') }}" class="btn btn-secondary btn-sm">← Volver</a>
     </div>
 </div>
 
@@ -15,7 +15,11 @@
     <div class="text-center mb-3" style="border-bottom:2px solid #1a3c63; padding-bottom:8px;">
         <h5 class="mb-0" style="color:#1a3c63;">{{ cfg.razon_social if cfg else "—" }}</h5>
         <p class="mb-0 small">RUC: {{ cfg.ruc if cfg else "—" }} — {{ cfg.direccion_matriz if cfg else "" }}</p>
-        <h6 class="mt-2 mb-0">NOTA DE CRÉDITO</h6>
+        <h6 class="mt-2 mb-0">NOTA DE CRÉDITO{% if num_nc %} N° {{ num_nc }}{% endif %}</h6>
+        <div class="small text-muted">
+            Estado SRI: <strong>{{ nc.sri_status_label() }}</strong>
+            {% if nc.sri_clave_acceso %} · Clave: <code>{{ nc.sri_clave_acceso }}</code>{% endif %}
+        </div>
     </div>
 
     <div class="row g-3 mb-3">
@@ -29,7 +33,7 @@
         <div class="col-md-6">
             <table class="table table-sm table-bordered mb-0">
                 <tr><th>Fecha</th><td>{{ nc.fecha.strftime("%d/%m/%Y") }}</td></tr>
-                <tr><th>Documento sustento</th><td>Factura #{{ nc.sale_id }}</td></tr>
+                <tr><th>Documento sustento</th><td>{% if num_doc_mod %}Factura N° {{ num_doc_mod }}{% else %}Factura #{{ nc.sale_id }}{% endif %}</td></tr>
                 <tr><th>Motivo</th><td>{{ nc.motivo_label() }}</td></tr>
                 <tr><th>Vendedor</th><td>{{ nc.seller.name if nc.seller else "—" }}</td></tr>
                 {% if nc.reembolso_efectivo and nc.reembolso_efectivo > 0 %}
