@@ -145,6 +145,7 @@
                 </td>
                 <td>
                     {% if r.source == "qr" %}<span class="badge bg-info text-dark">QR</span>
+                    {% elif r.source == "huella" %}<span class="badge bg-success"><i class="bi bi-fingerprint me-1"></i>Huella</span>
                     {% else %}<span class="badge bg-secondary">Manual</span>{% endif %}
                 </td>
                 <td class="text-muted">{{ r.notes or "" }}</td>

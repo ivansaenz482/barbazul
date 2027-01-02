@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Dispositivos de huella{% endblock %}
+{% block content %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="mb-1"><i class="bi bi-fingerprint me-2 text-primary"></i>Lector de huella</h2>
+        <p class="text-muted mb-0">Dispositivos autorizados (programa puente en la laptop) para marcar entrada y salida del personal.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('hr.hr_checkin', modo='huella') }}" target="_blank" class="btn btn-outline-primary">
+            <i class="bi bi-person-badge me-1"></i>Abrir pantalla de marcacion
+        </a>
+        <a href="{{ url_for('hr.hr_home') }}" class="btn btn-secondary">Volver</a>
+    </div>
+</div>
+
+{% if nuevo_token %}
+<div class="alert alert-success" style="max-width: 900px;">
+    <h6 class="alert-heading"><i class="bi bi-key me-1"></i>Clave del dispositivo (copiala ahora)</h6>
+    <p class="mb-2 small">Esta clave se muestra una sola vez. Configurala en el programa <strong>Lector NovaSysT</strong> de la laptop:
+        <strong>{{ nuevo_device.name }}</strong> (ID {{ nuevo_device.device_id }}).</p>
+    <div class="input-group">
+        <input type="text" class="form-control font-monospace" readonly value="{{ nuevo_token }}" onclick="this.select();">
+        <button class="btn btn-outline-dark" type="button"
+                onclick="navigator.clipboard && navigator.clipboard.writeText(this.previousElementSibling.value); this.textContent='Copiado';">Copiar</button>
+    </div>
+</div>
+{% endif %}
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header bg-white"><h6 class="mb-0">Agregar dispositivo</h6></div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('hr.hr_dispositivos') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <label class="form-label small">Nombre del dispositivo / laptop</label>
+                    <input type="text" name="name" class="form-control" maxlength="120"
+                           placeholder="Ej: Laptop Caja - Entrada" required>
+                    <div class="form-text">Crea una clave para instalar el programa puente en esa laptop.</div>
+                    <button type="submit" class="btn btn-primary btn-sm mt-2">
+                        <i class="bi bi-plus-lg me-1"></i>Crear dispositivo
+                    </button>
+                </form>
+            </div>
+        </div>
+        <div class="alert alert-light border small mt-3">
+            <strong>Como funciona:</strong> el programa puente de la laptop lee la huella con el lector USB, la compara con las
+            plantillas sincronizadas y envia la marcacion a NovaSysT usando la clave del dispositivo. Las plantillas se guardan
+            cifradas en la base de datos; no se guardan imagenes de huellas.
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header bg-white"><h6 class="mb-0">Dispositivos registrados</h6></div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>Nombre</th>
+                            <th>Estado</th>
+                            <th>Ultima conexion</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for d in devices %}
+                        <tr>
+                            <td>{{ d.device_id }}</td>
+                            <td>
+                                <strong>{{ d.name }}</strong>
+                                {% if d.last_ip %}<div class="small text-muted">IP: {{ d.last_ip }}</div>{% endif %}
+                            </td>
+                            <td>
+                                {% if not d.active %}
+                                <span class="badge bg-secondary">Desactivado</span>
+                                {% elif d.esta_en_linea() %}
+                                <span class="badge bg-success">En linea</span>
+                                {% else %}
+                                <span class="badge bg-warning text-dark">Sin conexion</span>
+                                {% endif %}
+                            </td>
+                            <td class="small text-muted">
+                                {{ d.last_seen_at.strftime('%d/%m/%Y %H:%M:%S') if d.last_seen_at else 'Nunca' }}
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <form method="POST" action="{{ url_for('hr.hr_dispositivo_activar', device_id=d.device_id) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-{{ 'secondary' if d.active else 'success' }}">
+                                        {{ 'Desactivar' if d.active else 'Activar' }}
+                                    </button>
+                                </form>
+                                <form method="POST" action="{{ url_for('hr.hr_dispositivo_eliminar', device_id=d.device_id) }}" class="d-inline"
+                                      onsubmit="return confirm('Eliminar este dispositivo? El lector dejara de poder marcar.');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Eliminar</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="5" class="text-center text-muted py-4">Sin dispositivos registrados.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

@@ -5,6 +5,7 @@ from app.models.purchases import (PurchaseInvoice, PurchaseInvoiceDetail, Suppli
 from app.models.guides import DeliveryGuide, DeliveryGuideDetail
 from app.models.dispatch import DispatchGuide, DispatchGuideDetail
 from app.models.expenses import Employee, Expense, Attendance, LeaveRequest, Advance
+from app.models.biometrico import BiometricDevice, EmployeeFingerprint
 from app.models.sri import SriConfig, Retencion
 from app.models.notas_credito import NotaCredito, NotaCreditoDetail
 from app.models.audit import AuditLog
@@ -26,6 +27,7 @@ __all__ = [
     "DeliveryGuide", "DeliveryGuideDetail",
     "DispatchGuide", "DispatchGuideDetail",
     "Employee", "Expense", "Attendance", "LeaveRequest", "Advance",
+    "BiometricDevice", "EmployeeFingerprint",
     "SriConfig", "Retencion",
     "NotaCredito", "NotaCreditoDetail",
     "AuditLog", "PushSubscription",

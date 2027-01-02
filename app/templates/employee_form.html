@@ -105,4 +105,36 @@
     </div>
 </form>
 
+{% if employee %}
+<div class="bg-white p-4 rounded shadow-sm mt-4" style="max-width: 820px;">
+    <h6 class="text-muted border-bottom pb-2 mb-3"><i class="bi bi-fingerprint me-1"></i>Huella dactilar (lector USB)</h6>
+    {% set huellas = employee.fingerprints.filter_by(active=True).all() %}
+    {% if huellas %}
+    <ul class="list-group list-group-flush mb-3">
+        {% for fp in huellas %}
+        <li class="list-group-item d-flex align-items-center justify-content-between px-0">
+            <div>
+                <strong>{{ fp.label }}</strong>
+                <div class="small text-muted">Registrada: {{ fp.created_at.strftime('%d/%m/%Y %H:%M') if fp.created_at else '-' }}</div>
+            </div>
+            <form method="POST" action="{{ url_for('employees.employee_fingerprint_delete', employee_id=employee.employee_id, fingerprint_id=fp.fingerprint_id) }}"
+                  onsubmit="return confirm('Eliminar esta huella?');" class="m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Eliminar</button>
+            </form>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-muted small mb-3">Este empleado todavia no tiene huellas registradas.</p>
+    {% endif %}
+    <div class="alert alert-light border small mb-0">
+        <i class="bi bi-info-circle me-1"></i>
+        Para registrar una huella nueva, usa el programa <strong>Lector NovaSysT</strong> instalado en la laptop con el lector USB
+        y selecciona a <strong>{{ employee.name }}</strong>. La huella se guarda cifrada y aparece aqui al sincronizar.
+        Si se elimina aqui, el lector la quitara en su proxima sincronizacion.
+    </div>
+</div>
+{% endif %}
+
 {% endblock %}

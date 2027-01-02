@@ -44,7 +44,7 @@
         </div>
 
         <div class="alert alert-light border small mt-3 mb-0">
-            <div><strong>Origen:</strong> {{ "QR" if reg.source == "qr" else "Manual" }}</div>
+            <div><strong>Origen:</strong> {{ "QR" if reg.source == "qr" else ("Huella" if reg.source == "huella" else "Manual") }}</div>
             {% if reg.edited_at %}
             <div><strong>Última edición:</strong> {{ reg.edited_at.strftime("%d/%m/%Y %H:%M") }}</div>
             {% endif %}

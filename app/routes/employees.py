@@ -4,7 +4,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required
 
 from app.extensions import db
-from app.models import Employee
+from app.models import Employee, EmployeeFingerprint
 from app.utils import role_required
 
 employees_bp = Blueprint("employees", __name__, url_prefix="/personal")
@@ -166,3 +166,18 @@ def employee_delete(employee_id):
     db.session.commit()
     flash(f"'{employee.name}' desactivado.", "info")
     return redirect(url_for("employees.employees_list"))
+
+
+@employees_bp.route("/<int:employee_id>/huellas/<int:fingerprint_id>/eliminar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def employee_fingerprint_delete(employee_id, fingerprint_id):
+    employee = Employee.query.get_or_404(employee_id)
+    fp = EmployeeFingerprint.query.filter_by(
+        fingerprint_id=fingerprint_id, employee_id=employee.employee_id).first_or_404()
+    etiqueta = fp.label
+    db.session.delete(fp)
+    db.session.commit()
+    flash(f"Huella '{etiqueta}' eliminada de {employee.name}. "
+          "El lector se actualizara en su proxima sincronizacion.", "info")
+    return redirect(url_for("employees.employee_edit", employee_id=employee.employee_id))

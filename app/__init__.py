@@ -176,8 +176,12 @@ def create_app():
     import secrets
     from flask import request, session
 
-    # Endpoints que aceptan POST sin token CSRF (login: evita problemas de cache PWA)
-    CSRF_EXENTOS = {"auth.login", "control.api_control"}
+    # Endpoints que aceptan POST sin token CSRF (login: evita problemas de cache PWA;
+    # API biometrica: el programa puente local se autentica con su clave de dispositivo).
+    CSRF_EXENTOS = {
+        "auth.login", "control.api_control",
+        "hr.biometrico_heartbeat", "hr.biometrico_plantillas", "hr.biometrico_marcar",
+    }
 
     @app.before_request
     def _proteger_csrf():

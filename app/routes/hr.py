@@ -4,11 +4,16 @@ import io
 import time
 
 from flask import (Blueprint, render_template, request, redirect, url_for, flash,
-                   Response, current_app)
+                   Response, current_app, jsonify, g)
 from flask_login import login_required, current_user
 
 from app.extensions import db
-from app.models import Employee, Expense, Attendance, LeaveRequest, Advance
+from app.models import (Employee, Expense, Attendance, LeaveRequest, Advance,
+                        BiometricDevice, EmployeeFingerprint)
+from app.biometrico import (etiqueta_origen, hash_token, hash_plantilla,
+                            generar_token_dispositivo, normalizar_plantilla,
+                            cifrar_plantilla, descifrar_plantilla, ip_cliente,
+                            dispositivo_requerido)
 from app.utils import role_required, hora_local, fecha_local
 
 hr_bp = Blueprint("hr", __name__, url_prefix="/rrhh")
@@ -525,7 +530,7 @@ def hr_asistencia_reporte_csv():
             reg.late_minutes() if reg.late_minutes() is not None else "",
             reg.early_leave_minutes() if reg.early_leave_minutes() is not None else "",
             reg.overtime_minutes() if reg.overtime_minutes() is not None else "",
-            "QR" if reg.source == "qr" else "Manual",
+            etiqueta_origen(reg.source),
             reg.notes or "",
         ])
     nombre = f"asistencia_{data['desde'].isoformat()}_{data['hasta'].isoformat()}.csv"
@@ -680,10 +685,15 @@ def _estado_hoy(employee_id):
 @hr_bp.route("/checkin")
 def hr_checkin():
     """Pagina publica (se abre al escanear el QR). El empleado marca entrada/salida."""
-    employees = Employee.query.filter_by(active=True).order_by(Employee.name).all()
+    modo_huella = (request.args.get("modo") or "").strip().lower() == "huella"
+    if modo_huella:
+        employees = []
+    else:
+        employees = Employee.query.filter_by(active=True).order_by(Employee.name).all()
     preselect = request.args.get("emp", "")
     estados = {e.employee_id: _estado_hoy(e.employee_id) for e in employees}
-    return render_template("hr_checkin.html", employees=employees, estados=estados, preselect=preselect)
+    return render_template("hr_checkin.html", employees=employees, estados=estados,
+                           preselect=preselect, modo_huella=modo_huella)
 
 
 @hr_bp.route("/checkin/marcar", methods=["POST"])
@@ -791,4 +801,290 @@ def hr_qr():
     emp_urls = [(e, base + url_for("hr.hr_checkin") + "?emp=" + str(e.employee_id)) for e in employees]
     return render_template("hr_qr.html", checkin_url=checkin_url, emp_urls=emp_urls,
                            base_es_local=("localhost" in base or "127.0.0.1" in base))
+
+
+# =====================================================================
+# LECTOR DE HUELLAS (API PARA EL PROGRAMA PUENTE + ADMINISTRACION)
+# =====================================================================
+
+BIOMETRIC_COOLDOWN_SEGUNDOS = 45
+BIOMETRIC_MAX_HUELLAS = 10
+
+
+def _ultima_marca_hoy(reg):
+    horas = [h for h in (reg.check_in, reg.check_out, reg.lunch_out, reg.lunch_in) if h]
+    return max(horas) if horas else None
+
+
+def _evento_huella_de_registro(reg):
+    eventos = []
+    if reg.check_in:
+        eventos.append((reg.check_in, "entrada", "Entrada"))
+    if reg.lunch_out:
+        eventos.append((reg.lunch_out, "almuerzo_salida", "Salida a almorzar"))
+    if reg.lunch_in:
+        eventos.append((reg.lunch_in, "almuerzo_regreso", "Regreso del almuerzo"))
+    if reg.check_out:
+        eventos.append((reg.check_out, "salida", "Salida"))
+    return max(eventos, key=lambda x: x[0]) if eventos else None
+
+
+def _bio_error(codigo, mensaje, status=409):
+    return jsonify({"ok": False, "codigo": codigo, "error": mensaje}), status
+
+
+@hr_bp.route("/checkin/estado")
+def hr_checkin_estado():
+    """Estado publico del lector y ultima marcacion por huella para la pantalla kiosco."""
+    ultimo_dispositivo = (BiometricDevice.query.filter_by(active=True)
+                          .order_by(BiometricDevice.last_seen_at.desc()).first())
+    lector_conectado = bool(ultimo_dispositivo and ultimo_dispositivo.esta_en_linea())
+
+    hoy = fecha_local()
+    eventos = []
+    for reg in Attendance.query.filter_by(date=hoy, source="huella").all():
+        emp = reg.employee
+        ev = _evento_huella_de_registro(reg) if emp else None
+        if not ev:
+            continue
+        hora, codigo, etiqueta = ev
+        hora_txt = hora.strftime("%H:%M")
+        eventos.append((hora, {
+            "clave": f"{reg.employee_id}|{hoy.isoformat()}|{hora_txt}|{codigo}",
+            "employee_id": reg.employee_id,
+            "employee_name": emp.name,
+            "accion": codigo,
+            "etiqueta": etiqueta,
+            "hora": hora_txt,
+            "mensaje": f"{emp.name}: {etiqueta} {hora_txt}",
+        }))
+    ultimo = max(eventos, key=lambda x: x[0])[1] if eventos else None
+    return jsonify({"ok": True, "lector_conectado": lector_conectado,
+                    "ultimo": ultimo,
+                    "server_time": datetime.now().isoformat(timespec="seconds")})
+
+
+@hr_bp.route("/api/biometrico/heartbeat", methods=["POST"])
+@dispositivo_requerido
+def biometrico_heartbeat():
+    """El programa puente avisa que esta activo (la autenticacion ya actualiza last_seen)."""
+    return jsonify({"ok": True, "device": g.biometric_device.name,
+                    "server_time": datetime.now().isoformat(timespec="seconds")})
+
+
+@hr_bp.route("/api/biometrico/empleados", methods=["GET"])
+@dispositivo_requerido
+def biometrico_empleados():
+    """Lista de empleados activos para el enrolamiento desde el programa puente."""
+    empleados = Employee.query.filter_by(active=True).order_by(Employee.name).all()
+    return jsonify({"ok": True, "empleados": [
+        {"employee_id": e.employee_id, "name": e.name,
+         "huellas": e.fingerprints.filter_by(active=True).count()}
+        for e in empleados
+    ]})
+
+
+@hr_bp.route("/api/biometrico/plantillas", methods=["GET", "POST"])
+@dispositivo_requerido
+def biometrico_plantillas():
+    """Sincroniza plantillas con el puente (GET) o enrola una huella capturada (POST)."""
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        try:
+            employee_id = int(data.get("employee_id"))
+        except (TypeError, ValueError):
+            return _bio_error("empleado_invalido", "Empleado no valido.", 400)
+        emp = db.session.get(Employee, employee_id)
+        if not emp or not emp.active:
+            return _bio_error("empleado_invalido", "Empleado no encontrado o inactivo.", 404)
+        plantilla = normalizar_plantilla(data.get("template") or data.get("plantilla"))
+        if not plantilla:
+            return _bio_error("plantilla_invalida", "La plantilla de huella no es valida.", 400)
+        digest = hash_plantilla(plantilla)
+        if EmployeeFingerprint.query.filter_by(template_hash=digest, active=True).first():
+            return _bio_error("huella_duplicada",
+                              "Esta huella ya esta registrada. Borra la anterior antes de volver a enrolar.", 409)
+        activas = EmployeeFingerprint.query.filter_by(employee_id=emp.employee_id, active=True).count()
+        if activas >= BIOMETRIC_MAX_HUELLAS:
+            return _bio_error("limite_huellas",
+                              f"{emp.name} ya tiene {BIOMETRIC_MAX_HUELLAS} huellas registradas.", 400)
+        etiqueta = (str(data.get("label") or "").strip() or f"Huella {activas + 1}")[:60]
+        fp = EmployeeFingerprint(
+            employee_id=emp.employee_id, label=etiqueta,
+            template_enc=cifrar_plantilla(plantilla), template_hash=digest,
+            active=True,
+        )
+        db.session.add(fp)
+        db.session.commit()
+        return jsonify({"ok": True, "fingerprint_id": fp.fingerprint_id,
+                        "employee_id": emp.employee_id, "label": fp.label}), 201
+
+    filas = (EmployeeFingerprint.query.filter_by(active=True)
+             .order_by(EmployeeFingerprint.employee_id, EmployeeFingerprint.fingerprint_id).all())
+    plantillas = []
+    omitidas = 0
+    for fp in filas:
+        emp = fp.employee
+        if not emp or not emp.active:
+            continue
+        try:
+            plantilla = descifrar_plantilla(fp.template_enc)
+        except Exception:  # noqa: BLE001
+            omitidas += 1
+            continue
+        plantillas.append({
+            "fingerprint_id": fp.fingerprint_id,
+            "employee_id": fp.employee_id,
+            "employee_name": emp.name,
+            "label": fp.label,
+            "template": plantilla,
+        })
+    return jsonify({"ok": True, "total": len(plantillas), "omitidas": omitidas,
+                    "plantillas": plantillas})
+
+
+@hr_bp.route("/api/biometrico/marcar", methods=["POST"])
+@dispositivo_requerido
+def biometrico_marcar():
+    """Registra entrada/salida (o almuerzo) de un empleado identificado por huella."""
+    data = request.get_json(silent=True) or {}
+    try:
+        employee_id = int(data.get("employee_id"))
+    except (TypeError, ValueError):
+        return _bio_error("empleado_invalido", "Empleado no valido.", 400)
+    emp = db.session.get(Employee, employee_id)
+    if not emp or not emp.active:
+        return _bio_error("empleado_invalido", "Empleado no encontrado o inactivo.", 404)
+
+    fp = None
+    fp_raw = data.get("fingerprint_id")
+    if fp_raw not in (None, ""):
+        try:
+            fp = db.session.get(EmployeeFingerprint, int(fp_raw))
+        except (TypeError, ValueError):
+            fp = None
+        if not fp or not fp.active or fp.employee_id != emp.employee_id:
+            return _bio_error("huella_invalida", "La huella no corresponde al empleado.", 400)
+
+    accion = str(data.get("accion") or "auto").strip().lower()
+    if accion not in ("auto", "entrada", "salida", "almuerzo_salida", "almuerzo_regreso"):
+        return _bio_error("accion_invalida", "Accion no valida.", 400)
+
+    hoy = fecha_local()
+    ahora = hora_local()
+    reg = Attendance.query.filter_by(employee_id=emp.employee_id, date=hoy).first()
+
+    # Evita marcar dos veces seguidas por un roce accidental del lector.
+    if reg:
+        ultima = _ultima_marca_hoy(reg)
+        if ultima:
+            segundos = (datetime.combine(hoy, ahora) - datetime.combine(hoy, ultima)).total_seconds()
+            if segundos < BIOMETRIC_COOLDOWN_SEGUNDOS:
+                return _bio_error("duplicado",
+                                  "Espera unos segundos antes de volver a colocar el dedo.", 429)
+
+    if accion == "auto":
+        if not reg or not reg.check_in:
+            accion = "entrada"
+        elif reg.check_out:
+            return _bio_error("jornada_completa",
+                              f"{emp.name} ya registro su entrada y salida hoy.", 409)
+        elif reg.lunch_out and not reg.lunch_in:
+            accion = "almuerzo_regreso"
+        else:
+            accion = "salida"
+
+    if accion == "entrada":
+        if reg and reg.check_in:
+            return _bio_error("ya_entro", f"{emp.name} ya registro su entrada hoy.", 409)
+        if not reg:
+            reg = Attendance(employee_id=emp.employee_id, date=hoy, created_by=None)
+            db.session.add(reg)
+        reg.check_in = ahora
+        etiqueta = "Entrada"
+    elif accion == "almuerzo_salida":
+        if not reg or not reg.check_in:
+            return _bio_error("sin_entrada", f"No hay entrada registrada hoy para {emp.name}.", 409)
+        if reg.check_out:
+            return _bio_error("jornada_completa", f"{emp.name} ya cerro su jornada hoy.", 409)
+        if reg.lunch_out:
+            return _bio_error("ya_almuerzo", f"{emp.name} ya registro su salida a almorzar.", 409)
+        reg.lunch_out = ahora
+        etiqueta = "Salida a almorzar"
+    elif accion == "almuerzo_regreso":
+        if not reg or not reg.lunch_out:
+            return _bio_error("sin_almuerzo", f"No hay salida a almorzar registrada hoy para {emp.name}.", 409)
+        if reg.lunch_in:
+            return _bio_error("ya_regreso", f"{emp.name} ya registro su regreso del almuerzo.", 409)
+        if reg.check_out:
+            return _bio_error("jornada_completa", f"{emp.name} ya cerro su jornada hoy.", 409)
+        reg.lunch_in = ahora
+        etiqueta = "Regreso del almuerzo"
+    else:  # salida
+        if not reg or not reg.check_in:
+            return _bio_error("sin_entrada", f"No hay entrada registrada hoy para {emp.name}.", 409)
+        if reg.check_out:
+            return _bio_error("jornada_completa", f"{emp.name} ya registro su salida hoy.", 409)
+        if reg.lunch_out and not reg.lunch_in:
+            return _bio_error("almuerzo_pendiente",
+                              f"{emp.name} debe marcar primero el regreso del almuerzo.", 409)
+        reg.check_out = ahora
+        etiqueta = "Salida"
+
+    reg.source = "huella"
+    reg.ip = ip_cliente() or None
+    db.session.commit()
+    return jsonify({
+        "ok": True, "codigo": accion, "etiqueta": etiqueta,
+        "employee_id": emp.employee_id, "employee_name": emp.name,
+        "hora": ahora.strftime("%H:%M"), "fecha": hoy.isoformat(),
+        "mensaje": f"{emp.name}: {etiqueta} {ahora.strftime('%H:%M')}",
+    })
+
+
+@hr_bp.route("/dispositivos", methods=["GET", "POST"])
+@login_required
+@role_required("administrador")
+def hr_dispositivos():
+    """Administracion de lectores autorizados (programa puente)."""
+    if request.method == "POST":
+        nombre = (request.form.get("name") or "").strip()[:120]
+        if not nombre:
+            flash("Indica un nombre para el dispositivo.", "danger")
+            return redirect(url_for("hr.hr_dispositivos"))
+        token = generar_token_dispositivo()
+        device = BiometricDevice(name=nombre, key_hash=hash_token(token), active=True,
+                                 created_by=current_user.user_id)
+        db.session.add(device)
+        db.session.commit()
+        flash("Dispositivo creado. Copia la clave ahora: no se volvera a mostrar.", "success")
+        return render_template("hr_dispositivos.html",
+                               devices=BiometricDevice.query.order_by(BiometricDevice.name).all(),
+                               nuevo_token=token, nuevo_device=device)
+    return render_template("hr_dispositivos.html",
+                           devices=BiometricDevice.query.order_by(BiometricDevice.name).all(),
+                           nuevo_token=None, nuevo_device=None)
+
+
+@hr_bp.route("/dispositivos/<int:device_id>/activar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def hr_dispositivo_activar(device_id):
+    device = BiometricDevice.query.get_or_404(device_id)
+    device.active = not device.active
+    db.session.commit()
+    flash("Dispositivo " + ("activado." if device.active else "desactivado."), "info")
+    return redirect(url_for("hr.hr_dispositivos"))
+
+
+@hr_bp.route("/dispositivos/<int:device_id>/eliminar", methods=["POST"])
+@login_required
+@role_required("administrador")
+def hr_dispositivo_eliminar(device_id):
+    device = BiometricDevice.query.get_or_404(device_id)
+    nombre = device.name
+    db.session.delete(device)
+    db.session.commit()
+    flash(f"Dispositivo '{nombre}' eliminado.", "info")
+    return redirect(url_for("hr.hr_dispositivos"))
 

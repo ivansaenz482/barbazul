@@ -9,6 +9,8 @@ class Config:
     """Configuracion base leida desde variables de entorno (.env)"""
 
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-key-cambiar")
+    # Clave opcional para cifrar las plantillas de huella. Si esta vacia se deriva de SECRET_KEY.
+    BIOMETRIC_KEY = os.getenv("BIOMETRIC_KEY", "").strip()
 
     # Puerto del servidor web (se cambio de 5000 a 5010 para no chocar con el
     # sistema de la copia. Se puede cambiar desde .env -> PORT)

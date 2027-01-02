@@ -137,7 +137,7 @@
                 <td class="text-center">{{ r.horas() if r.horas() is not none else "—" }}</td>
                 <td class="text-center">{{ r.late_minutes() if r.late_minutes() else "—" }}</td>
                 <td class="text-center">{{ r.overtime_minutes() if r.overtime_minutes() else "—" }}</td>
-                <td>{% if r.source == "qr" %}QR{% else %}Manual{% endif %}</td>
+                <td>{% if r.source == "qr" %}QR{% elif r.source == "huella" %}Huella{% else %}Manual{% endif %}</td>
             </tr>
             {% else %}
             <tr><td colspan="9" class="text-center text-muted py-4">Sin marcaciones en el período.</td></tr>
